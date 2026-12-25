@@ -129,7 +129,8 @@ private:
             case NRFX_SAADC_EVT_BUF_REQ:
                 {
                     _buffer.Swap();
-                    SetActiveBuffer();
+                    // The driver takes no result.
+                    (void) SetActiveBuffer();
                     break;
                 }
 
@@ -145,7 +146,7 @@ private:
                     channels[i] = value * scale;
                 }
 
-                Sample.Invoke(channels.AsFixedSpan());
+                (void) Sample.Invoke(channels.AsFixedSpan());
             }
             default:
                 break;

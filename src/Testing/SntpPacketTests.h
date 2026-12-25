@@ -25,7 +25,7 @@ namespace SntpPacketTests
         };
 
         Array<uint8_t, SntpPacket::Length> packet;
-        Span<const uint8_t>(bytes).CopyTo(packet);
+        (void) Span<const uint8_t>(bytes).CopyTo(packet);
 
         return packet;
     }

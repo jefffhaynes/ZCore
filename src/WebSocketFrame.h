@@ -169,7 +169,8 @@ public:
         Array<char, KeyLength> key;
         uint32_t written = 0;
 
-        Base64::Encode(nonce.AsSpan(), key, written);
+        // KeyLength is what this many bytes encode to.
+        (void) Base64::Encode(nonce.AsSpan(), key, written);
 
         return key;
     }
@@ -181,15 +182,16 @@ public:
 
         Array<uint8_t, KeyLength + GuidLength> challenge;
 
-        key.AsSpan().template CopyTo<uint8_t>(challenge.Take(KeyLength), ToByte);
-        Guid.template CopyTo<uint8_t>(challenge.Skip(KeyLength), ToByte);
+        // Each part has exactly the room it needs, here and in the encoding below.
+        (void) key.AsSpan().template CopyTo<uint8_t>(challenge.Take(KeyLength), ToByte);
+        (void) Guid.template CopyTo<uint8_t>(challenge.Skip(KeyLength), ToByte);
 
         auto hash = Sha1::Compute(challenge);
 
         Array<char, AcceptLength> accept;
         uint32_t written = 0;
 
-        Base64::Encode(hash, accept, written);
+        (void) Base64::Encode(hash, accept, written);
 
         return accept;
     }

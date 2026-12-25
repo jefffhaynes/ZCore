@@ -9,7 +9,7 @@ namespace Base64Tests
     constexpr bool Encodes(const char (&text)[N], String expected)
     {
         Array<uint8_t, N> bytes;
-        Span<const char>(text).template CopyTo<uint8_t>(bytes, [](char c) { return static_cast<uint8_t>(c); });
+        (void) Span<const char>(text).template CopyTo<uint8_t>(bytes, [](char c) { return static_cast<uint8_t>(c); });
 
         Array<char, 16> encoded;
         uint32_t written = 0;

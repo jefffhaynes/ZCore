@@ -163,7 +163,9 @@ private:
                 auto data = buffer.Take(read);
                 auto rc = _rxQueue.Enqueue(data);
                 Debug::WriteIfError(rc);
-                _work.Run();
+
+                rc = _work.Run();
+                Debug::WriteIfError(rc);
             }
         }
 

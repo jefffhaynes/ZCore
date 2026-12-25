@@ -22,7 +22,7 @@ public:
 
     ~Socket()
     {
-        Close();
+        (void) Close();
     }
 
     constexpr bool IsOpen() const
@@ -83,7 +83,7 @@ protected:
     // Takes over a socket that's already open, closing its own.
     void Attach(int descriptor)
     {
-        Close();
+        (void) Close();
         _descriptor = descriptor;
     }
 

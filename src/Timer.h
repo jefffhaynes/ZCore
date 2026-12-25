@@ -198,7 +198,9 @@ private:
     static void OnExpiration(k_timer* timer)
     {
         auto* ctx = k_timer_user_data_get(timer);
-        static_cast<Timer*>(ctx)->OnExpiration();
+
+        // The kernel takes no result.
+        (void) static_cast<Timer*>(ctx)->OnExpiration();
     }
 
     static ReturnCode OnWork(void* context)

@@ -28,7 +28,8 @@ protected:
     constexpr PollingSensor(TimeSpan period) : 
         _timer(TimerOptions::Scheduled), _period(period)
     {
-        _timer.Expired.Subscribe(OnExpired, this);
+        // Nobody else subscribes to it, so there's room.
+        (void) _timer.Expired.Subscribe(OnExpired, this);
     }
 
     virtual ReturnCode OnRefresh() = 0;

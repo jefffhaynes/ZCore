@@ -2,6 +2,7 @@
 
 #include "StringFormatter.h"
 #include "ErrorConverter.h"
+#include "IgnorableReturnCode.h"
 #include "Array.h"
 #include "DebugColor.h"
 
@@ -35,7 +36,7 @@ public:
 #endif
 
     template<typename... Args>
-    static constexpr ReturnCode Write(String message, Args... args)
+    static constexpr IgnorableReturnCode Write(String message, Args... args)
     {
         if constexpr (IsSilent)
         {
@@ -76,7 +77,7 @@ public:
     }
 
     template<typename... Args>
-    static constexpr ReturnCode WriteLine(String line, Args... args)
+    static constexpr IgnorableReturnCode WriteLine(String line, Args... args)
     {
         auto rc = Write(line, args...);
         CHECK_RETURN_CODE(rc);
@@ -84,20 +85,23 @@ public:
         return WriteLine();
     }
 
-    static constexpr ReturnCode WriteLine()
+    static constexpr IgnorableReturnCode WriteLine()
     {
         return Write("\r\n");
     }
 
-    static constexpr ReturnCode WriteIfError(ReturnCode code)
+    static constexpr IgnorableReturnCode WriteIfError(ReturnCode code)
     {
-        return code == ReturnCode::Success ? 
-            ReturnCode::Success : 
-            WriteLine("Error: %s", GetErrorMessage(code).GetData(), DebugColor::BrightRed);
+        if (code == ReturnCode::Success)
+        {
+            return code;
+        }
+
+        return WriteLine("Error: %s", GetErrorMessage(code).GetData(), DebugColor::BrightRed);
     }
 
     template<typename T>
-    static constexpr ReturnCode WriteData(Span<T> data)
+    static constexpr IgnorableReturnCode WriteData(Span<T> data)
     {
         Write("Data: ");
         
@@ -127,7 +131,7 @@ public:
         return WriteLine();
     }
 
-    static constexpr ReturnCode Clear()
+    static constexpr IgnorableReturnCode Clear()
     {
 #if defined(CONFIG_USE_SEGGER_RTT)
         return Write(RTT_CTRL_CLEAR);
@@ -136,13 +140,13 @@ public:
 #endif
     }
 
-    static constexpr ReturnCode SetColor(DebugColor color)
+    static constexpr IgnorableReturnCode SetColor(DebugColor color)
     {
         auto code = GetColorCode(color);
         return Write(code);
     }
 
-    static constexpr ReturnCode ResetColor()
+    static constexpr IgnorableReturnCode ResetColor()
     {
 #if defined(CONFIG_USE_SEGGER_RTT)
         return Write(RTT_CTRL_RESET);

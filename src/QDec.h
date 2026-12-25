@@ -28,9 +28,10 @@ public:
         , Trigger(SENSOR_TRIG_DATA_READY, SENSOR_CHAN_ROTATION, this)
 #endif
     {
-        _work.Worker.Subscribe<QDec, &QDec::OnWork>(this);
+        // Nobody else subscribes to these, so there's room.
+        (void) _work.Worker.Subscribe<QDec, &QDec::OnWork>(this);
 #if defined(CONFIG_QDEC_STM32)
-        _pollTimer.Expired.Subscribe<QDec, &QDec::OnPoll>(this);
+        (void) _pollTimer.Expired.Subscribe<QDec, &QDec::OnPoll>(this);
 #endif
     }
 
@@ -127,7 +128,8 @@ private:
         auto triggerWithContext = static_cast<const SensorTriggerWithContext*>(trigger);
         auto instance = static_cast<QDec*>(triggerWithContext->Context);
 
-        instance->OnDataReady();
+        // The driver takes no result.
+        (void) instance->OnDataReady();
     }
 
     // From devicetree: the driver's config layout changes between SDK releases.

@@ -33,7 +33,7 @@ namespace
         {
             Room = 1;
             Error = 0;
-            _sent.Discard(_sent.GetCount());
+            (void) _sent.Discard(_sent.GetCount());
         }
 
         int Fill(Span<const uint8_t> data)

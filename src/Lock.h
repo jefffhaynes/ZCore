@@ -7,7 +7,8 @@ class Lock
 public:
     Lock(Mutex& mutex) : _mutex(mutex)
     {
-        mutex.Lock();
+        // It waits as long as it takes, so it can't fail.
+        (void) mutex.Lock();
     }
 
     // A copy would unlock the mutex twice.
@@ -18,7 +19,7 @@ public:
 
     ~Lock()
     {
-        _mutex.Unlock();
+        (void) _mutex.Unlock();
     }
 
 private:

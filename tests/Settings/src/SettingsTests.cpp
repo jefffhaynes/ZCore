@@ -164,7 +164,7 @@ namespace
     };
 
     K_THREAD_STACK_DEFINE(flushStack, 2048);
-    K_WORK_DEFINE(slowSave, [](struct k_work*) { gain.Set(1); });
+    K_WORK_DEFINE(slowSave, [](struct k_work*) { (void) gain.Set(1); });
 
     void WaitForAutoSave()
     {
@@ -345,7 +345,7 @@ ZTEST(settings, test_a_reset_during_a_flush_takes_effect)
 
     struct k_thread thread;
     k_thread_create(&thread, flushStack, K_THREAD_STACK_SIZEOF(flushStack),
-        [](void*, void*, void*) { SettingsBase::FlushAll(); },
+        [](void*, void*, void*) { (void) SettingsBase::FlushAll(); },
         nullptr, nullptr, nullptr, K_LOWEST_APPLICATION_THREAD_PRIO, 0, K_NO_WAIT);
     Clock::Sleep(Moment);
 

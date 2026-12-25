@@ -9,7 +9,8 @@ namespace BucketTests
         {
             for(uint32_t i = 0; i < items.GetLength(); i++)
             {
-                items.Set(i, i);
+                auto rc = items.Set(i, i);
+                CHECK_RETURN_CODE(rc);
             }
 
             return ReturnCode::Success;
@@ -69,7 +70,8 @@ namespace BucketTests
         {
             for(uint32_t i = 0; i < items.GetLength(); i++)
             {
-                items.Set(i, i);
+                auto rc = items.Set(i, i);
+                CHECK_RETURN_CODE(rc);
             }
 
             return ReturnCode::Success;

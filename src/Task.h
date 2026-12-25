@@ -46,7 +46,8 @@ public:
     {
         if (!_complete.Load()) 
         {
-            _event.Wait(false, CompletionBit);
+            auto rc = _event.Wait(false, CompletionBit);
+            CHECK_RETURN_CODE(rc);
         }
 
         return _code;
