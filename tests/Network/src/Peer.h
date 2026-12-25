@@ -9,21 +9,20 @@
 class Peer
 {
 public:
-    explicit Peer(std::function<ReturnCode()> work) : _work(work)
+    explicit Peer(std::function<ReturnCode()> work) : _work(work), _started(_thread.Start(this))
     {
-        _thread.Start(this);
     }
 
     ~Peer()
     {
-        Join();
+        // Only so the work has finished. A test that minds how it went has asked already.
+        static_cast<void>(Join());
     }
 
-    // What the work came to, once it has finished.
+    // What the work came to, once it has finished. InvalidState if the Peer before is still at its own.
     ReturnCode Join()
     {
-        _thread.Join();
-        return _result;
+        return _started == ReturnCode::Success ? _thread.Join() : _started;
     }
 
 private:
@@ -31,12 +30,12 @@ private:
 
     static ReturnCode Run(Peer* peer)
     {
-        peer->_result = peer->_work();
-        return peer->_result;
+        return peer->_work();
     }
 
     static inline Thread<StackLength, Peer*> _thread{ Run };
 
+    // The work first: its thread may run before the constructor returns.
     std::function<ReturnCode()> _work;
-    ReturnCode _result = ReturnCode::Success;
+    ReturnCode _started;
 };
