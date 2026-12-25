@@ -625,4 +625,23 @@ namespace StringFormatterTests
         "Format method took a float it can't write");
     static_assert(FailsToAdd<16>(ReturnCode::NullArgument, "%s", static_cast<const char*>(nullptr)),
         "Format method took a null C string");
+
+    // double
+    static_assert(Adds<32>("a2.500000001", "%.9f", 2.500000001) && Adds<32>("a4.095000000", "%.9f", 4.095)
+        && Adds<32>("a1234567.891000", "%f", 1234567.891) && Adds<32>("a0.0000001430511475", "%.16f", 1.2 / 8388608)
+        && Adds<32>("a-01.234567891", "%+013.9f", -1.234567891), "Format method failed for a double");
+    static_assert(Adds<32>("a0.1000000000000000056", "%.19f", 0.1) && Adds<32>("a0.0000000000000000001", "%.19f", 1e-19)
+        && Adds<32>("a0.0000000000000000000", "%.19f", std::numeric_limits<double>::denorm_min())
+        && FailsToAdd<32>(ReturnCode::NotSupported, "%.20f", 0.1), "Format method failed at a double's most digits");
+    static_assert(Adds<32>("a18446744073709549568", "%.0f", 18446744073709549568.0)
+        && FailsToAdd<32>(ReturnCode::OutOfRange, "%.0f", 18446744073709551616.0)
+        && FailsToAdd<32>(ReturnCode::OutOfRange, "%.0f", std::numeric_limits<double>::infinity())
+        && FailsToAdd<32>(ReturnCode::OutOfRange, "%.0f", std::numeric_limits<double>::quiet_NaN()),
+        "Format method failed at a double's range");
+
+    // Rounding goes by the value itself, which is just below its literal in each of these.
+    static_assert(Adds<16>("a2.67", "%.2f", 2.675) && Adds<16>("a0.01", "%.2f", 0.015) && Adds<16>("a0.3", "%.1f", 0.35f)
+        && Adds<16>("a0.00", "%.2f", 0.005f), "Format method rounded up a value below half");
+    static_assert(Adds<16>("a0.13", "%.2f", 0.125) && Adds<16>("a-3", "%.0f", -2.5) && Adds<16>("a1.000000000", "%.9f", 0.9999999999)
+        && Adds<16>("a0.064000003", "%.9f", 0.064000003f), "Format method failed to round");
 }
