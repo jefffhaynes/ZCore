@@ -112,6 +112,9 @@ ZTEST(tcp_client, test_a_quiet_peer_times_out)
 
 ZTEST(tcp_client, test_a_write_waits_for_buffers)
 {
+    // Less than the stack's windows hold, so the first half is written without the peer reading.
+    constexpr uint32_t Half = LongLength / 2;
+
     TcpListener listener(Port);
     zassert_equal(listener.Start(), ReturnCode::Success);
 
@@ -120,6 +123,11 @@ ZTEST(tcp_client, test_a_write_waits_for_buffers)
     zassert_equal(client.Connect(Server), ReturnCode::Success);
     zassert_equal(listener.Accept(connection, Patience), ReturnCode::Success);
 
+    // Half has arrived when the buffers go, and the rest waits for them. The pause is for the stack to
+    // free the buffers the first half was sent from, so that the shortage takes those too.
+    zassert_equal(client.Write(sent.Take(Half)), ReturnCode::Success);
+    Clock::Sleep(Delay);
+
     BufferShortage shortage;
 
     Peer peer([&]
@@ -127,15 +135,15 @@ ZTEST(tcp_client, test_a_write_waits_for_buffers)
         Clock::Sleep(Delay);
         shortage.End();
 
-        return connection.Read(received.Take(3), Patience);
+        return connection.Read(received, Patience);
     });
 
     auto start = Clock::GetUptime();
-    zassert_equal(client.Write(sent.Take(3)), ReturnCode::Success);
+    zassert_equal(client.Write(sent.Skip(Half)), ReturnCode::Success);
     zassert_true(Clock::GetUptime() - start >= Delay, "there was no shortage");
 
     zassert_equal(peer.Join(), ReturnCode::Success);
-    zassert_true(received.Take(3).SequenceEquals(sent.Take(3)), "something else arrived");
+    zassert_true(received.SequenceEquals(sent), "something else arrived, or in another order");
 }
 
 ZTEST(tcp_client, test_a_write_gives_up_on_buffers_after_its_timeout)
