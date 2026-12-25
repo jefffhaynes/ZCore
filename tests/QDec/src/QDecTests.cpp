@@ -143,7 +143,7 @@ ZTEST(qdec, test_turning_the_shaft_moves_the_value)
     QDec qdec(DEVICE_GET(shaft));
     Updates updates;
 
-    zassert_equal((qdec.ValueUpdated.Subscribe<Updates, &Updates::OnUpdated>(&updates)), ReturnCode::Success);
+    zassert_equal(qdec.ValueUpdated.Subscribe<&Updates::OnUpdated>(&updates), ReturnCode::Success);
     zassert_equal(qdec.Initialize(), ReturnCode::Success);
     zassert_true(IsAt(qdec.GetValue(), 0));
 
@@ -166,7 +166,7 @@ ZTEST(qdec, test_scheduled_updates_leave_the_interrupt)
     QDec qdec(DEVICE_GET(shaft), QDecOptions::Scheduled);
     Updates updates;
 
-    zassert_equal((qdec.ValueUpdated.Subscribe<Updates, &Updates::OnUpdated>(&updates)), ReturnCode::Success);
+    zassert_equal(qdec.ValueUpdated.Subscribe<&Updates::OnUpdated>(&updates), ReturnCode::Success);
     zassert_equal(qdec.Initialize(), ReturnCode::Success);
 
     shaft.Turn(30);
@@ -194,7 +194,7 @@ ZTEST(qdec, test_an_overflow_keeps_the_steps_that_were_counted)
     QDec qdec(DEVICE_GET(shaft));
     Updates updates;
 
-    zassert_equal((qdec.ValueUpdated.Subscribe<Updates, &Updates::OnUpdated>(&updates)), ReturnCode::Success);
+    zassert_equal(qdec.ValueUpdated.Subscribe<&Updates::OnUpdated>(&updates), ReturnCode::Success);
     zassert_equal(qdec.Initialize(), ReturnCode::Success);
 
     shaft.Turn(30);

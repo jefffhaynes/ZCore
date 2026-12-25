@@ -29,9 +29,9 @@ public:
 #endif
     {
         // Nobody else subscribes to these, so there's room.
-        (void) _work.Worker.Subscribe<QDec, &QDec::OnWork>(this);
+        (void) _work.Worker.Subscribe<&QDec::OnWork>(this);
 #if defined(CONFIG_QDEC_STM32)
-        (void) _pollTimer.Expired.Subscribe<QDec, &QDec::OnPoll>(this);
+        (void) _pollTimer.Expired.Subscribe<&QDec::OnPoll>(this);
 #endif
     }
 

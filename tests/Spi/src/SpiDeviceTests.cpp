@@ -39,7 +39,7 @@ namespace
             k_timer_init(&_timer, OnTimer, nullptr);
             k_timer_user_data_set(&_timer, this);
 
-            auto rc = _work.Worker.Subscribe<Loopback, &Loopback::Complete>(this);
+            auto rc = _work.Worker.Subscribe<&Loopback::Complete>(this);
             CHECK_RETURN_CODE(rc);
 
             return _queue.Start();

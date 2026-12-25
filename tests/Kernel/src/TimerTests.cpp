@@ -135,7 +135,7 @@ ZTEST(timer, test_stop_drops_a_queued_expiry)
 ZTEST(timer, test_restarts_from_its_own_handler)
 {
     SlowBlinker blinker;
-    auto rc = blinker.Blink.Expired.Subscribe<SlowBlinker, &SlowBlinker::OnBlink>(&blinker);
+    auto rc = blinker.Blink.Expired.Subscribe<&SlowBlinker::OnBlink>(&blinker);
     zassert_equal(rc, ReturnCode::Success);
 
     zassert_equal(blinker.Blink.Start(Period), ReturnCode::Success);
@@ -149,7 +149,7 @@ ZTEST(timer, test_destroyed_while_its_handler_restarts_it)
     // The memory outlasts the timer, so if it goes on expiring, Blinks goes on counting.
     alignas(SlowBlinker) static uint8_t memory[sizeof(SlowBlinker)];
     auto* blinker = new (memory) SlowBlinker;
-    auto rc = blinker->Blink.Expired.Subscribe<SlowBlinker, &SlowBlinker::OnBlink>(blinker);
+    auto rc = blinker->Blink.Expired.Subscribe<&SlowBlinker::OnBlink>(blinker);
     zassert_equal(rc, ReturnCode::Success);
 
     zassert_equal(blinker->Blink.Start(Period), ReturnCode::Success);
