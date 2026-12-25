@@ -406,6 +406,8 @@ ZTEST(files, test_a_folder_lists_its_files_and_folders)
     zassert_equal(CountEntries(Folder), 2);
 
     DirectoryEntry entry;
+    zassert_true(entry.GetName().IsEmpty());
+
     zassert_true(FindEntry(Folder, "file", entry));
     zassert_false(entry.IsDirectory());
     zassert_equal(entry.GetLength(), 4);

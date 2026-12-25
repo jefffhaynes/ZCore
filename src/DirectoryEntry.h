@@ -11,7 +11,9 @@ public:
     // In an app with FAT but not CONFIG_FS_FATFS_LFN, a littlefs name is cut to 12 characters.
     constexpr String GetName() const
     {
-        return String::FromNullTerminated(_entry.name);
+        String name(_entry.name);
+        auto end = name.IndexOf('\0');
+        return name.Take(end < 0 ? name.GetLength() : static_cast<uint32_t>(end));
     }
 
     constexpr bool IsDirectory() const

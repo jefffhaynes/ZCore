@@ -8,6 +8,7 @@
 #include "DirectoryReader.h"
 #include "FatFileSystem.h"
 #include "FileSystem.h"
+#include "SpanWriter.h"
 
 // Only because it has to compile in an app with no littlefs.
 #include "Logging.h"
@@ -324,6 +325,59 @@ ZTEST(fat, test_a_folder_lists_its_files_and_folders)
     // On the card this one holds "." and "..".
     DirectoryReader more("/SD:/MORE");
     zassert_equal(more.Read(entry, read), ReturnCode::Success);
+    zassert_false(read);
+
+    DirectoryReader root("/SD:/");
+    zassert_equal(root.Read(entry, read), ReturnCode::Success);
+    zassert_true(read);
+    zassert_true(entry.GetName() == "FILE.BIN");
+}
+
+ZTEST(fat, test_files_can_be_deleted_while_theyre_listed)
+{
+    zassert_equal(card.Mount(), ReturnCode::Success);
+    zassert_ok(fs_mkdir("/SD:/MORE"));
+
+    Array<char, 16> buffer;
+    SpanWriter<char> path(buffer);
+
+    // Enough that the folder takes several clusters.
+    for(uint32_t i = 0; i < 70; i++)
+    {
+        path.Reset();
+        zassert_equal(path.Write(StringLiteral("/SD:/MORE/")), ReturnCode::Success);
+        zassert_equal(path.Write(static_cast<char>('A' + i % 26)), ReturnCode::Success);
+        zassert_equal(path.Write(static_cast<char>('A' + i / 26)), ReturnCode::Success);
+
+        StorageOutputStream file(path.GetWrittenSpan(), FileMode::Create);
+        zassert_equal(file.Write(Numbers()), ReturnCode::Success);
+        zassert_equal(file.Close(), ReturnCode::Success);
+    }
+
+    DirectoryReader reader("/SD:/MORE");
+    DirectoryEntry entry;
+    bool read = true;
+    uint32_t deleted = 0;
+
+    while(true)
+    {
+        zassert_equal(reader.Read(entry, read), ReturnCode::Success);
+
+        if(!read)
+        {
+            break;
+        }
+
+        path.Reset();
+        zassert_equal(path.Write(StringLiteral("/SD:/MORE/")), ReturnCode::Success);
+        zassert_equal(path.Write(entry.GetName()), ReturnCode::Success);
+        zassert_equal(FileSystem::Delete(path.GetWrittenSpan()), ReturnCode::Success);
+        deleted++;
+    }
+
+    zassert_equal(deleted, 70);
+    zassert_equal(reader.Close(), ReturnCode::Success);
+    zassert_equal(reader.Read(entry, read), ReturnCode::Success);
     zassert_false(read);
 }
 
