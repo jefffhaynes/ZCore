@@ -43,7 +43,7 @@ public:
 
         if(rc != ReturnCode::Success)
         {
-            Close();
+            (void) Close();
             return rc;
         }
 
@@ -52,7 +52,7 @@ public:
         if(zsock_connect(GetDescriptor(), reinterpret_cast<struct sockaddr*>(&address), sizeof(address)) < 0)
         {
             rc = GetLastError();
-            Close();
+            (void) Close();
             return rc;
         }
 

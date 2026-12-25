@@ -22,7 +22,7 @@ public:
 
     ~Socket()
     {
-        Close();
+        (void) Close();
     }
 
     // Whether there's a socket to close. It stays open when its peer closes, or its connection fails.
@@ -84,7 +84,7 @@ protected:
     // Takes over a socket that's already open, closing its own.
     void Attach(int descriptor)
     {
-        Close();
+        (void) Close();
         _descriptor = descriptor;
     }
 

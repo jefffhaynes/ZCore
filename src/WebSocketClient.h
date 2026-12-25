@@ -61,7 +61,7 @@ public:
     // if the request would be over MaxRequestLength.
     ReturnCode Connect(IPEndPoint endPoint, String host, String path, String headers = String())
     {
-        Close();
+        (void) Close();
         _status = 0;
 
         auto rc = _tcp.Connect(endPoint);
@@ -71,7 +71,7 @@ public:
 
         if(rc != ReturnCode::Success)
         {
-            _tcp.Close();
+            (void) _tcp.Close();
         }
 
         return rc;
@@ -82,7 +82,8 @@ public:
     {
         if(IsOpen())
         {
-            Send(Span<const uint8_t>(), WebSocketOpcode::Close);
+            // The server may already be gone, and the connection closes either way.
+            (void) Send(Span<const uint8_t>(), WebSocketOpcode::Close);
         }
 
         _isBroken = false;
@@ -155,8 +156,8 @@ public:
 
                 if(opcode == WebSocketOpcode::Close)
                 {
-                    // Echoing the status code completes the closing handshake.
-                    Send(payload.Take(sizeof(uint16_t)), WebSocketOpcode::Close);
+                    // Echoing the status code completes the closing handshake. The server may not wait for it.
+                    (void) Send(payload.Take(sizeof(uint16_t)), WebSocketOpcode::Close);
                     _isBroken = true;
 
                     return ReturnCode::Success;
@@ -410,7 +411,8 @@ private:
 
             if(byte.Get<0>() != '\r')
             {
-                writer.Write(static_cast<char>(byte.Get<0>()));
+                // Fails once the line is too long, which loses its end.
+                (void) writer.Write(static_cast<char>(byte.Get<0>()));
             }
         }
 

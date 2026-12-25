@@ -8,7 +8,7 @@ namespace Sha1Tests
     constexpr bool Hashes(const char (&text)[N], const uint8_t (&expected)[Sha1::HashLength])
     {
         Array<uint8_t, N> bytes;
-        Span<const char>(text).template CopyTo<uint8_t>(bytes, [](char c) { return static_cast<uint8_t>(c); });
+        (void) Span<const char>(text).template CopyTo<uint8_t>(bytes, [](char c) { return static_cast<uint8_t>(c); });
 
         return Sha1::Compute(bytes.Take(N - 1)).SequenceEquals(expected);
     }

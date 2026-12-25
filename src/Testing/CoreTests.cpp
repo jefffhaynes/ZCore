@@ -37,6 +37,7 @@
 #include "CrcInputStreamTests.h"
 #include "PoolTests.h"
 #include "ReturnCodeTests.h"
+#include "IgnorableReturnCodeTests.h"
 #include "PidControllerTests.h"
 #include "Rgb565Tests.h"
 #include "IPAddressTests.h"

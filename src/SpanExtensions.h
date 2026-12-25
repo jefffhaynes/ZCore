@@ -48,7 +48,7 @@ public:
     static constexpr T Min(Span<T> span, uint32_t& index)
     {
         T seedValue = {};
-        span.Get(0, seedValue);
+        span.TryGet(0, seedValue);
         auto seed = AggregateResultWithIndex<T>{seedValue, 0};
 
         auto result = span.template Aggregate<AggregateResultWithIndex<T>>([](AggregateResultWithIndex<T> a, T b, uint32_t i) 
@@ -61,7 +61,7 @@ public:
     static constexpr T MinAndMean(Span<T> span, float& mean)
     {
         T seedValue = {};
-        span.Get(0, seedValue);
+        span.TryGet(0, seedValue);
         auto seed = AggregateResultWithSum<T>{seedValue, 0};
 
         auto result = span.template Aggregate<AggregateResultWithSum<T>>([](AggregateResultWithSum<T> a, T b) 
@@ -74,7 +74,7 @@ public:
     static constexpr T MinAndMean(Span<T> span, float& mean, uint32_t& index)
     {
         T seedValue = {};
-        span.Get(0, seedValue);
+        span.TryGet(0, seedValue);
         auto seed = AggregateResultWithSumAndIndex<T>{seedValue, 0, 0};
 
         auto result = span.template Aggregate<AggregateResultWithSumAndIndex<T>>([](AggregateResultWithSumAndIndex<T> a, T b, uint32_t i) 
@@ -94,7 +94,7 @@ public:
     static constexpr T Max(Span<T> span, uint32_t& index)
     {
         T seedValue = {};
-        span.Get(0, seedValue);
+        span.TryGet(0, seedValue);
         auto seed = AggregateResultWithIndex<T>{seedValue, 0};
 
         auto result = span.template Aggregate<AggregateResultWithIndex<T>>([](AggregateResultWithIndex<T> a, T b, uint32_t i) 
@@ -107,7 +107,7 @@ public:
     static constexpr T MaxAndMean(Span<T> span, float& mean)
     {
         T seedValue = {};
-        span.Get(0, seedValue);
+        span.TryGet(0, seedValue);
         auto seed = AggregateResultWithSum<T>{seedValue, 0};
 
         auto result = span.template Aggregate<AggregateResultWithSum<T>>([](AggregateResultWithSum<T> a, T b) 
@@ -120,7 +120,7 @@ public:
     static constexpr T MaxAndMean(Span<T> span, float& mean, uint32_t& index)
     {
         T seedValue = {};
-        span.Get(0, seedValue);
+        span.TryGet(0, seedValue);
         auto seed = AggregateResultWithSumAndIndex<T>{seedValue, 0, 0};
 
         auto result = span.template Aggregate<AggregateResultWithSumAndIndex<T>>([](AggregateResultWithSumAndIndex<T> a, T b, uint32_t i) 

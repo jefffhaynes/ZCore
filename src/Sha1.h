@@ -65,7 +65,9 @@ public:
         if(_pendingLength > 0)
         {
             auto filling = data.Take(BlockLength - _pendingLength);
-            filling.CopyTo(_pending.Skip(_pendingLength));
+            auto rc = filling.CopyTo(_pending.Skip(_pendingLength));
+            CHECK_RETURN_CODE(rc);
+
             _pendingLength += filling.GetLength();
             data = data.Skip(filling.GetLength());
 
@@ -83,7 +85,9 @@ public:
             Transform(data.Take(BlockLength));
         }
 
-        data.CopyTo(_pending.AsSpan());
+        auto rc = data.CopyTo(_pending.AsSpan());
+        CHECK_RETURN_CODE(rc);
+
         _pendingLength = data.GetLength();
 
         return ReturnCode::Success;
@@ -105,11 +109,15 @@ public:
         Array<uint8_t, 2 * BlockLength> ending;
         auto endingLength = _pendingLength + 1 + sizeof(uint64_t) <= BlockLength ? BlockLength : 2 * BlockLength;
         SpanWriter<uint8_t> writer(ending.Take(endingLength), Endianness::BigEndian);
-        writer.Write(_pending.Take(_pendingLength));
-        writer.Write(static_cast<uint8_t>(0x80));
+        auto rc = writer.Write(_pending.Take(_pendingLength));
+        CHECK_RETURN_CODE(rc);
+
+        rc = writer.Write(static_cast<uint8_t>(0x80));
+        CHECK_RETURN_CODE(rc);
 
         SpanWriter<uint8_t> lengthWriter(ending.Take(endingLength).Skip(endingLength - sizeof(uint64_t)), Endianness::BigEndian);
-        lengthWriter.Write(_length * 8);
+        rc = lengthWriter.Write(_length * 8);
+        CHECK_RETURN_CODE(rc);
 
         for(Span<const uint8_t> blocks = ending.Take(endingLength); !blocks.IsEmpty(); blocks = blocks.Skip(BlockLength))
         {
@@ -120,7 +128,8 @@ public:
 
         for(auto word : _state)
         {
-            hashWriter.Write(word);
+            rc = hashWriter.Write(word);
+            CHECK_RETURN_CODE(rc);
         }
 
         Reset();
@@ -151,6 +160,8 @@ private:
     constexpr void Transform(Span<const uint8_t> block)
     {
         Array<uint32_t, Rounds> schedule;
+
+        // The block holds BlockWords words and the schedule Rounds of them, so neither runs out below.
         SpanReader<const uint8_t> reader(block, Endianness::BigEndian);
         SpanWriter<uint32_t> expanded(schedule);
 
@@ -167,14 +178,14 @@ private:
 
             if(i < BlockWords)
             {
-                reader.Read(word);
+                (void) reader.Read(word);
             }
             else
             {
                 word = std::rotl(earlier(i - 3) ^ earlier(i - 8) ^ earlier(i - 14) ^ earlier(i - 16), 1);
             }
 
-            expanded.Write(word);
+            (void) expanded.Write(word);
         }
 
         auto a = _state.Get<0>();
@@ -232,7 +243,8 @@ constexpr Array<uint8_t, Sha1::HashLength> Sha1::Compute(Span<const uint8_t> dat
     Sha1 sha1;
     Array<uint8_t, HashLength> hash;
 
-    sha1.IHash::Compute(data, hash);
+    // Fails only for a hash of another length.
+    (void) sha1.IHash::Compute(data, hash);
 
     return hash;
 }

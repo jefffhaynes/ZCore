@@ -168,7 +168,8 @@ public:
 
         for(uint32_t i = 0; i < length; i++)
         {
-            other.Set(i, transform(_data[i]));
+            auto rc = other.Set(i, transform(_data[i]));
+            CHECK_RETURN_CODE(rc);
         }
 
         return ReturnCode::Success;

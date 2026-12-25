@@ -66,7 +66,7 @@ ZTEST(timer, test_single_expires_once)
 {
     uint32_t expiries = 0;
     Timer timer;
-    timer.Expired.Subscribe(Count, &expiries);
+    zassert_equal(timer.Expired.Subscribe(Count, &expiries), ReturnCode::Success);
 
     zassert_equal(timer.Start(Period), ReturnCode::Success);
     zassert_true(timer.IsRunning());
@@ -80,7 +80,7 @@ ZTEST(timer, test_repeating_expires_until_stopped)
 {
     uint32_t expiries = 0;
     Timer timer(queue);
-    timer.Expired.Subscribe(Count, &expiries);
+    zassert_equal(timer.Expired.Subscribe(Count, &expiries), ReturnCode::Success);
 
     zassert_equal(timer.Start(Period, TimerMode::Repeating), ReturnCode::Success);
     Clock::Sleep(ManyPeriods);
@@ -99,7 +99,7 @@ ZTEST(timer, test_isnt_running_if_it_expires_during_start)
 {
     uint32_t expiries = 0;
     Timer timer;
-    timer.Expired.Subscribe(Count, &expiries);
+    zassert_equal(timer.Expired.Subscribe(Count, &expiries), ReturnCode::Success);
 
     delayAfterStart = static_cast<uint32_t>(ManyPeriods.ToMicroseconds());
     zassert_equal(timer.Start(Period), ReturnCode::Success);
@@ -112,14 +112,15 @@ ZTEST(timer, test_stop_drops_a_queued_expiry)
 {
     uint32_t expiries = 0;
     Timer timer(queue);
-    timer.Expired.Subscribe(Count, &expiries);
+    zassert_equal(timer.Expired.Subscribe(Count, &expiries), ReturnCode::Success);
 
     Work blocker(&queue);
-    blocker.Worker.Subscribe([](void*)
+    auto rc = blocker.Worker.Subscribe([](void*)
     {
         Clock::Sleep(ManyPeriods);
         return ReturnCode::Success;
     });
+    zassert_equal(rc, ReturnCode::Success);
 
     zassert_equal(blocker.Run(), ReturnCode::Success);
     zassert_equal(timer.Start(Period), ReturnCode::Success);
@@ -134,7 +135,8 @@ ZTEST(timer, test_stop_drops_a_queued_expiry)
 ZTEST(timer, test_restarts_from_its_own_handler)
 {
     SlowBlinker blinker;
-    blinker.Blink.Expired.Subscribe<SlowBlinker, &SlowBlinker::OnBlink>(&blinker);
+    auto rc = blinker.Blink.Expired.Subscribe<SlowBlinker, &SlowBlinker::OnBlink>(&blinker);
+    zassert_equal(rc, ReturnCode::Success);
 
     zassert_equal(blinker.Blink.Start(Period), ReturnCode::Success);
     Clock::Sleep(ManyPeriods);
@@ -147,7 +149,8 @@ ZTEST(timer, test_destroyed_while_its_handler_restarts_it)
     // The memory outlasts the timer, so if it goes on expiring, Blinks goes on counting.
     alignas(SlowBlinker) static uint8_t memory[sizeof(SlowBlinker)];
     auto* blinker = new (memory) SlowBlinker;
-    blinker->Blink.Expired.Subscribe<SlowBlinker, &SlowBlinker::OnBlink>(blinker);
+    auto rc = blinker->Blink.Expired.Subscribe<SlowBlinker, &SlowBlinker::OnBlink>(blinker);
+    zassert_equal(rc, ReturnCode::Success);
 
     zassert_equal(blinker->Blink.Start(Period), ReturnCode::Success);
     Clock::Sleep(Period + HalfPeriod);
@@ -165,7 +168,7 @@ ZTEST(timer, test_start_needs_its_queue_started)
     static WorkQueue<2048> late;
     uint32_t expiries = 0;
     Timer timer(late);
-    timer.Expired.Subscribe(Count, &expiries);
+    zassert_equal(timer.Expired.Subscribe(Count, &expiries), ReturnCode::Success);
 
     zassert_equal(timer.Start(Period), ReturnCode::InvalidState);
     zassert_false(timer.IsRunning());

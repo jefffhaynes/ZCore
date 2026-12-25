@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Debug.h"
 #include "FileSystem.h"
 #include "FilePath.h"
 #include "CoreString.h"
@@ -10,9 +11,11 @@
 class StorageStreamBase
 {
 public:
+    // Closing can be what writes the last of the file. A failure is only reported in the debug output, so call
+    // Close first where it matters.
     virtual ~StorageStreamBase()
     {
-        Close();
+        Debug::WriteIfError(Close());
     }
 
     ReturnCode Close()
