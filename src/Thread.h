@@ -65,6 +65,7 @@ public:
         return Join(TimeHelper::Forever());
     }
 
+    // Timeout if it's still running by then.
     ReturnCode Join(TimeSpan timeout)
     {
         return Join(TimeHelper::ToTimeout(timeout));
@@ -118,6 +119,6 @@ private:
         }
 
         auto err = k_thread_join(&_thread, timeout);
-        return err == 0 ? _result : ErrorConverter::Convert(err);
+        return err == 0 ? _result : ErrorConverter::ConvertWait(err);
     }
 };

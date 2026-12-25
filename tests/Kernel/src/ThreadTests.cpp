@@ -58,6 +58,16 @@ ZTEST(thread, test_join_needs_a_start)
     zassert_equal(thread.Join(ManyTicks), ReturnCode::InvalidState);
 }
 
+ZTEST(thread, test_join_that_runs_out_is_a_timeout)
+{
+    static Thread<StackSize> thread(RunBriefly);
+
+    zassert_equal(thread.Start(), ReturnCode::Success);
+    zassert_equal(thread.Join(TimeSpan::Zero()), ReturnCode::Timeout);
+    zassert_equal(thread.Join(Tick), ReturnCode::Timeout);
+    zassert_equal(thread.Join(TimeSpan::PositiveInfinity()), ReturnCode::Success);
+}
+
 ZTEST(thread, test_cant_start_while_running)
 {
     static Thread<StackSize> thread(RunBriefly);

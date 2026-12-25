@@ -25,10 +25,11 @@ public:
         return ErrorConverter::Convert(err);
     }
 
+    // Timeout if another thread still has it by then.
     ReturnCode Lock(TimeSpan timeout)
     {
         auto err = k_mutex_lock(&_mutex, TimeHelper::ToTimeout(timeout));
-        return ErrorConverter::Convert(err);
+        return ErrorConverter::ConvertWait(err);
     }
 
     ReturnCode Unlock()

@@ -88,8 +88,7 @@ private:
         fs_dirent entry;
         auto err = fs_stat(path.GetData(), &entry);
 
-        // Looked for before it's converted, as other errors become NotFound too, and a file that
-        // couldn't be read isn't one that doesn't exist.
+        // Looked for before it's converted, as ESRCH becomes NotFound too.
         if(err == -ENOENT)
         {
             exists = false;

@@ -26,13 +26,13 @@ public:
     ReturnCode Put(const T& item, TimeSpan timeout = TimeSpan::Zero())
     {
         auto err = k_msgq_put(&_queue, &item, TimeHelper::ToTimeout(timeout));
-        return Convert(err);
+        return ErrorConverter::ConvertWait(err);
     }
 
     ReturnCode Get(T& item, TimeSpan timeout = TimeSpan::Zero())
     {
         auto err = k_msgq_get(&_queue, &item, TimeHelper::ToTimeout(timeout));
-        return Convert(err);
+        return ErrorConverter::ConvertWait(err);
     }
 
     ReturnCode Peek(T& item)
@@ -42,16 +42,6 @@ public:
     }
 
 private:
-    static ReturnCode Convert(int err)
-    {
-        if(err == -ENOMSG || err == -EAGAIN)
-        {
-            return ReturnCode::Timeout;
-        }
-
-        return ErrorConverter::Convert(err);
-    }
-
     struct k_msgq _queue;
     T _buffer[Count];
 };

@@ -79,6 +79,7 @@ public:
     // - InvalidLength if `ciphertext` is shorter than `plaintext`, or `tag` isn't TagLength.
     // - InvalidArgument if `ciphertext` overlaps `plaintext` without starting where it does, or overlaps `tag`.
     // - NotSupported to seal in place where the driver can't.
+    // - Busy if all the driver's sessions are in use.
     // - Otherwise as the driver says: mbedTLS's takes only 16-byte keys, say.
     ReturnCode Seal(Nonce nonce, Span<const uint8_t> associatedData, Span<const uint8_t> plaintext,
         Span<uint8_t> ciphertext, Span<uint8_t> tag) const
@@ -170,7 +171,7 @@ private:
         context.mode_params.gcm_info.tag_len = TagLength;
 
         auto err = cipher_begin_session(GetDevice(), &context, CRYPTO_CIPHER_ALGO_AES, CRYPTO_CIPHER_MODE_GCM, operation);
-        rc = ErrorConverter::Convert(err);
+        rc = err == -ENOSPC ? ReturnCode::Busy : ErrorConverter::Convert(err);
         CHECK_RETURN_CODE(rc);
 
         // Zephyr's packets aren't const-correct. The driver only reads the input, associated data and

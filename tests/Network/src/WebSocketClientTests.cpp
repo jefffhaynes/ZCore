@@ -188,3 +188,40 @@ ZTEST(web_socket_client, test_a_request_too_long_is_refused)
     zassert_equal(client.Connect(Server, "localhost", path.AsSpan()), ReturnCode::InvalidLength);
     zassert_false(client.IsOpen());
 }
+
+ZTEST(web_socket_client, test_a_dropped_connection_isnt_a_message_too_long)
+{
+    constexpr uint8_t Cut[] = { 0x82, 0x03, 'a' };
+
+    // The server closes the connection with the message only started.
+    zassert_equal(ReceiveBadFrame(Cut), ReturnCode::Disconnected);
+
+    TcpListener listener(Port);
+    zassert_equal(listener.Start(), ReturnCode::Success);
+
+    Peer peer([&]
+    {
+        WebSocketPeer server;
+
+        auto rc = server.Accept(listener);
+        CHECK_RETURN_CODE(rc);
+
+        rc = server.Send(Message);
+        CHECK_RETURN_CODE(rc);
+
+        return server.Send(Message);
+    });
+
+    WebSocketClient client;
+    zassert_equal(client.Connect(Server, "localhost", "/"), ReturnCode::Success);
+
+    uint32_t length = 0;
+    auto opcode = WebSocketOpcode::Continuation;
+
+    // One byte short, so the message is skipped, and the connection goes on.
+    zassert_equal(client.Receive(received.Take(2), length, opcode, Patience), ReturnCode::InvalidLength);
+    zassert_true(client.IsOpen());
+    zassert_equal(client.Receive(received, length, opcode, Patience), ReturnCode::Success);
+    zassert_equal(length, 3);
+    zassert_equal(peer.Join(), ReturnCode::Success);
+}

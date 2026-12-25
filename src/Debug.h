@@ -172,6 +172,9 @@ public:
             case ReturnCode::OutOfMemory: return "Out of memory";
             case ReturnCode::Timeout: return "Timeout";
             case ReturnCode::Busy: return "Busy";
+            case ReturnCode::IoError: return "I/O error";
+            case ReturnCode::NoSpace: return "No space left";
+            case ReturnCode::Disconnected: return "Disconnected";
             case ReturnCode::Success: return StringLiteral();
         }
 

@@ -89,7 +89,7 @@ ZTEST(tcp_client, test_data_arrives_until_the_peer_closes)
     zassert_equal(client.Read(received, Patience), ReturnCode::Success);
     zassert_true(received.SequenceEquals(sent), "read something else");
 
-    zassert_equal(client.Read(received.Take(1), Patience), ReturnCode::InvalidLength);
+    zassert_equal(client.Read(received.Take(1), Patience), ReturnCode::Disconnected);
     zassert_true(client.IsEndOfStream());
     zassert_equal(peer.Join(), ReturnCode::Success);
 }
@@ -203,7 +203,7 @@ ZTEST(tcp_client, test_a_lost_connection_isnt_a_timeout)
         zassert_true(rc != ReturnCode::Timeout || Clock::GetUptime() - began >= Delay, "a timeout that didn't wait");
     }
 
-    zassert_equal(rc, ReturnCode::InvalidOperation);
-    zassert_equal(client.Read(received.Take(1), Delay), ReturnCode::InvalidOperation);
-    zassert_equal(client.Write(sent.Take(1)), ReturnCode::InvalidOperation);
+    zassert_equal(rc, ReturnCode::Disconnected);
+    zassert_equal(client.Read(received.Take(1), Delay), ReturnCode::Disconnected);
+    zassert_equal(client.Write(sent.Take(1)), ReturnCode::Disconnected);
 }

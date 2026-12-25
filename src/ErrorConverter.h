@@ -10,7 +10,7 @@
 class ErrorConverter
 {
 public:
-    static ReturnCode Convert(int err)
+    static constexpr ReturnCode Convert(int err)
     {
         if(err >= 0)
         {
@@ -19,14 +19,35 @@ public:
 
         switch(err)
         {
-            case -EIO: 
-            case -ENOENT: 
-            case -ESRCH: return ReturnCode::NotFound; 
+            case -EIO: return ReturnCode::IoError;
+            case -ENOENT:
+            case -ESRCH: return ReturnCode::NotFound;
+            case -EBUSY:
             case -EALREADY:
             case -EAGAIN: return ReturnCode::Busy;
+            case -ETIMEDOUT: return ReturnCode::Timeout;
+            case -EINVAL: return ReturnCode::InvalidArgument;
             case -ENOMEM: return ReturnCode::OutOfMemory;
+            case -ENOSPC: return ReturnCode::NoSpace;
             case -ENOTSUP: return ReturnCode::NotSupported;
+            case -ENOTCONN:
+            case -ECONNRESET:
+            case -EPIPE: return ReturnCode::Disconnected;
             default: return ReturnCode::InvalidOperation;
+        }
+    }
+
+    // For the kernel's own waits, such as k_sem_take. When the time runs out they return -EAGAIN, and when
+    // told not to wait -EBUSY or -ENOMSG. A driver's -EAGAIN mostly means to try again, so Convert gives
+    // Busy for it.
+    static constexpr ReturnCode ConvertWait(int err)
+    {
+        switch(err)
+        {
+            case -EAGAIN:
+            case -EBUSY:
+            case -ENOMSG: return ReturnCode::Timeout;
+            default: return Convert(err);
         }
     }
 

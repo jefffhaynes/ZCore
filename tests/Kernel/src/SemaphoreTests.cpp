@@ -65,3 +65,11 @@ ZTEST(semaphore, test_works_with_a_maximum_that_cant_be)
     Semaphore zero(0, 0);
     zassert_equal(Drain(zero), 0);
 }
+
+ZTEST(semaphore, test_a_wait_that_runs_out_is_a_timeout)
+{
+    Semaphore semaphore;
+
+    zassert_equal(semaphore.Wait(Delay), ReturnCode::Timeout);
+    zassert_equal(semaphore.Wait(TimeSpan::Zero()), ReturnCode::Timeout);
+}

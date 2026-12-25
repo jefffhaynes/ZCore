@@ -23,7 +23,7 @@ public:
         // Zephyr counts a write that ran out of room as one that worked.
         if(static_cast<uint32_t>(written) < data.GetLength())
         {
-            return ErrorConverter::Convert(-ENOSPC);
+            return ReturnCode::NoSpace;
         }
 
         return ReturnCode::Success;

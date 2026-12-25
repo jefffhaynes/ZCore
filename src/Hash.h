@@ -68,7 +68,8 @@ public:
         return algorithm == Algorithm::Sha224 || algorithm == Algorithm::Sha256 ? 64 : 128;
     }
 
-    // InvalidState if the device isn't ready or a computation is open; otherwise as the driver says.
+    // InvalidState if the device isn't ready or a computation is open, and Busy if all the driver's sessions
+    // are in use; otherwise as the driver says.
     ReturnCode Begin() override
     {
         if(_begun)
@@ -83,7 +84,7 @@ public:
         _context.flags = CAP_SEPARATE_IO_BUFS | CAP_SYNC_OPS;
 
         auto err = hash_begin_session(GetDevice(), &_context, ToZephyr(_algorithm));
-        rc = ErrorConverter::Convert(err);
+        rc = err == -ENOSPC ? ReturnCode::Busy : ErrorConverter::Convert(err);
         CHECK_RETURN_CODE(rc);
 
         _begun = true;
