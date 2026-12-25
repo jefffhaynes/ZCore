@@ -10,7 +10,7 @@
 #include <zephyr/drivers/gpio.h>
 
 
-// GpioInterrupt adds interrupts, for ten times the RAM.
+// GpioInterrupt adds interrupts, for far more RAM.
 class Gpio : public IGpio
 {
 public:
