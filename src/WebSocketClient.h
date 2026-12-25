@@ -195,6 +195,11 @@ private:
     // An Ethernet segment's worth of TCP payload, so each write to the socket leaves as one packet. Over TLS
     // each write is a record, and leaves room for what AES-GCM adds to it: a 5-byte header, 8 bytes of nonce
     // and a 16-byte tag.
+    //
+    // Zephyr's own TLS holds a record to the largest of 512, 1024, 2048 and 4096 bytes that fits Mbed TLS's
+    // buffers. At their default of 1500 that's 1024, and each write leaves as two packets: it takes
+    // CONFIG_MBEDTLS_SSL_MAX_CONTENT_LEN of 2048 or more for one, or from Zephyr 4.5 the same of
+    // CONFIG_MBEDTLS_SSL_IN_CONTENT_LEN and CONFIG_MBEDTLS_SSL_OUT_CONTENT_LEN.
     static constexpr uint32_t SegmentLength = 1460;
     static constexpr uint32_t TlsRecordOverhead = 29;
     static constexpr uint32_t MaxLineLength = 128;
