@@ -55,6 +55,33 @@ namespace
             zassert_ok(Write(key, MemoryMarshal::AsConstBytesUnsafe(value)));
         }
 
+        // As a setting of several values stores them, with their CRC-32.
+        template<typename T>
+        static void PutChecked(StringLiteral key, T values)
+        {
+            Array<uint8_t, sizeof(T) + sizeof(uint32_t)> record;
+            SpanWriter<uint8_t> writer(record);
+            auto bytes = MemoryMarshal::AsConstBytesUnsafe(values);
+
+            zassert_equal(writer.Write(bytes), ReturnCode::Success);
+            zassert_equal(writer.Write(Crc32<>::Calculate(bytes)), ReturnCode::Success);
+            zassert_ok(Write(key, record.AsSpan()));
+        }
+
+        // Changes one bit of what's stored.
+        static void Damage(StringLiteral key)
+        {
+            for(auto& entry : _entries)
+            {
+                if(entry.Key == key)
+                {
+                    uint8_t first = 0;
+                    zassert_true(entry.Value.TryGet(0, first));
+                    zassert_true(entry.Value.TrySet(0, first ^ 1));
+                }
+            }
+        }
+
         static Span<const uint8_t> GetBytes(StringLiteral key)
         {
             for(auto& entry : _entries)
@@ -206,8 +233,8 @@ namespace
     Setting<Calibration> throttledCalibration("app/throttled", DefaultCalibration, true);
     Setting<Limits> limits("app/limits", { 10, 20 }, Constrain);
 
-    // As long as a setting can be.
-    typedef Array<uint8_t, 64> Table;
+    // As long as a setting can be, with its CRC.
+    typedef Array<uint8_t, 60> Table;
     Setting<Table> table("app/table", Table(), true);
 
     // The nested settings come before the one whose key ends the same, so that a match on the key's
@@ -472,12 +499,12 @@ ZTEST(settings, test_several_values_are_saved_in_one_write)
     zassert_true(calibration.Get() == NewCalibration);
     zassert_true(calibration.IsStored());
     zassert_equal(Storage::Writes, 1);
-    zassert_equal(Storage::GetBytes("app/calibration").GetLength(), sizeof(Calibration));
+    zassert_equal(Storage::GetBytes("app/calibration").GetLength(), sizeof(Calibration) + sizeof(uint32_t));
 }
 
 ZTEST(settings, test_several_values_load_as_they_were_saved)
 {
-    Storage::Put("app/calibration", NewCalibration);
+    Storage::PutChecked("app/calibration", NewCalibration);
 
     zassert_equal(AppSettings::Load(), ReturnCode::Success);
 
@@ -493,7 +520,7 @@ ZTEST(settings, test_several_values_can_be_throttled)
 
     WaitForAutoSave();
     zassert_equal(Storage::Writes, 1);
-    zassert_equal(Storage::GetBytes("app/throttled").GetLength(), sizeof(Calibration));
+    zassert_equal(Storage::GetBytes("app/throttled").GetLength(), sizeof(Calibration) + sizeof(uint32_t));
 }
 
 ZTEST(settings, test_several_values_reset_together)
@@ -516,7 +543,7 @@ ZTEST(settings, test_several_values_are_kept_if_they_cant_be_saved)
 
 ZTEST(settings, test_several_values_are_kept_if_they_cant_be_loaded)
 {
-    Storage::Put("app/calibration", NewCalibration);
+    Storage::PutChecked("app/calibration", NewCalibration);
     Storage::Unreadable = "app/calibration";
 
     zassert_equal(AppSettings::Load(), ReturnCode::Success);
@@ -541,9 +568,9 @@ ZTEST(settings, test_several_values_are_constrained_when_set_and_when_loaded)
     zassert_equal(limits.Get().High, 50);
 
     const Limits constrained = { 50, 50 };
-    zassert_true(Storage::GetBytes("app/limits").SequenceEquals(MemoryMarshal::AsConstBytesUnsafe(constrained)));
+    zassert_true(Storage::GetBytes("app/limits").Take(sizeof(Limits)).SequenceEquals(MemoryMarshal::AsConstBytesUnsafe(constrained)));
 
-    Storage::Put("app/limits", Limits{ -5, 500 });
+    Storage::PutChecked("app/limits", Limits{ -5, 500 });
     zassert_equal(AppSettings::Load(), ReturnCode::Success);
     zassert_equal(limits.Get().Low, 0);
     zassert_equal(limits.Get().High, 100);
@@ -551,7 +578,7 @@ ZTEST(settings, test_several_values_are_constrained_when_set_and_when_loaded)
 
 ZTEST(settings, test_padding_between_the_values_isnt_saved)
 {
-    Array<uint8_t, sizeof(Calibration)> first;
+    Array<uint8_t, sizeof(Calibration) + sizeof(uint32_t)> first;
 
     for(uint8_t between : { 0x00, 0xA5 })
     {
@@ -601,10 +628,34 @@ ZTEST(settings, test_the_longest_values_are_saved_and_loaded)
 
     zassert_equal(table.Set(values), ReturnCode::Success);
     zassert_equal(SettingsBase::FlushAll(), ReturnCode::Success);
-    zassert_true(Storage::GetBytes("app/table").SequenceEquals(values.AsSpan()));
+    zassert_true(Storage::GetBytes("app/table").Take(values.GetLength()).SequenceEquals(values.AsSpan()));
 
     values.Fill(7);
-    Storage::Put("app/table", values);
+    Storage::PutChecked("app/table", values);
     zassert_equal(AppSettings::Load(), ReturnCode::Success);
     zassert_true(table.Get().SequenceEquals(values.AsSpan()));
+}
+
+// Storage that's read by other firmware, or by a tool, depends on this.
+ZTEST(settings, test_several_values_are_stored_with_their_crc32)
+{
+    // Two little-endian 50s, and what zlib's crc32 gives for them.
+    const Array<uint8_t, 12> expected = { 0x32, 0, 0, 0, 0x32, 0, 0, 0, 0x43, 0xBB, 0xE8, 0xF8 };
+
+    zassert_equal(limits.Set({ 50, 50 }), ReturnCode::Success);
+
+    zassert_true(Storage::GetBytes("app/limits").SequenceEquals(expected.AsSpan()));
+}
+
+ZTEST(settings, test_damaged_values_arent_loaded)
+{
+    Storage::PutChecked("app/calibration", NewCalibration);
+    Storage::Damage("app/calibration");
+    Storage::Put("app/gain", 1);
+
+    zassert_equal(AppSettings::Load(), ReturnCode::Success);
+
+    zassert_true(calibration.Get() == DefaultCalibration);
+    zassert_false(calibration.IsStored());
+    zassert_equal(gain.Get(), 1);
 }

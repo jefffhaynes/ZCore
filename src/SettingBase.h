@@ -123,12 +123,12 @@ private:
         _stored = false;
 
         auto length = GetValueLength();
-        Span<uint8_t> value(static_cast<uint8_t*>(GetValuePointer()), length);
         Array<uint8_t, MaxValueLength> buffer;
         auto aside = buffer.Take(length);
 
         // A value too long to read aside is read where it lies, as it always was.
-        auto destination = aside.GetLength() == length ? aside : value;
+        auto destination = aside.GetLength() == length ? aside
+            : Span<uint8_t>(static_cast<uint8_t*>(GetValuePointer()), length);
         auto count = read(argument, destination.GetData(), length);
 
         if(count < 0)
@@ -147,7 +147,7 @@ private:
         }
         else if(TakeLoaded(aside) != ReturnCode::Success)
         {
-            return 0;
+            return -EBADMSG;
         }
 
         _stored = true;

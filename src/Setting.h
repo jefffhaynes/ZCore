@@ -6,8 +6,11 @@
 #include <Range.h>
 #include <Nullable.h>
 #include "CoreString.h"
+#include "Crc.h"
 #include "CriticalSection.h"
 #include "MemoryMarshal.h"
+#include "SpanReader.h"
+#include "SpanWriter.h"
 #include "UnitHelper.h"
 
 // A persisted value. An optional Range is enforced at every boundary the value
@@ -162,6 +165,8 @@ private:
 
 // A struct or Array saved as one record, so a power cut can't leave only some of its values saved.
 // It's stored as it is in memory: it can't hold pointers, and changing its layout needs a new key.
+// Its CRC-32 follows it, as storage can hand back a record that a power cut damaged. Such values
+// aren't loaded.
 template <typename T>
     requires(std::is_class_v<T>)
 class Setting<T, false> : public SettingBase
@@ -169,8 +174,10 @@ class Setting<T, false> : public SettingBase
     static_assert(std::is_trivially_copyable_v<T>, "A setting is saved byte for byte, so its type has to be one that "
         "can be copied that way: a struct of numbers, enums, units and Arrays of them.");
 
-    static_assert(sizeof(T) <= MaxValueLength, "The values are too long to be saved as one setting. "
-        "SettingBase::MaxValueLength is the limit, in bytes.");
+    static constexpr uint32_t StoredLength = sizeof(T) + sizeof(uint32_t);
+
+    static_assert(StoredLength <= MaxValueLength, "The values are too long to be saved as one setting. "
+        "With their CRC-32 they can be SettingBase::MaxValueLength bytes.");
 
 public:
     typedef T (*Constrainer)(T values);
@@ -203,7 +210,17 @@ public:
         __builtin_clear_padding(&value);
 #endif
 
-        auto rc = SettingBase::Save(MemoryMarshal::AsConstBytesUnsafe(value));
+        auto values = MemoryMarshal::AsConstBytesUnsafe(value);
+        Array<uint8_t, StoredLength> stored;
+        SpanWriter<uint8_t> writer(stored);
+
+        auto rc = writer.Write(values);
+        CHECK_RETURN_CODE(rc);
+
+        rc = writer.Write(Crc32<>::Calculate(values));
+        CHECK_RETURN_CODE(rc);
+
+        rc = SettingBase::Save(stored.AsSpan());
         CHECK_RETURN_CODE(rc);
 
         Assign(value);
@@ -224,18 +241,31 @@ public:
 protected:
     uint32_t GetValueLength() override
     {
-        return sizeof(T);
+        return StoredLength;
     }
 
+    // Nothing is read straight into the values: TakeLoaded checks them first.
     void* GetValuePointer() override
     {
-        return &_value;
+        return nullptr;
     }
 
     ReturnCode TakeLoaded(Span<const uint8_t> loaded) override
     {
+        SpanReader<const uint8_t> reader(loaded);
+        auto values = reader.ReadSpan(sizeof(T));
+        uint32_t crc = 0;
+
+        auto rc = reader.Read(crc);
+        CHECK_RETURN_CODE(rc);
+
+        if(crc != Crc32<>::Calculate(values))
+        {
+            return ReturnCode::InvalidData;
+        }
+
         auto value = _defaultValue;
-        auto rc = loaded.CopyTo(MemoryMarshal::AsBytesUnsafe(value));
+        rc = values.CopyTo(MemoryMarshal::AsBytesUnsafe(value));
         CHECK_RETURN_CODE(rc);
 
         Assign(Constrain(value));
