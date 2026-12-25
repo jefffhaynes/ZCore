@@ -31,8 +31,7 @@ public:
 
         while (remaining > 0)
         {
-            auto available = _buffer.GetLength() - _writer.GetWritten();
-            auto write = std::min(remaining, available);
+            auto write = std::min(remaining, _writer.GetRemaining());
             auto block = data.Skip(offset).Take(write);
             auto rc = _writer.Write(block);
             CHECK_RETURN_CODE(rc);

@@ -184,3 +184,28 @@ static_assert([]() constexpr
 
     return reader.Read(first, rest) == ReturnCode::Success && first == 1 && rest.Get<0>() == 2 && rest.Get<1>() == 3;
 }(), "Several values in one call failed for a reader of constant bytes");
+
+static_assert([]() constexpr
+{
+    uint8_t data[] = { 1, 2, 3, 4, 5 };
+    SpanReader<uint8_t> reader(data);
+    uint32_t value = 0;
+
+    return reader.GetRemaining() == 5
+        && reader.Read(value) == ReturnCode::Success && reader.GetRemaining() == 1
+        && reader.Read(value) == ReturnCode::InvalidLength && reader.GetRemaining() == 1
+        && reader.ReadSpan(9).GetLength() == 1 && reader.GetRemaining() == 0 && reader.GetRemainingSpan().IsEmpty();
+}(), "GetRemaining method failed");
+
+static_assert([]() constexpr
+{
+    uint8_t data[] = { 1, 2, 3 };
+    SpanReader<uint8_t> reader(data);
+    uint8_t value = 0;
+
+    auto rc = reader.Read(value);
+    auto rest = reader.GetRemainingSpan();
+
+    return rc == ReturnCode::Success && rest.GetLength() == 2 && rest.Get(0, value) == ReturnCode::Success && value == 2
+        && reader.GetRemaining() == 2;
+}(), "GetRemainingSpan method failed, or consumed what it gave");

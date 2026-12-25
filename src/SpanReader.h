@@ -18,7 +18,7 @@ public:
 
     constexpr Span<T> ReadSpan(uint32_t length)
     {
-        auto span = GetRemaining().Take(length);
+        auto span = GetRemainingSpan().Take(length);
         _offset += span.GetLength();
         return span;
     }
@@ -26,7 +26,7 @@ public:
     template <typename U = T, Arithmetic TValue>
     constexpr std::enable_if_t<IsBytes<U>, ReturnCode> Read(TValue& value)
     {
-        auto rc = BinaryPrimitives::Read(GetRemaining(), value, _endianness);
+        auto rc = BinaryPrimitives::Read(GetRemainingSpan(), value, _endianness);
         CHECK_RETURN_CODE(rc);
 
         _offset += sizeof(TValue);
@@ -48,7 +48,7 @@ public:
     constexpr ReturnCode Read(Span<uint8_t> data)
     {
         auto length = data.GetLength();
-        auto remaining = GetRemaining();
+        auto remaining = GetRemainingSpan();
 
         if (remaining.GetLength() < length)
         {
@@ -83,7 +83,7 @@ public:
 
     constexpr ReturnCode ReadString(Span<char> data)
     {
-        auto remaining = GetRemaining();
+        auto remaining = GetRemainingSpan();
         auto terminator = remaining.IndexOf(0);
 
         if (terminator < 0 || static_cast<uint32_t>(terminator) >= data.GetLength())
@@ -102,14 +102,18 @@ public:
         return ReturnCode::Success;
     }
 
+    constexpr Span<T> GetRemainingSpan()
+    {
+        return _span.Skip(_offset);
+    }
+
+    constexpr uint32_t GetRemaining() const
+    {
+        return _span.GetLength() - _offset;
+    }
 
 private:
     Span<T> _span;
     uint32_t _offset;
     Endianness _endianness;
-
-    constexpr Span<T> GetRemaining()
-    {
-        return _span.Skip(_offset);
-    }
 };
