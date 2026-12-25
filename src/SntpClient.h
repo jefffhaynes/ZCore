@@ -8,7 +8,7 @@
 
 // What a time server answered: the time it was, in microseconds since 1970 UTC, at a moment on Clock's
 // uptime, and how far off that may be, which is half the trip there and back and the server's own doubt.
-struct NetworkTime
+struct SntpTime
 {
     int64_t Time = 0;
     TimeSpan Uptime = TimeSpan::Zero();
@@ -29,7 +29,7 @@ public:
 
     // One question and its answer. Timeout if none comes in time, Busy if the server says to ask less
     // often, and InvalidData if what comes isn't an answer to the question or has no time to give.
-    ReturnCode Query(NetworkTime& time, TimeSpan timeout) const
+    ReturnCode Query(SntpTime& time, TimeSpan timeout) const
     {
         UdpClient socket;
         Array<uint8_t, SntpPacket::Length> packet;

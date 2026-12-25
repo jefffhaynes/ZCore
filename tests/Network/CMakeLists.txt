@@ -18,5 +18,6 @@ target_sources(app PRIVATE
     src/NetworkInterfaceTests.cpp
     src/SntpClientTests.cpp
     src/TcpClientTests.cpp
+    src/UdpClientTests.cpp
     src/WebSocketClientTests.cpp
     )
