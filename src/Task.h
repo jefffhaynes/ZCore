@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Atomic.h"
 #include "Event.h"
 #include "Pool.h"
 #include "InterruptControl.h"
@@ -11,16 +12,20 @@ public:
     {
     }
 
+    // Threads wait on this object's own event, so completing a copy would wake none of them.
+    TaskState(const TaskState&) = delete;
+    TaskState& operator=(const TaskState&) = delete;
+
     void Reset() 
     {
-        _complete = false;
+        _complete.Store(false);
         _event.Clear(CompletionBit);
     }
 
     void SetComplete(ReturnCode code) 
     {
         _code = code;
-        _complete = true;
+        _complete.Store(true);
         
         if (InterruptControl::IsIsr()) 
         {
@@ -34,12 +39,12 @@ public:
 
     bool IsComplete() const 
     {
-        return _complete;
+        return _complete.Load();
     }
 
     ReturnCode Await() 
     {
-        if (!_complete) 
+        if (!_complete.Load()) 
         {
             _event.Wait(false, CompletionBit);
         }
@@ -49,7 +54,7 @@ public:
 
     ReturnCode Await(TimeSpan timeout)
     {
-        if (!_complete) 
+        if (!_complete.Load()) 
         {
             auto rc = _event.Wait(false, CompletionBit, timeout);
             CHECK_RETURN_CODE(rc);
@@ -62,7 +67,7 @@ private:
     static constexpr uint32_t CompletionBit = 1 << 0;
 
     Event _event;
-    bool _complete = false;
+    Atomic<bool> _complete = false;
     ReturnCode _code;
 };
 
@@ -107,7 +112,7 @@ public:
     }
 
 private:
-    ReturnCode _code;
+    ReturnCode _code = ReturnCode::Success;
     TaskStateHandle _handle;
 };
 
@@ -115,6 +120,8 @@ template <uint32_t MaxOperations = 4>
 class TaskCompletionSource 
 {
 public:
+    // `task` is for the caller to wait on, and `handle` for the operation to complete it with. The state they
+    // share isn't reused until both have gone, so a task can be dropped before its operation completes.
     ReturnCode GetTask(Task& task, TaskStateHandle& handle) 
     {
         auto rc = _ops.Acquire(handle);
@@ -122,7 +129,7 @@ public:
 
         handle.Get().Reset();
 
-        task = Task(std::move(handle));
+        task = Task(handle.Share());
 
         return ReturnCode::Success;
     }
