@@ -81,7 +81,7 @@ ZTEST(sntp_client, test_an_answer_gives_the_time)
     SntpTime time;
 
     zassert_equal(Query(time, Midnight, SntpPacket::Length), ReturnCode::Success);
-    zassert_equal(time.Time / 1000000, MidnightSeconds);
+    zassert_equal(time.Time.ToUnixTimeSeconds(), MidnightSeconds);
 }
 
 ZTEST(sntp_client, test_an_answer_may_carry_more)
@@ -89,7 +89,7 @@ ZTEST(sntp_client, test_an_answer_may_carry_more)
     SntpTime time;
 
     zassert_equal(Query(time, Midnight, Datagram().GetLength()), ReturnCode::Success);
-    zassert_equal(time.Time / 1000000, MidnightSeconds);
+    zassert_equal(time.Time.ToUnixTimeSeconds(), MidnightSeconds);
 }
 
 ZTEST(sntp_client, test_a_long_datagram_from_elsewhere_is_passed_over)
@@ -99,7 +99,7 @@ ZTEST(sntp_client, test_a_long_datagram_from_elsewhere_is_passed_over)
 
     zassert_equal(stray.Open(), ReturnCode::Success);
     zassert_equal(Query(time, Midnight, SntpPacket::Length, &stray), ReturnCode::Success);
-    zassert_equal(time.Time / 1000000, MidnightSeconds);
+    zassert_equal(time.Time.ToUnixTimeSeconds(), MidnightSeconds);
 }
 
 ZTEST(sntp_client, test_an_answer_without_a_receive_time_is_refused)

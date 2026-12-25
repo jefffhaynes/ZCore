@@ -3,6 +3,7 @@
 #include <zephyr/ztest.h>
 #include "Clock.h"
 #include "Timer.h"
+#include "TimerStartDelay.h"
 
 namespace
 {
@@ -11,7 +12,6 @@ namespace
     constexpr TimeSpan ManyPeriods = TimeSpan::FromMilliseconds(500);
 
     WorkQueue<2048> queue;
-    uint32_t delayAfterStart;
 
     ReturnCode Count(void* context)
     {
@@ -27,7 +27,7 @@ namespace
 
     void ResetDelay(void*)
     {
-        delayAfterStart = 0;
+        TimerStartDelay::After = 0;
     }
 
     // Restarts its own timer, as a blinker does, but takes a while about it.
@@ -45,19 +45,6 @@ namespace
             return ReturnCode::Success;
         }
     };
-}
-
-// In place of the kernel's, so that a test can have the timer expire before its caller has gone on.
-extern "C" void __real_z_impl_k_timer_start(struct k_timer* timer, k_timeout_t duration, k_timeout_t period);
-
-extern "C" void __wrap_z_impl_k_timer_start(struct k_timer* timer, k_timeout_t duration, k_timeout_t period)
-{
-    __real_z_impl_k_timer_start(timer, duration, period);
-
-    if(delayAfterStart != 0)
-    {
-        k_busy_wait(delayAfterStart);
-    }
 }
 
 ZTEST_SUITE(timer, nullptr, StartQueue, ResetDelay, nullptr, nullptr);
@@ -101,7 +88,7 @@ ZTEST(timer, test_isnt_running_if_it_expires_during_start)
     Timer timer;
     zassert_equal(timer.Expired.Subscribe(Count, &expiries), ReturnCode::Success);
 
-    delayAfterStart = static_cast<uint32_t>(ManyPeriods.ToMicroseconds());
+    TimerStartDelay::After = static_cast<uint32_t>(ManyPeriods.ToMicroseconds());
     zassert_equal(timer.Start(Period), ReturnCode::Success);
 
     zassert_equal(expiries, 1);
