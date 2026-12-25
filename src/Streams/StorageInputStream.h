@@ -13,6 +13,8 @@ public:
 
     ReturnCode Read(Span<uint8_t> data, uint32_t& read) override
     {
+        read = 0;
+
         auto rc = Open(FileAccess::Read);
         CHECK_RETURN_CODE(rc);
 

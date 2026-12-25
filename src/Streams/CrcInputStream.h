@@ -13,8 +13,11 @@ public:
     constexpr ReturnCode Read(Span<uint8_t> data, uint32_t& read) override
     {
         auto rc = _stream.Read(data, read);
+        CHECK_RETURN_CODE(rc);
+
         _crc.Update(data.Take(read));
-        return rc;
+
+        return ReturnCode::Success;
     }
 
     using InputStream::Read;

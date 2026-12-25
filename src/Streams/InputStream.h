@@ -16,25 +16,44 @@ public:
         return false;
     }
 
-    ReturnCode CopyTo(OutputStream& stream)
+    // Copies up to the end of the stream. A live source has none, so copying from one always
+    // returns Timeout, once nothing has arrived for that long.
+    ReturnCode CopyTo(OutputStream& stream, TimeSpan timeout = DefaultTimeout)
     {
-        ReturnCode rc;
         Array<uint8_t, 128> block;
-        uint32_t read;
+        auto lastRead = Clock::GetUptime();
 
-        while ((rc = Read(block, read)) == ReturnCode::Success && read > 0)
+        while (true)
         {
-            auto readBlock = block.Take(read);
-            rc = stream.Write(readBlock);
+            uint32_t read = 0;
+            auto rc = Read(block, read);
             CHECK_RETURN_CODE(rc);
-        }
 
-        return rc;
+            if (read > 0)
+            {
+                rc = stream.Write(block.Take(read));
+                CHECK_RETURN_CODE(rc);
+
+                lastRead = Clock::GetUptime();
+                continue;
+            }
+
+            if (IsEndOfStream())
+            {
+                return ReturnCode::Success;
+            }
+
+            if (Clock::GetUptime() - lastRead > timeout)
+            {
+                return ReturnCode::Timeout;
+            }
+
+            Clock::Sleep(PollInterval);
+        }
     }
 
     ReturnCode CopyTo(OutputStream& stream, uint32_t length, TimeSpan timeout = DefaultTimeout)
     {
-        ReturnCode rc;
         Array<uint8_t, 128> block;
         uint32_t read = 0;
 
@@ -44,7 +63,7 @@ public:
             auto readLength = remaining < block.GetLength() ? remaining : block.GetLength();
             auto readBlock = block.Take(readLength);
 
-            rc = Read(readBlock, timeout);
+            auto rc = Read(readBlock, timeout);
             CHECK_RETURN_CODE(rc);
 
             rc = stream.Write(readBlock);
@@ -53,7 +72,7 @@ public:
             read += readBlock.GetLength();
         }
 
-        return rc;
+        return ReturnCode::Success;
     }
 
     constexpr ReturnCode Read(Span<uint8_t> data, TimeSpan timeout = DefaultTimeout)
@@ -90,7 +109,7 @@ public:
                     return ReturnCode::Timeout;
                 }
 
-                Clock::Sleep(TimeSpan::FromMicroseconds(10));
+                Clock::Sleep(PollInterval);
             }
         }
 
@@ -99,4 +118,5 @@ public:
 
 private:
     static constexpr TimeSpan DefaultTimeout = TimeSpan::FromSeconds(1);
+    static constexpr TimeSpan PollInterval = TimeSpan::FromMicroseconds(10);
 };
