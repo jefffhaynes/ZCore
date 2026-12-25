@@ -25,6 +25,7 @@ public:
         Close();
     }
 
+    // Whether there's a socket to close. It stays open when its peer closes, or its connection fails.
     constexpr bool IsOpen() const
     {
         return _descriptor >= 0;
