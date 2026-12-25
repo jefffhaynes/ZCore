@@ -2,6 +2,7 @@
 
 #include "Current.h"
 #include "Illuminance.h"
+#include "Mass.h"
 #include "Power.h"
 #include "Resistance.h"
 #include "SignalStrength.h"
@@ -68,6 +69,19 @@ namespace PowerTests
 
     static_assert(Power::FromWatts(1).ToMilliwatts() == 1000, "Power conversion to milliwatts failed");
     static_assert(Power::FromMilliwatts(100).ToMilliwatts() == 100, "Power conversion to milliwatts failed");
+
+    static_assert(Voltage::FromVolts(3) * Current::FromAmperes(2) == Power::FromWatts(6), "Voltage by current failed");
+    static_assert(Current::FromAmperes(2) * Voltage::FromVolts(3) == Power::FromWatts(6), "Current by voltage failed");
+}
+
+namespace MassTests
+{
+    static_assert(Mass::FromKilograms(1) == Mass::FromGrams(1000), "Mass conversion from kilograms to grams failed");
+    static_assert(AreAlmostEqual(Mass::FromGrams(1500).ToKilograms(), 1.5f), "Mass conversion to kilograms failed");
+
+    static_assert(AreAlmostEqual(Mass::FromPounds(1).ToKilograms(), 0.45359237f), "Mass conversion from pounds failed");
+    static_assert(AreAlmostEqual(Mass::FromKilograms(1).ToPounds(), 2.2046226f), "Mass conversion to pounds failed");
+    static_assert(AreAlmostEqual(Mass::FromPounds(5).ToPounds(), 5), "Mass conversion from pounds and back failed");
 }
 
 namespace ResistanceTests

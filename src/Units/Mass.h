@@ -14,11 +14,11 @@ public:
 
     static constexpr Mass FromGrams(ValueType grams) { return Mass(grams); }
     static constexpr Mass FromKilograms(ValueType kilograms) { return FromKilounits(kilograms); }
-    static constexpr Mass FromPounds(ValueType pounds) { return FromUnits(pounds * PoundsToKilograms); }
+    static constexpr Mass FromPounds(ValueType pounds) { return FromKilograms(pounds * PoundsToKilograms); }
 
     constexpr ValueType ToGrams() const { return ToUnits(); }
     constexpr ValueType ToKilograms() const { return ToKilounits(); }
-    constexpr ValueType ToPounds() const { return ToUnits() * KilogramsToPounds; }
+    constexpr ValueType ToPounds() const { return ToKilograms() * KilogramsToPounds; }
 
 private:
     static constexpr ValueType PoundsToKilograms = static_cast<ValueType>(0.45359237);
