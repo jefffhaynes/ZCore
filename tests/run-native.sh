@@ -44,6 +44,15 @@ export PYTHONPATH=$WORK/py PATH=$WORK/py/bin:$PATH ZEPHYR_BASE=$WORK/zephyr ZEPH
 
 [ -d "$WORK/.west" ] || (cd "$WORK" && west init -l zephyr > /dev/null)
 
+# The Zephyr modules that tests use. Mbed TLS keeps its crypto in a module of its own
+# from Zephyr 4.4. West fetches only what isn't there already.
+modules=$(cd "$WORK" && west list -f '{name}' | grep -xE 'mbedtls|tf-psa-crypto')
+if ! (cd "$WORK" && west update --narrow -o=--depth=1 $modules) > "$WORK/modules.log" 2>&1; then
+    tail -20 "$WORK/modules.log"
+    echo "Couldn't fetch Zephyr's modules" >&2
+    exit 1
+fi
+
 tests=("$@")
 if [ ${#tests[@]} -eq 0 ]; then
     for dir in "$REPO"/tests/*/; do
