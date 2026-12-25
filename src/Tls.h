@@ -84,12 +84,10 @@ struct TlsOptions
 
         if(HostName.IsEmpty())
         {
-            // Said outright, because a client that never sets a name has its server's checked against "". A
-            // stack built without certificates, for pre-shared keys alone, has no such option or check.
-            if(zsock_setsockopt(descriptor, SOL_TLS, TLS_HOSTNAME, nullptr, 0) < 0 && errno != ENOPROTOOPT)
-            {
-                return ErrorConverter::Convert(-errno);
-            }
+            // Said outright, because a client that never sets a name has its server's checked against "",
+            // which none passes. Where the stack won't hear it the check is at most left on, so that's no
+            // error: one built for pre-shared keys alone has no names to check, and so no such option.
+            zsock_setsockopt(descriptor, SOL_TLS, TLS_HOSTNAME, nullptr, 0);
 
             return ReturnCode::Success;
         }
