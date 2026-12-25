@@ -37,9 +37,7 @@ public:
         }
     }
 
-    // For the kernel's own waits, such as k_sem_take. When the time runs out they return -EAGAIN, and when
-    // told not to wait -EBUSY or -ENOMSG. A driver's -EAGAIN mostly means to try again, so Convert gives
-    // Busy for it.
+    // For the kernel's own waits, where -EAGAIN means the time ran out. From a driver it mostly means to try again.
     static constexpr ReturnCode ConvertWait(int err)
     {
         switch(err)

@@ -10,10 +10,10 @@ struct Array final
     template<typename U>
     using EnableIfPointer = typename std::enable_if_t<std::is_pointer_v<U>, int>;
 
-    constexpr const Span<const T> AsSpan() const { return Span<const T>(_data); }
-    constexpr Span<T> AsSpan() { return Span<T>(_data); }
-    constexpr const FixedSpan<const T, Length> AsFixedSpan() const { return FixedSpan<const T, Length>::FromArray(_data); }
-    constexpr FixedSpan<T, Length> AsFixedSpan() { return FixedSpan<T, Length>::FromArray(_data); }
+    constexpr const Span<const T> AsSpan() const { return Span<const T>(_data.Values); }
+    constexpr Span<T> AsSpan() { return Span<T>(_data.Values); }
+    constexpr const FixedSpan<const T, Length> AsFixedSpan() const { return FixedSpan<const T, Length>::FromArray(_data.Values); }
+    constexpr FixedSpan<T, Length> AsFixedSpan() { return FixedSpan<T, Length>::FromArray(_data.Values); }
     constexpr operator Span<T>() { return AsSpan(); }
     constexpr operator Span<const T>() const { return AsSpan(); }
     constexpr operator FixedSpan<T, Length>() { return AsFixedSpan(); }
@@ -32,17 +32,17 @@ struct Array final
     constexpr const T& operator[](uint32_t index) const 
     { 
         assert(index < GetLength());
-        return _data[index]; 
+        return _data.Values[index]; 
     }
 
     constexpr T& operator[](uint32_t index)
     { 
         assert(index < GetLength());
-        return _data[index]; 
+        return _data.Values[index]; 
     }
 
-    constexpr T* GetData() { return _data; }
-    constexpr const T* GetData() const { return _data; }
+    constexpr T* GetData() { return _data.Values; }
+    constexpr const T* GetData() const { return _data.Values; }
     constexpr uint32_t GetLength() const { return Length; }
 
     template<uint32_t Index>
@@ -185,9 +185,14 @@ struct Array final
         return AsSpan().AsConstBytes();
     }
 
-    // Public only so that this is an aggregate, as std::array is, and takes a list of values the way a C array
-    // does: a constant that fits T is fine, and one that doesn't is an error. Use the methods above instead.
-    T _data[Length]{};
+    // Without this level, GCC before 14.3 can't convert {} to an Array of structs with default member values.
+    struct Elements
+    {
+        T Values[Length];
+    };
+
+    // Public only so that this is an aggregate, which takes a list of values. Use the methods instead.
+    Elements _data{};
 };
 
 

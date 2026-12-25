@@ -21,14 +21,12 @@ public:
     {
     }
 
-    // Its thread runs on the stack in this object.
     Thread(const Thread&) = delete;
     Thread& operator=(const Thread&) = delete;
     Thread(Thread&&) = delete;
     Thread& operator=(Thread&&) = delete;
 
-    // Ends the thread where it is if it's still running, as its stack is about to go. Join first if it may be
-    // holding a lock, or has work to finish. A Thread that's a local of main() goes when main() returns.
+    // Aborts the thread if it's still running, so Join first if it may be holding a lock.
     ~Thread()
     {
         if(_started)
@@ -37,7 +35,6 @@ public:
         }
     }
 
-    // InvalidState if the thread is still running. It can be started again once it has finished.
     ReturnCode Start(Args... args)
     {
         if(_started && k_thread_join(&_thread, TimeHelper::NoWait()) != 0)
@@ -58,14 +55,11 @@ public:
         return id == nullptr ? ReturnCode::InvalidOperation : ReturnCode::Success;
     }
 
-    // Waits for the thread to finish and gives what its entry point returned. InvalidState if it was never
-    // started.
     ReturnCode Join()
     {
         return Join(TimeHelper::Forever());
     }
 
-    // Timeout if it's still running by then.
     ReturnCode Join(TimeSpan timeout)
     {
         return Join(TimeHelper::ToTimeout(timeout));

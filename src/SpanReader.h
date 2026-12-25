@@ -63,8 +63,7 @@ public:
         return ReturnCode::Success;
     }
 
-    // Several values, one after another, as one step: all of them are read, or nothing
-    // is consumed. Values before the first that isn't there are assigned even so.
+    // All of them are read, or nothing is consumed. Values before the first that isn't there are assigned even so.
     template<typename... TValues>
         requires (sizeof...(TValues) >= 2)
     constexpr ReturnCode Read(TValues&&... values)

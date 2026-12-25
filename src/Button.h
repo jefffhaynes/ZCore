@@ -18,7 +18,6 @@ public:
         (void) _holdTimer.Expired.Subscribe<&Button::OnHoldTimeout>(this);
     }
 
-    // Its pin and timers call back into this object.
     Button(const Button&) = delete;
     Button& operator=(const Button&) = delete;
     Button(Button&&) = delete;
@@ -32,7 +31,6 @@ public:
         return _gpio.ConfigureInterrupt();
     }
 
-    // Leaves `pressed` as it was if the pin can't be read.
     ReturnCode IsPressed(bool& pressed)
     {
         return _gpio.IsSet(pressed);
@@ -55,8 +53,7 @@ private:
     uint32_t _clickCount = 0;
 
 
-    // What the timer handlers read the pin with. If it can't be read the button may be down or up, so they
-    // raise nothing. Their timers drop what they return, so the error is written out here.
+    // The timers drop what their handlers return, so the error is written out here.
     ReturnCode Read(bool& pressed)
     {
         auto rc = IsPressed(pressed);

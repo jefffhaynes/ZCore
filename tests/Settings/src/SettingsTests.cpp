@@ -17,7 +17,6 @@ namespace
         uint32_t Length = 0;
     };
 
-    // Settings storage in memory. It can be made to fail, or to take its time as flash does.
     class Storage
     {
     public:
@@ -68,7 +67,6 @@ namespace
             zassert_ok(Write(key, record.AsSpan()));
         }
 
-        // Changes one bit of what's stored.
         static void Damage(StringLiteral key)
         {
             for(auto& entry : _entries)
@@ -116,7 +114,6 @@ namespace
         static inline struct settings_store_itf _interface = {};
         static inline struct settings_store _store = {};
 
-        // The keys given all outlive the test, so the entries only point to them.
         static int Write(String key, Span<const uint8_t> value)
         {
             for(auto& entry : _entries)
@@ -375,7 +372,6 @@ ZTEST(settings, test_settings_can_be_loaded_many_times)
 
     zassert_equal(gain.Get(), 1);
 
-    // The auto-save still runs, and once at a time.
     zassert_equal(level.Set(2), ReturnCode::Success);
     WaitForAutoSave();
     zassert_true(Storage::Get("app/level") == 2);
@@ -415,7 +411,6 @@ ZTEST(settings, test_a_value_set_during_its_save_is_saved_next)
     zassert_true(Storage::Get("app/level") == 2);
     zassert_equal(Storage::Writes, 2);
 
-    // Nothing's waiting now.
     zassert_equal(SettingsBase::FlushAll(), ReturnCode::Success);
     zassert_equal(Storage::Writes, 2);
 }
@@ -636,7 +631,7 @@ ZTEST(settings, test_the_longest_values_are_saved_and_loaded)
     zassert_true(table.Get().SequenceEquals(values.AsSpan()));
 }
 
-// Storage that's read by other firmware, or by a tool, depends on this.
+// A change to what's stored would lose the values that earlier firmware saved.
 ZTEST(settings, test_several_values_are_stored_with_their_crc32)
 {
     // Two little-endian 50s, and what zlib's crc32 gives for them.

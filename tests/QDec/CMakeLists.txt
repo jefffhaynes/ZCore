@@ -15,8 +15,7 @@ include_directories(
     fakes
     )
 
-# QDec.h picks its code by the driver in use, and native_sim has no quadrature decoder. The test has a
-# device of its own that behaves as Zephyr's nRF driver does.
+# QDec.h picks its code by the driver in use, and native_sim has no quadrature decoder.
 target_compile_definitions(app PRIVATE CONFIG_QDEC_NRFX=1)
 
 target_sources(app PRIVATE

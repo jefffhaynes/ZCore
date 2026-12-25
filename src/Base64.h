@@ -14,7 +14,6 @@ public:
         return (length + GroupBytes - 1) / GroupBytes * GroupSymbols;
     }
 
-    // InvalidLength if `text` can't hold it.
     static constexpr ReturnCode Encode(Span<const uint8_t> data, Span<char> text, uint32_t& written)
     {
         SpanWriter<char> writer(text);
@@ -56,7 +55,6 @@ private:
     static constexpr uint32_t Digits = 10;
     static constexpr char Padding = '=';
 
-    // A-Z, a-z, 0-9, then + and /. Computed, so there's no table to read past.
     static constexpr char ToSymbol(uint32_t value)
     {
         if(value < Letters)

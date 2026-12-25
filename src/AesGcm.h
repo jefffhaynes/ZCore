@@ -13,19 +13,10 @@
 #error "AesGcm needs CONFIG_CRYPTO"
 #endif
 
-// AES-GCM (NIST SP 800-38D) through Zephyr's crypto API, on whichever driver `device` is: the SoC's own
-// hardware, or mbedTLS in software (CONFIG_CRYPTO_MBEDTLS_SHIM).
+// AES-GCM (NIST SP 800-38D) through Zephyr's crypto API, with 96-bit nonces and 128-bit tags.
 //
-// It takes what TLS's AES-GCM suites use (RFC 5288, RFC 8446): 96-bit nonces and whole 128-bit tags.
-// A record seals in place, with its header as the associated data and the tag following it, where the
-// driver works in place (CAP_INPLACE_OPS); mbedTLS's doesn't.
-//
-// Each instance holds a key, and each operation is a session of its own, so instances for either
-// direction of a connection can be used from any thread, as far as the driver allows. Don't change a key
-// while an operation is using it.
-//
-// A nonce must never repeat under one key. Two messages sealed with the same one give away the XOR of
-// their plaintexts, and enough to forge tags.
+// A nonce must never repeat under one key: two messages sealed with the same one give away the XOR of their
+// plaintexts, and enough to forge tags.
 class AesGcm : public Device
 {
 public:
@@ -38,7 +29,6 @@ public:
     {
     }
 
-    // A copy would be one more place the key has to be wiped from.
     AesGcm(const AesGcm&) = delete;
     AesGcm& operator=(const AesGcm&) = delete;
 
@@ -47,8 +37,6 @@ public:
         ClearKey();
     }
 
-    // 16, 24 or 32 bytes, for AES-128, -192 or -256, as far as the driver takes them. InvalidLength
-    // otherwise, and then there's no key.
     ReturnCode SetKey(Span<const uint8_t> key)
     {
         ClearKey();
@@ -73,14 +61,7 @@ public:
         _keyLength = 0;
     }
 
-    // Encrypts `plaintext` into `ciphertext`, and writes the tag that authenticates both it and
-    // `associatedData`. `ciphertext` may be `plaintext` itself, to seal in place.
-    // - InvalidState without a key, or if the device isn't ready.
-    // - InvalidLength if `ciphertext` is shorter than `plaintext`, or `tag` isn't TagLength.
-    // - InvalidArgument if `ciphertext` overlaps `plaintext` without starting where it does, or overlaps `tag`.
-    // - NotSupported to seal in place where the driver can't.
-    // - Busy if all the driver's sessions are in use.
-    // - Otherwise as the driver says: mbedTLS's takes only 16-byte keys, say.
+    // `ciphertext` may be `plaintext` itself. NotSupported if the driver can't seal in place.
     ReturnCode Seal(Nonce nonce, Span<const uint8_t> associatedData, Span<const uint8_t> plaintext,
         Span<uint8_t> ciphertext, Span<uint8_t> tag) const
     {
@@ -91,11 +72,7 @@ public:
             tag);
     }
 
-    // Decrypts `ciphertext` into `plaintext`, if `tag` authenticates it and `associatedData`.
-    // `plaintext` may be `ciphertext` itself, to open in place.
-    // - InvalidData if the tag doesn't match: the driver says -EFAULT, as mbedTLS's does.
-    // - Otherwise as Seal.
-    // Once decryption has begun, a failure zeroes `plaintext`: what came out is unauthenticated.
+    // InvalidData if the tag doesn't match. What was decrypted by then is unauthenticated, so `plaintext` is zeroed.
     ReturnCode Open(Nonce nonce, Span<const uint8_t> associatedData, Span<const uint8_t> ciphertext,
         Span<const uint8_t> tag, Span<uint8_t> plaintext) const
     {
@@ -115,7 +92,6 @@ private:
     Array<uint8_t, MaxKeyLength> _key;
     uint32_t _keyLength = 0;
 
-    // What's refused before the driver is asked.
     ReturnCode Check(Span<const uint8_t> input, Span<const uint8_t> output, Span<const uint8_t> tag) const
     {
         if(_keyLength == 0)
@@ -128,8 +104,7 @@ private:
             return ReturnCode::InvalidLength;
         }
 
-        // In place is the same bytes; bytes shifted from them would read back blocks already written. Spans
-        // of one byte overlap only where they start at the same place.
+        // Bytes shifted from the input, rather than in place, would read back blocks already written.
         output = output.Take(input.GetLength());
 
         if(input.Overlaps(output) && !input.Take(1).Overlaps(output.Take(1)))
@@ -137,8 +112,7 @@ private:
             return ReturnCode::InvalidArgument;
         }
 
-        // Sealing, the tag would be written over ciphertext; opening, plaintext would be written over the
-        // tag before it's compared. (An empty span overlaps anything it starts inside.)
+        // The tag would be written over ciphertext, or plaintext over the tag before it's compared.
         if(!output.IsEmpty() && tag.Overlaps(output))
         {
             return ReturnCode::InvalidArgument;
@@ -147,7 +121,6 @@ private:
         return ReturnCode::Success;
     }
 
-    // `output` is as long as `input`. Sealing, the driver writes `tag`; opening, it checks it.
     ReturnCode Run(cipher_op operation, Nonce nonce, Span<const uint8_t> associatedData, Span<const uint8_t> input,
         Span<uint8_t> output, Span<const uint8_t> tag) const
     {
@@ -162,7 +135,6 @@ private:
             return ReturnCode::NotSupported;
         }
 
-        // The session only points at the key, which outlives it.
         struct cipher_ctx context = {};
         context.key.bit_stream = _key.GetData();
         context.keylen = static_cast<uint16_t>(_keyLength);
@@ -174,8 +146,7 @@ private:
         rc = err == -ENOSPC ? ReturnCode::Busy : ErrorConverter::Convert(err);
         CHECK_RETURN_CODE(rc);
 
-        // Zephyr's packets aren't const-correct. The driver only reads the input, associated data and
-        // nonce, and the tag when opening; it writes the tag when sealing, which Seal passes writable.
+        // Zephyr's packets aren't const-correct. The driver writes only the output, and the tag when sealing.
         struct cipher_pkt packet = {};
         packet.in_buf = const_cast<uint8_t*>(input.GetData());
         packet.in_len = static_cast<int>(input.GetLength());

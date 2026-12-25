@@ -21,8 +21,7 @@ if [[ "$ROOT" != /* ]]; then
     exit 1
 fi
 
-# Each version has its own clone, and its own Python packages, as what Zephyr requires
-# varies.
+# Each version has its own clone and Python packages, as what Zephyr requires varies.
 WORK=$ROOT/$ZEPHYR_VERSION
 
 mkdir -p "$WORK"
@@ -42,15 +41,13 @@ fi
 
 export PYTHONPATH=$WORK/py PATH=$WORK/py/bin:$PATH ZEPHYR_BASE=$WORK/zephyr ZEPHYR_TOOLCHAIN_VARIANT=host
 
-# What `west init -l zephyr` writes. West itself refuses if a folder above is a workspace
-# already, but once this is here it's the one West finds first.
+# What `west init -l zephyr` writes. West itself refuses if a folder above is a workspace already.
 if [ ! -f "$WORK/.west/config" ]; then
     mkdir -p "$WORK/.west"
     printf '[manifest]\npath = zephyr\nfile = west.yml\n' > "$WORK/.west/config"
 fi
 
-# The Zephyr modules that tests use. Mbed TLS keeps its crypto in a module of its own
-# from Zephyr 4.4. West fetches only what isn't there already.
+# Mbed TLS keeps its crypto in a module of its own from Zephyr 4.4.
 modules=$(cd "$WORK" && west list -f '{name}' | grep -xE 'fatfs|littlefs|mbedtls|tf-psa-crypto')
 if ! (cd "$WORK" && west update --narrow -o=--depth=1 $modules) > "$WORK/modules.log" 2>&1; then
     tail -20 "$WORK/modules.log"
@@ -83,8 +80,7 @@ for test in "${tests[@]}"; do
         failed+=("$test"); continue
     fi
 
-    # A test runs in its build folder, which starts empty. native_sim keeps its flash in
-    # a file in the current folder, where it would find what an earlier run had written.
+    # In the build folder, which starts empty, as native_sim keeps its flash in a file in the current one.
     (cd "$build" && zephyr/zephyr.exe -stop_at=60) | tee "$build.run.log" || true
     grep -q "PROJECT EXECUTION SUCCESSFUL" "$build.run.log" || failed+=("$test")
 done

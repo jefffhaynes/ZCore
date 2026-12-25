@@ -9,7 +9,6 @@
 class Semaphore
 {
 public:
-    // The count can go back up to where it started, or to 1 if that's lower.
     Semaphore(uint32_t count = 0) : Semaphore(count, GetDefaultMaxCount(count))
     {
     }

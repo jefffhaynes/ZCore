@@ -31,7 +31,6 @@ namespace
         received.Fill(0);
     }
 
-    // What the client makes of `frame`, which it expects to end the connection.
     ReturnCode ReceiveBadFrame(Span<const uint8_t> frame)
     {
         TcpListener listener(Port);

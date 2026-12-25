@@ -7,7 +7,7 @@
 #include "Debug.h"
 
 
-// What every EventHandler shares, whatever its arguments, so that an app has one copy of it.
+// Not a template, so that an app has one copy of it.
 class EventHandlerBase
 {
 protected:
@@ -24,8 +24,7 @@ class EventHandler : EventHandlerBase
 public:
     typedef ReturnCode (*EventHandlerCallback)(Args... args, void* context);
 
-    // The most subscribers one event can have. An app that needs more defines ZCORE_EVENT_SUBSCRIBERS for
-    // all of its sources. Each one takes 8 bytes in every event on a 32-bit processor.
+    // An app that needs more defines ZCORE_EVENT_SUBSCRIBERS for all of its sources.
 #if defined(ZCORE_EVENT_SUBSCRIBERS)
     static constexpr uint32_t MaxCallbackCount = ZCORE_EVENT_SUBSCRIBERS;
 #else
@@ -42,8 +41,7 @@ public:
         {
             if(entry.callback == nullptr)
             {
-                // An interrupt can invoke the handler at any point here, and takes the entry as ready once
-                // it has a callback.
+                // Set before the callback, as an interrupt can invoke the handler at any point here.
                 entry.context = context;
 
                 if(!std::is_constant_evaluated())
@@ -65,7 +63,6 @@ public:
         return ReturnCode::OutOfMemory;
     }
 
-    // Calls a method of the subscriber: event.Subscribe<&Button::OnToggle>(this);
     template<auto Handler, typename T>
     constexpr ReturnCode Subscribe(T* subscriber)
     {
@@ -79,8 +76,7 @@ public:
             }, static_cast<void*>(subscriber));
     }
 
-    // The same with the subscriber's type spelled out, which picks the right method if it's overloaded:
-    // event.Subscribe<Button, &Button::OnToggle>(this);
+    // For an overloaded method, which can't be picked without the subscriber's type.
     template<typename T, ReturnCode (T::*Handler)(Args...)>
     constexpr ReturnCode Subscribe(T* subscriber)
     {

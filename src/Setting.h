@@ -164,9 +164,8 @@ private:
 
 
 // A struct or Array saved as one record, so a power cut can't leave only some of its values saved.
-// It's stored as it is in memory: it can't hold pointers, and changing its layout needs a new key.
-// Its CRC-32 follows it, as storage can hand back a record that a power cut damaged. Such values
-// aren't loaded.
+// It's stored as it is in memory, so it can't hold pointers, and changing its layout needs a new key.
+// A CRC-32 follows it, as storage can hand back a record that a power cut damaged.
 template <typename T>
     requires(std::is_class_v<T>)
 class Setting<T, false> : public SettingBase

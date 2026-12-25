@@ -7,8 +7,7 @@
 #include "ReturnCode.h"
 #include "Span.h"
 
-// HKDF (RFC 5869) over any IHash: keys from a secret, a salt and a context. Key material is wiped on
-// the way out. Constexpr over a constexpr hash.
+// HKDF (RFC 5869) over any IHash.
 class Hkdf
 {
 public:
@@ -16,16 +15,11 @@ public:
     {
     }
 
-    // The pseudorandom key from the input key material, into prk, which must be exactly the hash's
-    // digest length. An empty salt is what the RFC says: a digest's length of zeros, which is what
-    // HMAC makes of an empty key anyway.
     constexpr ReturnCode Extract(Span<const uint8_t> salt, Span<const uint8_t> ikm, Span<uint8_t> prk)
     {
         return Hmac(_hash).Compute(salt, ikm, prk);
     }
 
-    // The output key material from the pseudorandom key and the context, into okm, up to 255 digests
-    // long. InvalidLength past that, or if prk isn't a digest long.
     constexpr ReturnCode Expand(Span<const uint8_t> prk, Span<const uint8_t> info, Span<uint8_t> okm)
     {
         auto digestLength = _hash.GetDigestLength();
@@ -79,7 +73,6 @@ public:
         return rc;
     }
 
-    // Extract then Expand.
     constexpr ReturnCode DeriveKey(Span<const uint8_t> ikm, Span<const uint8_t> salt, Span<const uint8_t> info,
         Span<uint8_t> okm)
     {

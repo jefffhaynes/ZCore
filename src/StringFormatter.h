@@ -1,8 +1,11 @@
 #pragma once
 
+#include <limits>
+#include <ranges>
 #include <stdint.h>
 #include <type_traits>
 
+#include "Array.h"
 #include "CoreString.h"
 #include "ReturnCode.h"
 #include "SpanWriter.h"
@@ -10,9 +13,7 @@
 class StringFormatter
 {
 public:
-    // Returns the text, or an empty String if it doesn't fit or can't be formatted.
-    // The text isn't null-terminated, so it can fill the buffer. Give a SpanWriter instead
-    // where the text itself can be empty, or to learn what went wrong.
+    // Empty if the text doesn't fit or can't be formatted. The text isn't null-terminated.
     template<typename... Args>
     static constexpr String Format(Span<char> buffer, String format, Args... args)
     {
@@ -27,12 +28,7 @@ public:
         return rc == ReturnCode::Success ? String(writer.GetWrittenSpan()) : String();
     }
 
-    // Adds the text to what `writer` has written. After a failure the writer is where it was:
-    // - InvalidLength if the text doesn't fit.
-    // - InvalidArgument if a specifier has no argument.
-    // - NotSupported if a specifier isn't one of those below, or doesn't suit its argument's type.
-    // - OutOfRange for a float that is NaN, or whose whole part doesn't fit 32 bits.
-    // - NullArgument for a null C string.
+    // After a failure the writer is where it was.
     template<typename... Args>
     static constexpr ReturnCode Format(SpanWriter<char>& writer, String format, Args... args)
     {
@@ -49,9 +45,6 @@ public:
 private:
     static constexpr uint32_t DefaultPrecision = 6;
 
-    // The most fraction digits that fit 32 bits.
-    static constexpr uint32_t MaxPrecision = 9;
-
     // What opens a number's specifier: %[+][0][width]
     struct Layout
     {
@@ -65,7 +58,6 @@ private:
         auto rc = WriteText(writer, format);
         CHECK_RETURN_CODE(rc);
 
-        // What's left is a specifier with no argument.
         return format.IsEmpty() ? ReturnCode::Success : ReturnCode::InvalidArgument;
     }
 
@@ -76,7 +68,6 @@ private:
         auto rc = WriteText(writer, format);
         CHECK_RETURN_CODE(rc);
 
-        // Arguments past the last specifier are ignored.
         if (!TrySkip(format, '%'))
         {
             return ReturnCode::Success;
@@ -88,7 +79,6 @@ private:
         return WriteArguments(writer, format, args...);
     }
 
-    // Copies text up to the next specifier, leaving the format at its '%'.
     static constexpr ReturnCode WriteText(SpanWriter<char>& writer, Span<const char>& format)
     {
         while (true)
@@ -101,7 +91,6 @@ private:
 
             format = format.Skip(text.GetLength());
 
-            // "%%" is a literal '%'.
             if (!format.TryCompare(1, '%'))
             {
                 return ReturnCode::Success;
@@ -114,7 +103,6 @@ private:
         }
     }
 
-    // Writes one argument, with the format just past its specifier's '%'.
     template<typename T>
     static constexpr ReturnCode WriteArgument(SpanWriter<char>& writer, Span<const char>& format, T value)
     {
@@ -133,7 +121,8 @@ private:
         }
         else if constexpr (std::is_floating_point_v<T>)
         {
-            return WriteFloat(writer, format, static_cast<float>(value));
+            using Float = std::conditional_t<std::is_same_v<T, float>, float, double>;
+            return WriteFloat(writer, format, static_cast<Float>(value));
         }
         else if constexpr (std::is_base_of_v<Span<const char>, T>)
         {
@@ -154,8 +143,7 @@ private:
         }
     }
 
-    // %[+][0][width][h, l, ll or z] then d, i, u or x. `bits` is the argument, sign-extended:
-    // d and i print its value, u and x its bits, and hx its low 16.
+    // %[+][0][width][h, l, ll or z] then d, i, u or x. `bits` is the argument, sign-extended.
     template<typename TBits>
     static constexpr ReturnCode WriteInteger(SpanWriter<char>& writer, Span<const char>& format,
         TBits bits, bool isSigned)
@@ -189,13 +177,14 @@ private:
         return ReturnCode::NotSupported;
     }
 
-    // %[+][0][width][.precision]f
-    static constexpr ReturnCode WriteFloat(SpanWriter<char>& writer, Span<const char>& format, float value)
+    // %[+][0][width][.precision]f. The whole part and the fraction each have to fit TBits.
+    template<typename T, typename TBits = std::conditional_t<std::is_same_v<T, float>, uint32_t, uint64_t>>
+    static constexpr ReturnCode WriteFloat(SpanWriter<char>& writer, Span<const char>& format, T value)
     {
         auto layout = ReadLayout(format);
         auto precision = TrySkip(format, '.') ? ReadNumber(format) : DefaultPrecision;
 
-        if (!TrySkip(format, 'f') || precision > MaxPrecision)
+        if (!TrySkip(format, 'f') || precision > std::numeric_limits<TBits>::digits10)
         {
             return ReturnCode::NotSupported;
         }
@@ -203,23 +192,20 @@ private:
         auto isNegative = value < 0;
         auto magnitude = isNegative ? -value : value;
 
-        // The whole part must fit 32 bits. NaN fails this too.
-        if (!(magnitude < 4294967296.0f))
+        // The highest rounds up to a power of two here. NaN fails this too.
+        if (!(magnitude < static_cast<T>(std::numeric_limits<TBits>::max())))
         {
             return ReturnCode::OutOfRange;
         }
 
-        auto whole = static_cast<uint32_t>(magnitude);
-        auto fraction = magnitude - static_cast<float>(whole);
-
-        uint32_t scale = 1;
+        auto whole = static_cast<TBits>(magnitude);
+        auto scaled = ScaleFraction<TBits>(magnitude - static_cast<T>(whole), precision);
+        TBits scale = 1;
 
         for (uint32_t i = 0; i < precision; i++)
         {
             scale *= 10;
         }
-
-        auto scaled = static_cast<uint32_t>(fraction * static_cast<float>(scale) + 0.5f);
 
         // The fraction rounded up to one.
         if (scaled == scale)
@@ -248,6 +234,44 @@ private:
         return WriteDigits(writer, scaled, 10, precision);
     }
 
+    // A fraction times ten to the power of `precision`, rounded. It's worked out in integers, since
+    // T would round each product.
+    template<typename TBits, typename T>
+    static constexpr TBits ScaleFraction(T fraction, uint32_t precision)
+    {
+        constexpr T TwoTo32 = 4294967296;
+
+        // Every bit that can matter, the highest first.
+        Array<uint32_t, sizeof(T) / 2> parts;
+
+        for (auto& part : parts)
+        {
+            fraction *= TwoTo32;
+            part = static_cast<uint32_t>(fraction);
+            fraction -= static_cast<T>(part);
+        }
+
+        TBits scaled = 0;
+
+        for (uint32_t i = 0; i < precision; i++)
+        {
+            uint32_t carry = 0;
+
+            for (auto& part : std::views::reverse(parts))
+            {
+                auto product = static_cast<uint64_t>(part) * 10 + carry;
+                part = static_cast<uint32_t>(product);
+                carry = static_cast<uint32_t>(product >> 32);
+            }
+
+            scaled = scaled * 10 + carry;
+        }
+
+        auto isHalfOrMore = parts.template Get<0>() >= 1u << 31;
+
+        return scaled + (isHalfOrMore ? 1 : 0);
+    }
+
     template<typename TBits>
     static constexpr ReturnCode WriteNumber(SpanWriter<char>& writer, const Layout& layout, char sign,
         TBits value, uint32_t base)
@@ -260,8 +284,7 @@ private:
         return WriteDigits(writer, value, base, digits);
     }
 
-    // Writes the sign, if any, and the padding that brings it and `length` more characters up to
-    // the width. Zeros go after the sign, and spaces before it.
+    // Zeros go after the sign, and spaces before it.
     static constexpr ReturnCode WriteLead(SpanWriter<char>& writer, const Layout& layout, char sign, uint32_t length)
     {
         auto hasSign = sign != '\0';
@@ -291,11 +314,9 @@ private:
         return ReturnCode::Success;
     }
 
-    // Writes `value` as `digits` digits, with leading zeros if it has fewer.
     template<typename TBits>
     static constexpr ReturnCode WriteDigits(SpanWriter<char>& writer, TBits value, uint32_t base, uint32_t digits)
     {
-        // The first digit's place value.
         TBits place = 1;
 
         for (uint32_t i = 1; i < digits; i++)
@@ -345,7 +366,6 @@ private:
         return { alwaysSign, zeroPad, width };
     }
 
-    // Consumes `character` if the format starts with it.
     static constexpr bool TrySkip(Span<const char>& format, char character)
     {
         if (!format.TryCompare(0, character))
@@ -357,7 +377,6 @@ private:
         return true;
     }
 
-    // Consumes leading digits, giving 0 if there are none.
     static constexpr uint32_t ReadNumber(Span<const char>& format)
     {
         uint32_t number = 0;

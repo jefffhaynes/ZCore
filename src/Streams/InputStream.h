@@ -16,8 +16,7 @@ public:
         return false;
     }
 
-    // Copies up to the end of the stream. A live source has none, so copying from one always
-    // returns Timeout, once nothing has arrived for that long.
+    // From a live source this always returns Timeout, once nothing has arrived for that long.
     ReturnCode CopyTo(OutputStream& stream, TimeSpan timeout = DefaultTimeout)
     {
         Array<uint8_t, 128> block;

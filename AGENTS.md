@@ -51,3 +51,15 @@ Avoid:
 Where one of these is truly needed, such as filling a C API's own structure, keep it to
 the smallest scope and say why in a comment. Some older code here still indexes; don't
 take it as the pattern.
+
+## Keep comments few and short
+
+Write a comment only for what the code can't say: why a line is needed, or what a caller
+would get wrong without it. One line is usually enough, and two is nearly always.
+
+- Don't describe what the code does, list the return codes, or explain a deleted copy
+  constructor.
+- Put how a change behaves, what it fixes and how it was tested in the pull request's
+  description.
+- A comment has to make sense to someone who never saw the conversation or the pull
+  request behind it.

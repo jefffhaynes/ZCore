@@ -29,7 +29,6 @@ public:
         return ReturnCode::Success;
     }
 
-    // Commits what's been written, which a reset would otherwise lose.
     ReturnCode Flush() override
     {
         if(!IsOpen())

@@ -9,15 +9,13 @@
 
 namespace
 {
-    // A decoder that counts whole degrees and behaves as Zephyr's nRF driver does since 4.0: it signals new
-    // data from an interrupt, but gives only what the last fetch took.
+    // As Zephyr's nRF driver does since 4.0, it signals new data from an interrupt, but gives only what the last fetch
+    // took.
     class Shaft
     {
     public:
-        // An error that stops the next fetches.
         int FetchResult = 0;
 
-        // Whether the counter has overflowed since the last fetch, and so missed some steps.
         bool HasOverflowed = false;
 
         int Fetch()

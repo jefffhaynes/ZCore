@@ -21,11 +21,7 @@ public:
         return _key;
     }
 
-    // True once the value is known to be in storage: one was loaded from there
-    // whole, or this one was saved there. False while it's only the default,
-    // as when storage holds nothing for the key, or holds something of another
-    // size, or couldn't be read. A value that must never start over from its
-    // default, such as a counter, is checked with this before it's used.
+    // False while the value is only the default. Check this before using a value that must never start over.
     bool IsStored() const
     {
         return _stored;
@@ -102,16 +98,10 @@ private:
     bool _dirty = false;
     bool _stored = false;
 
-    // Held while a throttled value is saved or any value is cleared, so that a reset can't be undone
-    // by a save that was already under way. Zephyr's own settings lock is taken inside this one, and
-    // a settings handler runs with that lock held. A handler that reset or flushed a setting would
-    // take the two in the other order, and could deadlock with the auto-save.
+    // Keeps a save that's under way from undoing a reset. Zephyr's own settings lock is taken inside this one, so a
+    // settings handler, which runs with that lock held, could deadlock if it reset or flushed a setting.
     static Mutex _storageMutex;
 
-    // Takes the stored value, read through Zephyr's callback. It's read aside
-    // first and taken only if all of it came, so that a read that fails or
-    // falls short leaves the value as it was, whole, and no longer known to
-    // be in storage. Zephyr's error, or 0.
     int Load(settings_read_cb read, void* argument)
     {
         // The value waiting to be saved is newer than the stored one.
@@ -126,7 +116,7 @@ private:
         Array<uint8_t, MaxValueLength> buffer;
         auto aside = buffer.Take(length);
 
-        // A value too long to read aside is read where it lies, as it always was.
+        // A longer value is read where it lies.
         auto destination = aside.GetLength() == length ? aside
             : Span<uint8_t>(static_cast<uint8_t*>(GetValuePointer()), length);
         auto count = read(argument, destination.GetData(), length);
@@ -155,8 +145,7 @@ private:
         return 0;
     }
 
-    // Saves the value if it's waiting to be. It can be set again while storage is written, so a copy
-    // is saved, and the value goes on waiting if it's no longer the one that was copied.
+    // The value can be set again while storage is written, so a copy is saved.
     ReturnCode Flush()
     {
         Lock lock(_storageMutex);

@@ -6,11 +6,9 @@
 #include "TcpListener.h"
 #include "WebSocketFrame.h"
 
-// The server's end of a WebSocket, as far as the tests need one.
 class WebSocketPeer
 {
 public:
-    // Takes a connection and answers its handshake.
     ReturnCode Accept(TcpListener& listener)
     {
         auto rc = listener.Accept(_tcp, Patience);
@@ -35,13 +33,11 @@ public:
         return ReturnCode::Success;
     }
 
-    // Bytes as they are, for frames good and bad.
     ReturnCode Send(Span<const uint8_t> frame)
     {
         return _tcp.Write(frame);
     }
 
-    // The client's next frame, unmasked. InvalidLength if `payload` can't hold it.
     ReturnCode Receive(WebSocketFrame::Header& header, Span<uint8_t> payload)
     {
         Array<uint8_t, WebSocketFrame::MaxHeaderLength> bytes;
@@ -88,7 +84,6 @@ private:
 
     TcpClient _tcp;
 
-    // Reads the client's request to its end, and takes the key out of it.
     ReturnCode ReadKey(Span<char> key)
     {
         constexpr String End("\r\n\r\n");

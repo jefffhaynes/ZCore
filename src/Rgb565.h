@@ -2,7 +2,6 @@
 
 #include <stdint.h>
 
-// A 16-bit pixel: red in the top 5 bits, green in the middle 6, blue in the bottom 5.
 struct Rgb565
 {
     uint16_t Value = 0;

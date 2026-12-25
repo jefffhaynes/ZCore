@@ -4,8 +4,8 @@
 #include "ReturnCode.h"
 #include "Thread.h"
 
-// The other end of a test's connection, in a thread of its own. There's one at a time. A failed zassert
-// ends a test only from the test's own thread, so the work returns what the test is to check.
+// The other end of a test's connection. A failed zassert ends a test only from the test's own thread, so the work
+// returns what the test is to check.
 class Peer
 {
 public:
@@ -15,11 +15,11 @@ public:
 
     ~Peer()
     {
-        // Only so the work has finished. A test that minds how it went has asked already.
+        // A test that minds how the work went has asked already.
         (void) Join();
     }
 
-    // What the work came to, once it has finished. InvalidState if the Peer before is still at its own.
+    // InvalidState if the Peer before is still at its own work.
     ReturnCode Join()
     {
         return _started == ReturnCode::Success ? _thread.Join() : _started;

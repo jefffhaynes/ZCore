@@ -6,14 +6,13 @@
 #include "Span.h"
 #include "SpanWriter.h"
 
-// SNTP's one packet (RFC 4330), as a client asks with it and reads a server's answer from it.
+// SNTP's packet (RFC 4330).
 class SntpPacket
 {
 public:
     static constexpr uint32_t Length = 48;
 
-    // When the question reached the server and when the answer left it, in microseconds since 1970 UTC,
-    // and how far the server's own clock may be from true, in microseconds.
+    // In microseconds, with the times since 1970 UTC.
     struct Answer
     {
         int64_t Received = 0;
@@ -21,7 +20,7 @@ public:
         int64_t RootDistance = 0;
     };
 
-    // A question. The stamp is whatever the client will know its answer by: the server sends it back.
+    // The server sends `stamp` back.
     static constexpr ReturnCode WriteQuestion(Span<uint8_t> destination, uint64_t stamp)
     {
         SpanWriter<uint8_t> writer(destination, Endianness::BigEndian);
@@ -29,7 +28,6 @@ public:
         auto rc = writer.Write(Question);
         CHECK_RETURN_CODE(rc);
 
-        // Everything between is the server's to fill in.
         for(uint32_t offset = 1; offset < SentOffset; offset++)
         {
             rc = writer.Write(static_cast<uint8_t>(0));
@@ -39,8 +37,6 @@ public:
         return writer.Write(stamp);
     }
 
-    // Busy where the server says to ask less often, and InvalidData where the packet isn't a server's
-    // answer to this question, or the server has no time to give.
     static constexpr ReturnCode ReadAnswer(Span<const uint8_t> packet, uint64_t stamp, Answer& answer)
     {
         uint8_t first = 0;
@@ -83,9 +79,7 @@ public:
         return ReturnCode::Success;
     }
 
-    // The time it was when the answer arrived, and how far off that may be, from when the question left
-    // and the answer arrived by the client's own count of microseconds. The trip is taken to be as long
-    // one way as the other, so the time is off by half of what it isn't.
+    // The trip is taken to be as long one way as the other, so the time is off by half of what it isn't.
     static constexpr void Resolve(const Answer& answer, int64_t askedAt, int64_t answeredAt, int64_t& time, int64_t& uncertainty)
     {
         auto ahead = ((answer.Received - askedAt) + (answer.Sent - answeredAt)) / 2;

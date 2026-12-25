@@ -10,7 +10,6 @@
 class SpiDevice 
 {
 public:
-    // How many asynchronous transfers can be in progress at once.
     static constexpr uint32_t MaxTransfers = 4;
 
     SpiDevice(const spi_dt_spec& spec) : _spec(spec)
@@ -53,12 +52,8 @@ public:
         return ErrorConverter::Convert(err);
     }
 
-    // Starts a transfer, first waiting for the bus if it's busy. The buffers have to last until it completes,
-    // even if the task is dropped. So does this device, and a little longer: the driver may still be returning
-    // from completing the transfer when the task is awaited.
-    // - OutOfMemory with MaxTransfers in progress, or completed with their tasks still held.
-    // - NotSupported without CONFIG_SPI_ASYNC.
-    // - Otherwise, what the driver gives.
+    // The buffers have to last until the transfer completes, even if the task is dropped. So does this device, and a
+    // little longer, as the driver may still be returning from completing it when the task is awaited.
     Task TransferAsync(Span<const uint8_t> txBuffer, Span<uint8_t> rxBuffer)
     {
 #if defined(CONFIG_SPI_ASYNC)
@@ -96,7 +91,7 @@ public:
             .count = 1
         };
 
-        // The transfer can complete before the call that starts it returns, so it's all in place by then.
+        // The transfer can complete before the call that starts it returns.
         transfer.Self = std::move(handle);
 
         auto err = spi_transceive_cb(_spec.bus, &_spec.config, &transfer.TxBufferSet, &transfer.RxBufferSet,
@@ -121,8 +116,7 @@ private:
     struct PendingTransfer;
     using TransferHandle = PoolItemHandle<PendingTransfer>;
 
-    // A transfer in progress. The driver reads the descriptors until it completes, so they're kept here
-    // rather than on the stack of the call that starts it.
+    // The driver reads the descriptors until the transfer completes, so they can't be on the caller's stack.
     struct PendingTransfer
     {
         struct spi_buf TxBuffer;

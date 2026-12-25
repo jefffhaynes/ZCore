@@ -6,7 +6,6 @@ namespace
 {
     constexpr TimeSpan Delay = TimeSpan::FromMilliseconds(20);
 
-    // Takes it until it has to wait.
     uint32_t Drain(Semaphore& semaphore)
     {
         uint32_t count = 0;
