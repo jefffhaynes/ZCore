@@ -147,3 +147,55 @@ static_assert([]() constexpr
     return rc == ReturnCode::Success && String(writer.GetWrittenSpan()) == String("ok")
         && writer.Write('!') == ReturnCode::InvalidLength;
 }(), "Writing characters failed");
+
+enum class SpanWriterTestKind : uint16_t
+{
+    Report = 0x0203
+};
+
+static_assert([]() constexpr
+{
+    Array<uint8_t, 11> data;
+    Array<uint8_t, 11> expected = { 0x8E, 0x00, 0x0C, 0x12, 0x34, 0x56, 0x78, 0xAB, 0xCD, 0x02, 0x03 };
+    Array<uint8_t, 2> address = { 0xAB, 0xCD };
+    uint8_t type = 0x8E;
+    uint16_t length = 12;
+    uint32_t value = 0x12345678;
+    SpanWriter<uint8_t> writer(data, Endianness::BigEndian);
+
+    auto rc = writer.Write(type, length, value, address.AsSpan(), SpanWriterTestKind::Report);
+
+    return rc == ReturnCode::Success && writer.IsFull() && data.SequenceEquals(expected);
+}(), "Several values in one call weren't each written at their own width");
+
+static_assert([]() constexpr
+{
+    Array<uint8_t, 5> data;
+    uint8_t first = 1;
+    uint16_t second = 2;
+    uint32_t third = 3;
+    SpanWriter<uint8_t> writer(data);
+
+    return writer.Write(first, second, third) == ReturnCode::InvalidLength && writer.GetWritten() == 0
+        && writer.Write(first, third) == ReturnCode::Success && writer.IsFull();
+}(), "Several values that don't all fit left some of them written");
+
+static_assert([]() constexpr
+{
+    Array<int, 3> data;
+    Array<int, 3> expected = { 300, -2, 7 };
+    SpanWriter<int> writer(data);
+
+    return writer.Write(300, -2, 7) == ReturnCode::Success && data.SequenceEquals(expected)
+        && writer.Write(1, 2) == ReturnCode::InvalidLength;
+}(), "Several values in one call failed for a writer of something other than bytes");
+
+static_assert([]() constexpr
+{
+    Array<char, 8> data;
+    SpanWriter<char> writer(data);
+
+    auto rc = writer.Write(String("GET "), String("/a"), '\r', '\n');
+
+    return rc == ReturnCode::Success && String(writer.GetWrittenSpan()) == String("GET /a\r\n");
+}(), "Several pieces of text in one call failed");

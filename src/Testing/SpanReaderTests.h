@@ -143,3 +143,44 @@ static_assert([]() constexpr
     Array<uint8_t, 2> value;
     return reader.Read(value) == ReturnCode::Success && value[0] == 1 && value[1] == 2;
 }());
+
+static_assert([]() constexpr
+{
+    uint8_t data[] = { 0x8E, 0xA1, 0x00, 0x0C, 0x12, 0x34, 0x56, 0x78, 0xAB, 0xCD, 0x00, 0x00, 0x00, 0x02 };
+    SpanReader<uint8_t> reader(data, Endianness::BigEndian);
+    uint8_t first = 0;
+    uint8_t second = 0;
+    uint16_t length = 0;
+    uint32_t value = 0;
+    Array<uint8_t, 2> address;
+    TestEnum kind = TestEnum::Value1;
+    uint8_t next = 0;
+
+    auto rc = reader.Read(first, second, length, value, address.AsSpan(), kind);
+
+    return rc == ReturnCode::Success && first == 0x8E && second == 0xA1 && length == 12 && value == 0x12345678
+        && address.Get<0>() == 0xAB && address.Get<1>() == 0xCD && kind == TestEnum::Value2
+        && reader.Read(next) == ReturnCode::InvalidLength;
+}(), "Several values in one call weren't each read at their own width");
+
+static_assert([]() constexpr
+{
+    uint8_t data[] = { 1, 2, 3 };
+    SpanReader<uint8_t> reader(data);
+    uint8_t first = 0;
+    uint32_t tooLong = 0;
+    uint16_t rest = 0;
+
+    return reader.Read(first, tooLong) == ReturnCode::InvalidLength
+        && reader.Read(first, rest) == ReturnCode::Success && first == 1 && rest == 0x0302;
+}(), "Several values that aren't all there left some of them consumed");
+
+static_assert([]() constexpr
+{
+    constexpr uint8_t data[] = { 1, 2, 3 };
+    SpanReader<const uint8_t> reader(data);
+    uint8_t first = 0;
+    Array<uint8_t, 2> rest;
+
+    return reader.Read(first, rest) == ReturnCode::Success && first == 1 && rest.Get<0>() == 2 && rest.Get<1>() == 3;
+}(), "Several values in one call failed for a reader of constant bytes");
