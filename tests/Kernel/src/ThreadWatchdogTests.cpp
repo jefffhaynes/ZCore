@@ -6,6 +6,7 @@
 #include <zephyr/ztest.h>
 #include "Clock.h"
 #include "ThreadWatchdog.h"
+#include "TimerStartDelay.h"
 
 namespace
 {
@@ -127,6 +128,10 @@ namespace
             ReturnCode::InvalidArgument, "hardware that refuses the timeout");
         hardware.InstallError = 0;
 
+        // Zephyr still has the hardware, so this would start it with no timeout.
+        zassert_equal(ThreadWatchdog::Start(nullptr, CountRestart), ReturnCode::InvalidState,
+            "without the hardware that refused");
+
         zassert_equal(ThreadWatchdog::Start(DEVICE_GET(fake_thread_watchdog), CountRestart), ReturnCode::Success,
             "after starts that failed");
         zassert_equal(ThreadWatchdog::Start(DEVICE_GET(fake_thread_watchdog), CountRestart),
@@ -179,6 +184,36 @@ ZTEST(thread_watchdog, test_a_thread_that_hangs_is_named)
     zassert_true(hangs > 0);
     zassert_true(hung == String("second"));
     zassert_true(wasToldInInterrupt);
+}
+
+ZTEST(thread_watchdog, test_a_feed_that_meets_the_timer_hangs_nothing)
+{
+    constexpr auto HardwareFeed = TimeSpan::FromMilliseconds(CONFIG_TASK_WDT_MIN_TIMEOUT);
+    constexpr auto NearTimeout = HardwareFeed + TimeSpan::FromMilliseconds(50);
+
+    ThreadWatchdog::Channel near("near its timeout", NearTimeout);
+    ThreadWatchdog::Channel far("far from it", NeverInATest);
+
+    // Only a feed after the first one can be interrupted.
+    zassert_equal(far.Feed(), ReturnCode::Success);
+
+    auto start = Clock::GetUptime();
+    zassert_equal(near.Feed(), ReturnCode::Success);
+    Clock::Sleep(HardwareFeed - TimeSpan::FromMilliseconds(40));
+
+    // Zephyr's timer is still set to feed the hardware. It expires once this feed has named `near` as the
+    // next to time out, but before the feed sets the timer for it.
+    TimerStartDelay::Before = 60000;
+    zassert_equal(far.Feed(), ReturnCode::Success);
+
+    auto elapsed = Clock::GetUptime() - start;
+    zassert_true(elapsed > HardwareFeed && elapsed < NearTimeout, "the timer didn't expire during the feed");
+    zassert_equal(hangs, 0, "named a thread that still had time");
+
+    // And it's still watched.
+    Clock::Sleep(PastTimeout);
+    zassert_true(hangs > 0);
+    zassert_true(hung == String("near its timeout"));
 }
 
 ZTEST(thread_watchdog, test_the_restart_follows_the_name)
