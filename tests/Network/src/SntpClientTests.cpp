@@ -40,7 +40,7 @@ namespace
     }
 
     // Asks a server that answers with `length` bytes, once `stray` has sent the client something if there is one.
-    ReturnCode Query(NetworkTime& time, uint64_t received, uint32_t length, UdpClient* stray = nullptr)
+    ReturnCode Query(SntpTime& time, uint64_t received, uint32_t length, UdpClient* stray = nullptr)
     {
         UdpClient server(SntpClient::Port);
         auto rc = server.Open();
@@ -79,7 +79,7 @@ ZTEST_SUITE(sntp_client, nullptr, nullptr, nullptr, nullptr, nullptr);
 
 ZTEST(sntp_client, test_an_answer_gives_the_time)
 {
-    NetworkTime time;
+    SntpTime time;
 
     zassert_equal(Query(time, Midnight, SntpPacket::Length), ReturnCode::Success);
     zassert_equal(time.Time / 1000000, MidnightSeconds);
@@ -87,7 +87,7 @@ ZTEST(sntp_client, test_an_answer_gives_the_time)
 
 ZTEST(sntp_client, test_an_answer_may_carry_more)
 {
-    NetworkTime time;
+    SntpTime time;
 
     zassert_equal(Query(time, Midnight, Datagram().GetLength()), ReturnCode::Success);
     zassert_equal(time.Time / 1000000, MidnightSeconds);
@@ -95,7 +95,7 @@ ZTEST(sntp_client, test_an_answer_may_carry_more)
 
 ZTEST(sntp_client, test_a_long_datagram_from_elsewhere_is_passed_over)
 {
-    NetworkTime time;
+    SntpTime time;
     UdpClient stray;
 
     zassert_equal(stray.Open(), ReturnCode::Success);
@@ -105,14 +105,14 @@ ZTEST(sntp_client, test_a_long_datagram_from_elsewhere_is_passed_over)
 
 ZTEST(sntp_client, test_an_answer_without_a_receive_time_is_refused)
 {
-    NetworkTime time;
+    SntpTime time;
 
     zassert_equal(Query(time, 0, SntpPacket::Length), ReturnCode::InvalidData);
 }
 
 ZTEST(sntp_client, test_no_answer_times_out)
 {
-    NetworkTime time;
+    SntpTime time;
 
     zassert_equal(SntpClient(Server).Query(time, Patience), ReturnCode::Timeout);
 }
