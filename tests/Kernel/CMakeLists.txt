@@ -25,6 +25,7 @@ target_sources(app PRIVATE
     src/PerformanceTests.cpp
     src/SemaphoreTests.cpp
     src/ThreadTests.cpp
+    src/ThreadWatchdogTests.cpp
     src/TimerTests.cpp
     src/WatchdogTests.cpp
     )

@@ -5,7 +5,7 @@
 
 namespace
 {
-    // A watchdog that only keeps a note of how it was set up.
+    // Notes how it was set up.
     struct FakeWatchdog
     {
         bool CanPause;
