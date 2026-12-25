@@ -1,0 +1,7 @@
+source "Kconfig.zephyr"
+
+# From Zephyr 4.4, a key exchange that uses certificates needs this turned on. Zephyr 4.3 has no such
+# option, and would refuse it in prj.conf.
+config MBEDTLS_X509_CRT_PARSE_C
+	bool
+	default y

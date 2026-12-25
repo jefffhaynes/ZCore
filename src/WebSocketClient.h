@@ -10,6 +10,10 @@
 #include "TcpClient.h"
 #include "WebSocketFrame.h"
 
+#if !defined(CONFIG_CSPRNG_ENABLED) && !defined(CONFIG_TEST_CSPRNG_GENERATOR)
+#error "WebSocketClient needs a secure random generator: CONFIG_ENTROPY_GENERATOR, and a driver for it"
+#endif
+
 // A WebSocket client (RFC 6455) over TcpClient, for messages sent and received whole.
 //
 // Why not Zephyr's (CONFIG_WEBSOCKET_CLIENT): that one copies every message into heap memory to mask
@@ -22,6 +26,10 @@ class WebSocketClient
 public:
     static constexpr uint16_t SwitchingProtocols = 101;
 
+    // The longest request Connect can make, with the path, the host and every header in it. What the
+    // protocol itself needs is about 140 bytes.
+    static constexpr uint32_t MaxRequestLength = 512;
+
     // `timeout` bounds the handshake, and each frame once it has started to arrive or to leave.
     explicit WebSocketClient(TimeSpan timeout = TimeSpan::FromSeconds(10)) : _tcp(timeout), _timeout(timeout)
     {
@@ -30,7 +38,8 @@ public:
 #if defined(CONFIG_NET_SOCKETS_SOCKOPT_TLS)
     // Over TLS (wss) where `tls` names credentials.
     explicit WebSocketClient(TlsOptions tls, TimeSpan timeout = TimeSpan::FromSeconds(10))
-        : _tcp(tls, timeout), _timeout(timeout)
+        : _tcp(tls, timeout), _timeout(timeout),
+          _segmentLength(tls.IsEnabled() ? SegmentLength - TlsRecordOverhead : SegmentLength)
     {
     }
 #endif
@@ -48,7 +57,8 @@ public:
     }
 
     // `headers` are further request lines, each ending in CRLF. InvalidOperation if the server answers
-    // with anything but 101, and InvalidData if what it answers isn't a WebSocket handshake.
+    // with anything but 101, InvalidData if what it answers isn't a WebSocket handshake, and InvalidLength
+    // if the request would be over MaxRequestLength.
     ReturnCode Connect(IPEndPoint endPoint, String host, String path, String headers = String())
     {
         (void) Close();
@@ -103,12 +113,14 @@ public:
     }
 
     // The next message. Pings are answered and pongs skipped on the way.
-    // - Timeout if none starts to arrive in time.
+    // - Timeout if none starts to arrive in time. A ping doesn't start that time again.
     // - InvalidLength, with the message skipped, if `buffer` can't hold it.
     // - A Close comes back as a message, and is the last.
     ReturnCode Receive(Span<uint8_t> buffer, uint32_t& length, WebSocketOpcode& opcode, TimeSpan timeout)
     {
         length = 0;
+
+        auto start = Clock::GetUptime();
 
         while(true)
         {
@@ -117,7 +129,7 @@ public:
                 return ReturnCode::InvalidState;
             }
 
-            auto rc = _tcp.WaitForData(timeout);
+            auto rc = _tcp.WaitForData(timeout - (Clock::GetUptime() - start));
             CHECK_RETURN_CODE(rc);
 
             WebSocketFrame::Header header;
@@ -181,15 +193,23 @@ public:
     }
 
 private:
-    // An Ethernet segment's worth of TCP payload, so each write to the socket leaves as one packet.
+    // An Ethernet segment's worth of TCP payload, so each write to the socket leaves as one packet. Over TLS
+    // each write is a record, and leaves room for what AES-GCM adds to it: a 5-byte header, 8 bytes of nonce
+    // and a 16-byte tag.
+    //
+    // Zephyr's own TLS holds a record to the largest of 512, 1024, 2048 and 4096 bytes that fits Mbed TLS's
+    // buffers. At their default of 1500 that's 1024, and each write leaves as two packets: it takes
+    // CONFIG_MBEDTLS_SSL_MAX_CONTENT_LEN of 2048 or more for one, or from Zephyr 4.5 the same of
+    // CONFIG_MBEDTLS_SSL_IN_CONTENT_LEN and CONFIG_MBEDTLS_SSL_OUT_CONTENT_LEN.
     static constexpr uint32_t SegmentLength = 1460;
-    static constexpr uint32_t MaxRequestLength = 512;
+    static constexpr uint32_t TlsRecordOverhead = 29;
     static constexpr uint32_t MaxLineLength = 128;
     static constexpr uint32_t MaxResponseLength = 4096;
     static constexpr uint32_t StatusLength = 3;
 
     TcpClient _tcp;
     TimeSpan _timeout;
+    uint32_t _segmentLength = SegmentLength;
     Mutex _sendMutex;
     Array<uint8_t, SegmentLength> _segment;
     uint16_t _status = 0;
@@ -204,31 +224,34 @@ private:
     ReturnCode SendFrame(Span<const uint8_t> head, Span<const uint8_t> body, WebSocketOpcode opcode)
     {
         Array<uint8_t, WebSocketFrame::MaskLength> mask;
-        sys_rand_get(mask.GetData(), mask.GetLength());
 
+        auto rc = FillRandom(mask);
+        CHECK_RETURN_CODE(rc);
+
+        auto segment = _segment.Take(_segmentLength);
         uint32_t used = 0;
         uint64_t offset = 0;
 
-        auto rc = WebSocketFrame::WriteHeader(_segment, opcode, static_cast<uint64_t>(head.GetLength()) + body.GetLength(),
-            mask, used);
+        rc = WebSocketFrame::WriteHeader(segment, opcode, static_cast<uint64_t>(head.GetLength()) + body.GetLength(), mask,
+            used);
         CHECK_RETURN_CODE(rc);
 
         for(auto part : { head, body })
         {
             while(!part.IsEmpty())
             {
-                if(used == SegmentLength)
+                if(used == segment.GetLength())
                 {
-                    rc = _tcp.Write(_segment);
+                    rc = _tcp.Write(segment);
                     CHECK_RETURN_CODE(rc);
 
                     used = 0;
                 }
 
                 // Masked on its way into the segment, so the message is read once and never written.
-                auto chunk = part.Take(SegmentLength - used);
+                auto chunk = part.Take(segment.GetLength() - used);
 
-                rc = WebSocketFrame::ApplyMask(chunk, _segment.Skip(used), mask, offset);
+                rc = WebSocketFrame::ApplyMask(chunk, segment.Skip(used), mask, offset);
                 CHECK_RETURN_CODE(rc);
 
                 used += chunk.GetLength();
@@ -237,7 +260,14 @@ private:
             }
         }
 
-        return _tcp.Write(_segment.Take(used));
+        return _tcp.Write(segment.Take(used));
+    }
+
+    // The protocol asks for masks and nonces nobody can predict.
+    static ReturnCode FillRandom(Span<uint8_t> data)
+    {
+        auto err = sys_csrand_get(data.GetData(), data.GetLength());
+        return ErrorConverter::Convert(err);
     }
 
     ReturnCode ReadHeader(WebSocketFrame::Header& header)
@@ -284,7 +314,9 @@ private:
         CHECK_RETURN_CODE(rc);
 
         Array<uint8_t, WebSocketFrame::NonceLength> nonce;
-        sys_rand_get(nonce.GetData(), nonce.GetLength());
+
+        rc = FillRandom(nonce);
+        CHECK_RETURN_CODE(rc);
 
         auto key = WebSocketFrame::GetKey(nonce);
 

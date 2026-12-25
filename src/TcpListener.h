@@ -11,8 +11,7 @@ public:
     }
 
 #if defined(CONFIG_NET_SOCKETS_SOCKOPT_TLS)
-    // Over TLS 1.2, where `tls` names the certificate and key the server presents. Accept then makes
-    // each connection's handshake, and fails if the client turns the server down.
+    // Over TLS 1.2, where `tls` names the certificate and key the server presents.
     constexpr TcpListener(uint16_t port, TlsOptions tls, uint32_t backlog = 1) : _port(port), _backlog(backlog), _tls(tls)
     {
     }
@@ -51,6 +50,15 @@ public:
     }
 
     // Timeout if nobody connects in time. Closes whatever the client had open.
+    //
+    // Over TLS there's a handshake too, which a client can draw out by saying nothing:
+    // - From Zephyr 4.5.1 the connection makes it as it's first read, written or waited on, so it holds up
+    //   nobody else. Until it's made the connection is only quiet. Its reads and writes fail once the
+    //   handshake has, or has taken longer than the stack's CONFIG_NET_SOCKETS_TLS_CONNECT_TIMEOUT.
+    // - Before that Accept makes it, on top of `timeout`, and nobody else is accepted meanwhile. Accept
+    //   fails if the handshake does, and with Timeout once it has taken the stack's
+    //   CONFIG_NET_SOCKETS_CONNECT_TIMEOUT, or from Zephyr 4.4 CONFIG_NET_SOCKETS_TLS_CONNECT_TIMEOUT. Keep
+    //   that short on a server.
     ReturnCode Accept(TcpClient& client, TimeSpan timeout) const
     {
         auto rc = Wait(ZSOCK_POLLIN, timeout);
@@ -60,7 +68,7 @@ public:
 
         if(descriptor < 0)
         {
-            return GetLastError();
+            return errno == EAGAIN ? ReturnCode::Timeout : GetLastError();
         }
 
         client.Attach(descriptor);
@@ -82,7 +90,19 @@ private:
 
     ReturnCode Secure() const
     {
-        return _tls.IsEnabled() ? _tls.Apply(GetDescriptor()) : ReturnCode::Success;
+        if(!_tls.IsEnabled())
+        {
+            return ReturnCode::Success;
+        }
+
+#if defined(ZSOCK_TLS_HANDSHAKE_ON_ACCEPT)
+        // Leaves the handshake to the connection. A stack that can't, such as a modem's own, makes it in
+        // Accept as before, so failing here is no error.
+        int isOnAccept = 0;
+        zsock_setsockopt(GetDescriptor(), SOL_TLS, ZSOCK_TLS_HANDSHAKE_ON_ACCEPT, &isOnAccept, sizeof(isOnAccept));
+#endif
+
+        return _tls.Apply(GetDescriptor());
     }
 #else
     static constexpr int GetProtocol()

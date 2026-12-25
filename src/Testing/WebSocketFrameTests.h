@@ -128,6 +128,21 @@ namespace WebSocketFrameTests
             && IsRejected(longPing, ReturnCode::InvalidData) && !IsRejected(cutShort, ReturnCode::Success);
     }(), "A header the protocol forbids wasn't refused");
 
+    static_assert([]{
+        for(uint8_t opcode = 0; opcode <= 0xF; opcode++)
+        {
+            const uint8_t frame[] = { static_cast<uint8_t>(0x80 | opcode), 0x00 };
+            auto isReserved = (opcode > 0x2 && opcode < 0x8) || opcode > 0xA;
+
+            if(IsRejected(frame, ReturnCode::InvalidData) != isReserved)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }(), "The opcodes refused aren't the ones the protocol reserves");
+
     // RFC 6455's handshake example.
     static_assert([]{
         constexpr uint8_t nonce[] = { 't', 'h', 'e', ' ', 's', 'a', 'm', 'p', 'l', 'e', ' ', 'n', 'o', 'n', 'c', 'e' };

@@ -16,7 +16,9 @@
 class TcpClient : public Socket, public InputStream, public OutputStream
 {
 public:
-    // A write fails with Timeout once the peer has taken nothing for writeTimeout.
+    // A write fails with Timeout once nothing more could be sent for writeTimeout, whether the peer isn't
+    // reading or the stack has no buffers free. The latter lasts for good if one connection's data can fill
+    // them all, so CONFIG_NET_TCP_MAX_SEND_WINDOW_SIZE is best left at its default, a third of them.
     constexpr explicit TcpClient(TimeSpan writeTimeout = TimeSpan::FromSeconds(10)) : _writeTimeout(writeTimeout)
     {
     }
@@ -31,7 +33,7 @@ public:
 #endif
 
     // Gives up after the stack's CONFIG_NET_SOCKETS_CONNECT_TIMEOUT. Over TLS it also makes the
-    // handshake, which has no timeout of its own.
+    // handshake, which has as long again, or CONFIG_NET_SOCKETS_TLS_CONNECT_TIMEOUT from Zephyr 4.4.
     ReturnCode Connect(IPEndPoint remoteEndPoint)
     {
         auto rc = Open(SOCK_STREAM, GetProtocol());
@@ -85,13 +87,14 @@ public:
         return err == -1 ? GetLastError() : ErrorConverter::Convert(err);
     }
 
-    // Timeout if nothing arrives in time. The peer closing counts as arriving.
+    // Timeout if nothing arrives in time. The peer closing counts as arriving, and so does the connection
+    // failing: Read then says which it was.
     ReturnCode WaitForData(TimeSpan timeout) const
     {
         return Wait(ZSOCK_POLLIN, timeout);
     }
 
-    // What has arrived, without waiting.
+    // What has arrived, without waiting. A connection the stack has given up on fails with InvalidOperation.
     ReturnCode Read(Span<uint8_t> data, uint32_t& read) override
     {
         read = 0;
@@ -118,7 +121,7 @@ public:
         }
         else if(errno != EAGAIN)
         {
-            return GetLastError();
+            return GetConnectionError();
         }
 
         return ReturnCode::Success;
@@ -167,6 +170,9 @@ public:
             return ReturnCode::InvalidState;
         }
 
+        bool isStalled = false;
+        auto stalledAt = TimeSpan::Zero();
+
         while(!data.IsEmpty())
         {
             auto sent = zsock_send(GetDescriptor(), data.GetData(), data.GetLength(), ZSOCK_MSG_DONTWAIT);
@@ -174,15 +180,43 @@ public:
             if(sent >= 0)
             {
                 data = data.Skip(static_cast<uint32_t>(sent));
+                isStalled = false;
+                continue;
             }
-            else if(errno == EAGAIN)
+
+            // EAGAIN is the peer not reading, and ENOBUFS the stack out of buffers. Over TLS the stack ends
+            // the connection when it's out of buffers, which isn't ENOBUFS.
+            auto isOutOfBuffers = errno == ENOBUFS;
+
+            if(errno != EAGAIN && !isOutOfBuffers)
             {
-                auto rc = Wait(ZSOCK_POLLOUT, _writeTimeout);
-                CHECK_RETURN_CODE(rc);
+                return GetConnectionError();
+            }
+
+            auto now = Clock::GetUptime();
+
+            if(!isStalled)
+            {
+                isStalled = true;
+                stalledAt = now;
+            }
+
+            auto left = _writeTimeout - (now - stalledAt);
+
+            if(left <= TimeSpan::Zero())
+            {
+                return ReturnCode::Timeout;
+            }
+
+            if(isOutOfBuffers)
+            {
+                // Not poll, which only looks at the peer's window, and would call the socket writable.
+                Clock::Sleep(BufferRetryInterval);
             }
             else
             {
-                return GetLastError();
+                auto rc = Wait(ZSOCK_POLLOUT, left);
+                CHECK_RETURN_CODE(rc);
             }
         }
 
@@ -191,6 +225,8 @@ public:
 
 private:
     friend class TcpListener;
+
+    static constexpr TimeSpan BufferRetryInterval = TimeSpan::FromMilliseconds(10);
 
     TimeSpan _writeTimeout;
     bool _isEndOfStream = false;
@@ -218,6 +254,13 @@ private:
         return ReturnCode::Success;
     }
 #endif
+
+    // ETIMEDOUT here is the stack giving up on a peer that no longer answers. The connection is lost, so it
+    // isn't Timeout, which would invite another try.
+    static ReturnCode GetConnectionError()
+    {
+        return errno == ETIMEDOUT ? ReturnCode::InvalidOperation : GetLastError();
+    }
 
     void Attach(int descriptor)
     {

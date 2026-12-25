@@ -73,6 +73,25 @@ namespace SntpPacketTests
     }(), "A packet that isn't a server's with the time wasn't refused");
 
     static_assert([]{
+        constexpr uint32_t receivedOffset = 32;
+        constexpr uint32_t sentOffset = 40;
+
+        for(auto offset : { receivedOffset, sentOffset })
+        {
+            auto packet = MakeAnswer();
+            packet.Skip(offset).Take(sizeof(uint64_t)).Fill(0);
+            SntpPacket::Answer answer;
+
+            if(SntpPacket::ReadAnswer(packet, Stamp, answer) != ReturnCode::InvalidData)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }(), "An answer with one of its times left out wasn't refused");
+
+    static_assert([]{
         const auto packet = MakeAnswer(0x24, 0);
         SntpPacket::Answer answer;
 

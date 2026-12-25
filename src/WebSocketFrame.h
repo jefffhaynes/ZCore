@@ -136,7 +136,7 @@ public:
             CHECK_RETURN_CODE(rc);
         }
 
-        auto isValid = (first & ReservedBits) == 0
+        auto isValid = (first & ReservedBits) == 0 && IsDefined(result.Opcode)
             && (!IsControl(result.Opcode) || (result.IsFinal && result.Length <= MaxControlLength));
 
         return isValid ? ReturnCode::Success : ReturnCode::InvalidData;
@@ -206,6 +206,23 @@ private:
     static constexpr uint8_t Length16 = 126;
     static constexpr uint8_t Length64 = 127;
     static constexpr uint32_t GuidLength = 36;
+
+    // The rest are kept for later versions of the protocol.
+    static constexpr bool IsDefined(WebSocketOpcode opcode)
+    {
+        switch(opcode)
+        {
+            case WebSocketOpcode::Continuation:
+            case WebSocketOpcode::Text:
+            case WebSocketOpcode::Binary:
+            case WebSocketOpcode::Close:
+            case WebSocketOpcode::Ping:
+            case WebSocketOpcode::Pong:
+                return true;
+            default:
+                return false;
+        }
+    }
 
     static constexpr uint8_t ToByte(char value)
     {
