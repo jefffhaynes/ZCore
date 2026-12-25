@@ -104,13 +104,24 @@ public:
 #endif
     }
 
+    // Nothing more is taken from the UART while the receive queue is full. Over USB, and with hardware flow
+    // control, the other end then waits until there's been a read. Without flow control it goes on sending,
+    // and what the UART has no room for itself is lost.
     ReturnCode Read(Span<uint8_t> data, uint32_t& read) override
     {
         auto rc = Initialize();
         CHECK_RETURN_CODE(rc);
 
         CriticalSection cs;
-        return _rxQueue.Dequeue(data, read);
+        rc = _rxQueue.Dequeue(data, read);
+
+        if (_isReceivePaused && !_rxQueue.IsFull())
+        {
+            _isReceivePaused = false;
+            uart_irq_rx_enable(GetDevice());
+        }
+
+        return rc;
     }
 
     using InputStream::Read;
@@ -202,6 +213,7 @@ private:
     Array<uint8_t, 512> _rxBuffer;
     Array<uint8_t, 512> _txBuffer;
     Queue<uint8_t> _rxQueue;
+    bool _isReceivePaused = false;
     Queue<uint8_t> _txQueue;
     TimeSpan _writeTimeout;
     Work _work;
@@ -244,18 +256,8 @@ private:
 
         if (uart_irq_rx_ready(GetDevice()))
         {
-            Array<uint8_t, 64> buffer;
-            auto read = uart_fifo_read(GetDevice(), buffer.GetData(), buffer.GetLength());
-            
-            if (read > 0)
-            {
-                auto data = buffer.Take(read);
-                auto rc = _rxQueue.Enqueue(data);
-                Debug::WriteIfError(rc);
-
-                rc = _work.Run();
-                Debug::WriteIfError(rc);
-            }
+            auto rc = Receive();
+            Debug::WriteIfError(rc);
         }
 
         if (uart_irq_tx_ready(GetDevice()))
@@ -263,6 +265,49 @@ private:
             auto rc = Transmit();
             Debug::WriteIfError(rc);
         }
+    }
+
+    // Takes no more from the driver than there's room for. The rest stays with it.
+    ReturnCode Receive()
+    {
+        Array<uint8_t, 64> buffer;
+        auto room = buffer.Take(GetReceiveRoom());
+
+        if (room.IsEmpty())
+        {
+            return ReturnCode::Success;
+        }
+
+        auto read = uart_fifo_read(GetDevice(), room.GetData(), room.GetLength());
+
+        if (read <= 0)
+        {
+            return ReturnCode::Success;
+        }
+
+        {
+            // USB CDC ACM calls this from a thread, which a Read can interrupt.
+            CriticalSection cs;
+            auto rc = _rxQueue.Enqueue(room.Take(read));
+            CHECK_RETURN_CODE(rc);
+        }
+
+        return _work.Run();
+    }
+
+    // With no room it also turns the receive interrupt off, which would otherwise fire until there was some.
+    // The next Read turns it back on. The transmit interrupt can still find data to read meanwhile.
+    uint32_t GetReceiveRoom()
+    {
+        CriticalSection cs;
+
+        if (_rxQueue.IsFull())
+        {
+            uart_irq_rx_disable(GetDevice());
+            _isReceivePaused = true;
+        }
+
+        return _rxQueue.GetRoom();
     }
 
     // Hands the driver what it has room for, which can be a single byte. The rest stays queued for the
