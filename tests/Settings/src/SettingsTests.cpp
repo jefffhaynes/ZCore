@@ -206,10 +206,14 @@ namespace
     Setting<Calibration> throttledCalibration("app/throttled", DefaultCalibration, true);
     Setting<Limits> limits("app/limits", { 10, 20 }, Constrain);
 
+    // As long as a setting can be.
+    typedef Array<uint8_t, 64> Table;
+    Setting<Table> table("app/table", Table(), true);
+
     // The nested settings come before the one whose key ends the same, so that a match on the key's
     // last part alone would find them first.
     SettingBase* all[] = { &leftGain, &rightGain, &gain, &mode, &bare, &looseTrim, &level, &balance,
-        &calibration, &throttledCalibration, &limits };
+        &calibration, &throttledCalibration, &limits, &table };
 
     class AppSettings : public SettingsBase
     {
@@ -583,4 +587,24 @@ ZTEST(settings, test_values_saved_apart_can_be_gathered_into_one)
     zassert_true(limits.IsStored());
     zassert_equal(limits.Get().Low, 30);
     zassert_equal(limits.Get().High, 60);
+}
+
+ZTEST(settings, test_the_longest_values_are_saved_and_loaded)
+{
+    Table values;
+    uint8_t next = 1;
+
+    for(auto& value : values)
+    {
+        value = next++;
+    }
+
+    zassert_equal(table.Set(values), ReturnCode::Success);
+    zassert_equal(SettingsBase::FlushAll(), ReturnCode::Success);
+    zassert_true(Storage::GetBytes("app/table").SequenceEquals(values.AsSpan()));
+
+    values.Fill(7);
+    Storage::Put("app/table", values);
+    zassert_equal(AppSettings::Load(), ReturnCode::Success);
+    zassert_true(table.Get().SequenceEquals(values.AsSpan()));
 }

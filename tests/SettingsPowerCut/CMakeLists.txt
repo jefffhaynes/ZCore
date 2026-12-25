@@ -14,6 +14,9 @@ include_directories(
     ${CORE}/Streams
     )
 
+# For starting the settings backend again, as a reset does.
+target_include_directories(app PRIVATE ${ZEPHYR_BASE}/subsys/settings/include)
+
 target_sources(app PRIVATE
     src/SettingsPowerCutTests.cpp
     )

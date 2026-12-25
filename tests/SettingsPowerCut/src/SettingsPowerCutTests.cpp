@@ -2,6 +2,7 @@
 #include <zephyr/settings/settings.h>
 #include <zephyr/stats/stats.h>
 #include <zephyr/ztest.h>
+#include <settings/settings_nvs.h>
 #include "Setting.h"
 #include "SettingsBase.h"
 
@@ -72,7 +73,7 @@ namespace
             auto writes = FlashNumber("flash_sim_stats", "flash_write_calls").Get() - _start;
             FlashNumber("flash_sim_thresholds", "max_write_calls").Set(0);
 
-            zassert_ok(nvs_mount(GetStorage()));
+            Restart();
 
             return writes;
         }
@@ -80,7 +81,7 @@ namespace
         static void EraseStorage()
         {
             zassert_ok(nvs_clear(GetStorage()));
-            zassert_ok(nvs_mount(GetStorage()));
+            Restart();
         }
 
     private:
@@ -91,6 +92,14 @@ namespace
             void* storage = nullptr;
             zassert_ok(settings_storage_get(&storage));
             return static_cast<struct nvs_fs*>(storage);
+        }
+
+        // Zephyr's backend keeps in memory what it has written, so it has to read flash again too.
+        static void Restart()
+        {
+            // Zephyr gives only the storage that's inside its backend.
+            auto* backend = CONTAINER_OF(GetStorage(), struct settings_nvs, cf_nvs);
+            zassert_ok(settings_nvs_backend_init(backend));
         }
     };
 
@@ -136,7 +145,17 @@ namespace
         return nullptr;
     }
 
-    // Saves once for every place the power can go, and then without losing it.
+    // Loads as a start does, with nothing in memory but the defaults.
+    void LoadAfresh()
+    {
+        loadedCalibration = Setting<Calibration>("app/calibration", Default);
+        loadedGain = Setting<float>("app/gain", Default.Gain);
+        loadedOffset = Setting<float>("app/offset", Default.Offset);
+
+        zassert_equal(AppSettings::Load(), ReturnCode::Success);
+    }
+
+    // Saves once for every place the power can go, each time followed by a save that isn't cut.
     template <typename TPrepare, typename TSave, typename TCheck>
     void CutEverywhere(TPrepare prepare, TSave save, TCheck check)
     {
@@ -150,15 +169,20 @@ namespace
             for(uint32_t length = 0; length < LongestWrite; length++)
             {
                 Power::EraseStorage();
-                zassert_equal(AppSettings::ResetAll(), ReturnCode::Success);
                 prepare();
 
                 Power::CutAt({ cut, length });
                 save();
                 writes = Power::Restore();
 
-                zassert_equal(AppSettings::Load(), ReturnCode::Success);
+                LoadAfresh();
                 check(cut > writes);
+
+                save();
+                Power::Restore();
+
+                LoadAfresh();
+                check(true);
             }
 
             cut++;
@@ -239,4 +263,24 @@ ZTEST(settings_power_cut, test_values_in_a_setting_each_can_be_left_mixed)
         });
 
     zassert_true(mixedCount > 0);
+}
+
+ZTEST(settings_power_cut, test_a_reset_leaves_all_the_values_or_none)
+{
+    uint32_t oldCount = 0;
+
+    CutEverywhere(
+        [] { zassert_equal(calibration.Set(Old), ReturnCode::Success); },
+        [] { (void) calibration.Reset(); },
+        [&](bool isWhole)
+        {
+            auto values = loadedCalibration.Get();
+
+            zassert_true(values == Default || (values == Old && !isWhole));
+            zassert_equal(loadedCalibration.IsStored(), values == Old);
+
+            oldCount += values == Old;
+        });
+
+    zassert_true(oldCount > 0);
 }
