@@ -185,15 +185,13 @@ struct Array final
         return AsSpan().AsConstBytes();
     }
 
-    // One level down, rather than an array here, for GCC before 14.3: it doesn't convert {}
-    // to a class whose own array has an initializer, if an element's members have theirs.
+    // Without this level, GCC before 14.3 can't convert {} to an Array of structs with default member values.
     struct Elements
     {
         T Values[Length];
     };
 
-    // Public only so that this is an aggregate, as std::array is, and takes a list of values the way a C array
-    // does: a constant that fits T is fine, and one that doesn't is an error. Use the methods above instead.
+    // Public only so that this is an aggregate, which takes a list of values. Use the methods instead.
     Elements _data{};
 };
 

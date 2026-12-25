@@ -114,7 +114,6 @@ namespace ArrayTests
         return true;
     }(), "Add/Remove/GetCount/Contains method failed");
 
-    // initialization tests
     static_assert([]{
         Array<uint8_t, 3> full = {1, 2, 255};
         Array<uint8_t, 3> partial = {1};
