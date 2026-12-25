@@ -15,6 +15,7 @@ include_directories(
     )
 
 target_sources(app PRIVATE
+    src/CopyTests.cpp
     src/InterruptLockTests.cpp
     src/MessageQueueTests.cpp
     src/PerformanceTests.cpp

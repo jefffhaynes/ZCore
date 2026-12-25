@@ -13,6 +13,12 @@ public:
         k_mutex_init(&_mutex);
     }
 
+    // Threads wait on this object's own queue, so unlocking a copy would wake none of them.
+    Mutex(const Mutex&) = delete;
+    Mutex& operator=(const Mutex&) = delete;
+    Mutex(Mutex&&) = delete;
+    Mutex& operator=(Mutex&&) = delete;
+
     ReturnCode Lock()
     {
         auto err = k_mutex_lock(&_mutex, TimeHelper::Forever());
