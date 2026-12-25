@@ -37,8 +37,8 @@ namespace
     // Longer than any write here takes on a UART that keeps taking.
     constexpr TimeSpan Patience = TimeSpan::FromSeconds(1);
 
-    // A UART that keeps interrupting for as long as its transmit interrupt is on, as real ones do, and takes
-    // no more at a time than its FIFO has room for.
+    // A UART that keeps interrupting for as long as its transmit interrupt is on, or its receive interrupt is
+    // with something received, as real ones do. It takes no more at a time than its FIFO has room for.
     class Wire
     {
     public:
@@ -46,7 +46,11 @@ namespace
         int Room = 1;
         int Error = 0;
 
+        // The most that can be read from it at a time.
+        uint32_t Received = 16;
+
         bool IsInterruptOn = false;
+        bool IsReceiveInterruptOn = false;
         uart_irq_callback_user_data_t Callback = nullptr;
         void* Context = nullptr;
 
@@ -75,10 +79,33 @@ namespace
 
             Room = 1;
             Error = 0;
+            Received = 16;
             IsInterruptOn = false;
+            IsReceiveInterruptOn = false;
             IsEager = false;
             Enables = 0;
             (void) _sent.Discard(_sent.GetCount());
+            (void) _arrived.Discard(_arrived.GetCount());
+        }
+
+        // Data from the other end, which waits here until it's read.
+        void Arrive(Span<const uint8_t> data)
+        {
+            zassert_equal(_arrived.Enqueue(data), ReturnCode::Success);
+        }
+
+        bool HasArrived() const
+        {
+            return !_arrived.IsEmpty();
+        }
+
+        int Read(Span<uint8_t> data)
+        {
+            zassert_false(data.IsEmpty(), "asked for nothing");
+
+            uint32_t read = 0;
+            zassert_equal(_arrived.Dequeue(data.Take(Received), read), ReturnCode::Success);
+            return read;
         }
 
         int Fill(Span<const uint8_t> data)
@@ -106,7 +133,7 @@ namespace
             }
         }
 
-        // Interrupts until the transmit interrupt is off, or `limit` times. Gives how many it took.
+        // Interrupts until there's nothing to interrupt for, or `limit` times. Gives how many it took.
         uint32_t Run(uint32_t limit = 10000)
         {
             _limit = limit;
@@ -165,6 +192,8 @@ namespace
         Array<uint8_t, MostSent> _buffer;
         Array<uint8_t, MostSent> _taken;
         Queue<uint8_t> _sent{ _buffer };
+        Array<uint8_t, MostSent> _arrivedBuffer;
+        Queue<uint8_t> _arrived{ _arrivedBuffer };
         struct k_timer _timer;
         uint32_t _limit = 0;
         uint32_t _count = 0;
@@ -183,9 +212,9 @@ namespace
         return wire.Fill(Span<const uint8_t>(data, length));
     }
 
-    int Read(const struct device*, uint8_t*, const int)
+    int Read(const struct device*, uint8_t* data, const int length)
     {
-        return 0;
+        return wire.Read(Span<uint8_t>(data, length));
     }
 
     void EnableTransmit(const struct device*)
@@ -205,11 +234,18 @@ namespace
 
     void EnableReceive(const struct device*)
     {
+        wire.IsReceiveInterruptOn = true;
     }
 
+    void DisableReceive(const struct device*)
+    {
+        wire.IsReceiveInterruptOn = false;
+    }
+
+    // True even with the receive interrupt off, as on nRF and STM32.
     int IsReceiveReady(const struct device*)
     {
-        return 0;
+        return wire.HasArrived();
     }
 
     // An int before Zephyr 4.5, and nothing from then on.
@@ -234,6 +270,7 @@ namespace
         .irq_tx_disable = DisableTransmit,
         .irq_tx_ready = IsTransmitReady,
         .irq_rx_enable = EnableReceive,
+        .irq_rx_disable = DisableReceive,
         .irq_rx_ready = IsReceiveReady,
         .irq_update = Update,
         .irq_callback_set = SetCallback,
@@ -244,8 +281,13 @@ namespace
 
     void Wire::Interrupt()
     {
-        for(_count = 0; IsInterruptOn && _count < _limit; _count++)
+        for(_count = 0; _count < _limit; _count++)
         {
+            if(!IsInterruptOn && !(IsReceiveInterruptOn && HasArrived()))
+            {
+                break;
+            }
+
             Callback(DEVICE_GET(wire), Context);
         }
     }
@@ -326,6 +368,21 @@ namespace
         zassert_equal(otherThread.Start(), ReturnCode::Success);
         k_yield();
     }
+
+    struct Receiver
+    {
+        Uart& Port;
+        LongData Data = {};
+        uint32_t Length = 0;
+
+        ReturnCode OnDataReceived()
+        {
+            uint32_t read = 0;
+            auto rc = Port.Read(Data.Skip(Length), read);
+            Length += read;
+            return rc;
+        }
+    };
 
     // Stands in for a driver that calls back from a thread of its own on every tick, and not from an interrupt.
     bool isDriving = false;
@@ -826,4 +883,89 @@ ZTEST(uart, test_with_a_write_timeout_an_interrupt_still_does_not_wait)
     wire.Room = 1000;
     wire.Run();
     zassert_true(wire.Sent(Long().Take(500)), "sent something else");
+}
+
+ZTEST(uart, test_nothing_received_is_lost_while_the_queue_is_full)
+{
+    Uart uart(DEVICE_GET(wire));
+    const auto& data = Long();
+    LongData received = {};
+    uint32_t length = 0;
+
+    zassert_equal(uart.Initialize(), ReturnCode::Success);
+    wire.Arrive(data);
+
+    // Both less and more than the UART gives at a time.
+    for(uint32_t piece : { 1, 5, 16, 63, 64, 65, 300, 512, 512, 512 })
+    {
+        zassert_true(wire.Run() < 10000, "interrupted forever");
+        zassert_equal(uart.GetAvailable(), MIN(QueueLength, data.GetLength() - length));
+
+        uint32_t read = 0;
+        zassert_equal(uart.Read(received.Skip(length).Take(piece), read), ReturnCode::Success);
+        length += read;
+    }
+
+    zassert_equal(length, data.GetLength());
+    zassert_true(received.SequenceEquals(data), "received something else");
+}
+
+ZTEST(uart, test_a_read_can_be_longer_than_the_queue)
+{
+    Uart uart(DEVICE_GET(wire));
+    const auto& data = Long();
+
+    zassert_equal(uart.Initialize(), ReturnCode::Success);
+
+    for(uint32_t received : { 1, 16, 100 })
+    {
+        LongData read = {};
+
+        // Enough each time to fill the queue before the reader is back.
+        wire.Received = received;
+        wire.Arrive(data);
+        wire.Start(1000);
+
+        zassert_equal(uart.Read(read, Patience), ReturnCode::Success, "with %u at a time", received);
+        zassert_true(read.SequenceEquals(data), "received something else with %u at a time", received);
+
+        wire.Stop();
+    }
+}
+
+ZTEST(uart, test_a_handler_gets_everything_however_fast_it_arrives)
+{
+    static Uart uart(DEVICE_GET(wire));
+    static Receiver receiver = { uart };
+    const auto& data = Long();
+
+    zassert_equal(uart.DataReceived.Subscribe<&Receiver::OnDataReceived>(&receiver), ReturnCode::Success);
+    zassert_equal(uart.Initialize(), ReturnCode::Success);
+
+    wire.Arrive(data);
+    wire.Start(1000);
+    k_msleep(10 * TickMilliseconds);
+
+    zassert_equal(receiver.Length, data.GetLength());
+    zassert_true(receiver.Data.SequenceEquals(data), "received something else");
+}
+
+ZTEST(uart, test_sending_goes_on_while_the_receive_queue_is_full)
+{
+    Uart uart(DEVICE_GET(wire));
+    const auto& data = Long();
+    LongData received = {};
+
+    zassert_equal(uart.Initialize(), ReturnCode::Success);
+    wire.Arrive(data);
+    wire.Run();
+    zassert_false(wire.IsReceiveInterruptOn);
+
+    zassert_equal(uart.Write(data.Take(100)), ReturnCode::Success);
+    zassert_equal(wire.Run(), 100);
+    zassert_true(wire.Sent(data.Take(100)), "sent something else");
+
+    wire.Start(1000);
+    zassert_equal(uart.Read(received, Patience), ReturnCode::Success);
+    zassert_true(received.SequenceEquals(data), "received something else");
 }

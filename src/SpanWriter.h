@@ -100,6 +100,11 @@ public:
         return _offset;
     }
 
+    constexpr uint32_t GetRemaining() const
+    {
+        return _span.GetLength() - _offset;
+    }
+
     constexpr bool IsFull()
     {
         return _offset == _span.GetLength();

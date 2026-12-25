@@ -3,8 +3,6 @@
 #include "Span.h"
 #include "Array.h"
 
-class StringLiteral;
-
 class String : public Span<const char>
 {
 public:
@@ -41,12 +39,11 @@ public:
         return *this;
     }
 
+    // An overload for StringLiteral would make quoted text ambiguous.
     constexpr bool operator==(const String& other) const
     {
         return other.SequenceEquals(*this);
     }
-
-    constexpr bool operator==(const StringLiteral& other) const;
 
     static constexpr String FromNullTerminated(const char* string)
     {
@@ -113,11 +110,6 @@ public:
         }
     }
 };
-
-inline constexpr bool String::operator==(const StringLiteral& other) const
-{
-    return other.SequenceEquals(*this);
-}
 
 // As for a Span: neither kind of string owns its characters.
 template<>
