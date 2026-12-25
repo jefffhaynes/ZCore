@@ -14,13 +14,30 @@ namespace
     class Shaft
     {
     public:
+        // An error that stops the next fetches.
         int FetchResult = 0;
+
+        // Whether the counter has overflowed since the last fetch, and so missed some steps.
+        bool HasOverflowed = false;
 
         int Fetch()
         {
+            if(FetchResult != 0)
+            {
+                return FetchResult;
+            }
+
             _fetched = _turned;
             _turned = 0;
-            return FetchResult;
+
+            // The driver says so once, on a fetch that has still taken what was counted.
+            if(HasOverflowed)
+            {
+                HasOverflowed = false;
+                return -EOVERFLOW;
+            }
+
+            return 0;
         }
 
         int Get(struct sensor_value* value) const
@@ -45,6 +62,7 @@ namespace
         void Reset()
         {
             FetchResult = 0;
+            HasOverflowed = false;
             _turned = 0;
             _fetched = 0;
         }
@@ -169,4 +187,23 @@ ZTEST(qdec, test_a_failed_fetch_leaves_the_value)
     shaft.FetchResult = -EIO;
     shaft.Turn(10);
     zassert_true(IsAt(qdec.GetValue(), 30), "moved by a reading that failed");
+}
+
+ZTEST(qdec, test_an_overflow_keeps_the_steps_that_were_counted)
+{
+    QDec qdec(DEVICE_GET(shaft));
+    Updates updates;
+
+    zassert_equal((qdec.ValueUpdated.Subscribe<Updates, &Updates::OnUpdated>(&updates)), ReturnCode::Success);
+    zassert_equal(qdec.Initialize(), ReturnCode::Success);
+
+    shaft.Turn(30);
+
+    shaft.HasOverflowed = true;
+    shaft.Turn(10);
+    zassert_true(IsAt(qdec.GetValue(), 40), "dropped the steps counted before an overflow");
+    zassert_equal(updates.Count, 2);
+
+    shaft.Turn(5);
+    zassert_true(IsAt(qdec.GetValue(), 45), "didn't carry on after an overflow");
 }

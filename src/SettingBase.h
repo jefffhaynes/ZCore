@@ -3,6 +3,9 @@
 #include "CoreString.h"
 #include "ErrorConverter.h"
 #include "Array.h"
+#include "CriticalSection.h"
+#include "Lock.h"
+#include "Mutex.h"
 #include <zephyr/settings/settings.h>
 
 
@@ -42,6 +45,9 @@ protected:
 
     ReturnCode Clear()
     {
+        // Not during a flush, which could put the value back.
+        Lock lock(_storageMutex);
+
         auto err = settings_delete(_key.GetData());
         auto rc = ErrorConverter::Convert(err);
         CHECK_RETURN_CODE(rc);
@@ -56,11 +62,13 @@ protected:
     {
         if (_throttle)
         {
+            CriticalSection section;
+
             auto rc = value.CopyTo(_valueBuffer.AsSpan());
             CHECK_RETURN_CODE(rc);
 
-            _valueSpan = _valueBuffer.Take(value.GetLength());
-
+            _valueLength = value.GetLength();
+            _version++;
             _dirty = true;
 
             return ReturnCode::Success;
@@ -77,10 +85,17 @@ private:
 
     StringLiteral _key;
     Array<uint8_t, MaxValueLength> _valueBuffer;
-    Span<const uint8_t> _valueSpan;
+    uint32_t _valueLength = 0;
+    uint32_t _version = 0;
     bool _throttle;
     bool _dirty = false;
     bool _stored = false;
+
+    // Held while a throttled value is saved or any value is cleared, so that a reset can't be undone
+    // by a save that was already under way. Zephyr's own settings lock is taken inside this one, and
+    // a settings handler runs with that lock held. A handler that reset or flushed a setting would
+    // take the two in the other order, and could deadlock with the auto-save.
+    static Mutex _storageMutex;
 
     // Takes the stored value, read through Zephyr's callback. It's read aside
     // first and taken only if all of it came, so that a read that fails or
@@ -88,6 +103,12 @@ private:
     // be in storage. Zephyr's error, or 0.
     int Load(settings_read_cb read, void* argument)
     {
+        // The value waiting to be saved is newer than the stored one.
+        if(_dirty)
+        {
+            return 0;
+        }
+
         _stored = false;
 
         auto length = GetValueLength();
@@ -120,17 +141,40 @@ private:
         return 0;
     }
 
+    // Saves the value if it's waiting to be. It can be set again while storage is written, so a copy
+    // is saved, and the value goes on waiting if it's no longer the one that was copied.
     ReturnCode Flush()
     {
-        if (!_dirty)
+        Lock lock(_storageMutex);
+
+        Array<uint8_t, MaxValueLength> value;
+        uint32_t length = 0;
+        uint32_t version = 0;
+
         {
-            return ReturnCode::Success;
+            CriticalSection section;
+
+            if (!_dirty)
+            {
+                return ReturnCode::Success;
+            }
+
+            length = _valueLength;
+            version = _version;
+
+            auto rc = _valueBuffer.Take(length).CopyTo(value.AsSpan());
+            CHECK_RETURN_CODE(rc);
         }
 
-        auto rc = SaveImpl(_valueSpan);
+        auto rc = SaveImpl(value.Take(length));
         CHECK_RETURN_CODE(rc);
 
-        _dirty = false;
+        CriticalSection section;
+
+        if (_version == version)
+        {
+            _dirty = false;
+        }
 
         return ReturnCode::Success;
     }
@@ -146,3 +190,5 @@ private:
         return ReturnCode::Success;
     }
 };
+
+inline Mutex SettingBase::_storageMutex;

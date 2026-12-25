@@ -1,6 +1,7 @@
 #pragma once
 
 #include "FileSystem.h"
+#include "FilePath.h"
 #include "CoreString.h"
 #include "FileMode.h"
 #include "FileAccess.h"
@@ -39,6 +40,7 @@ public:
     }
 
 protected:
+    // The path is kept as a view, not copied, so its characters have to outlast the stream.
     StorageStreamBase(String path, FileMode mode) : _path(path), _mode(mode)
     {
         Initialize();
@@ -62,7 +64,20 @@ protected:
             CHECK_RETURN_CODE(rc);
         }
 
-        fs_mode_t mode = FS_O_CREATE;
+        FilePath path;
+        auto rc = path.Set(_path);
+        CHECK_RETURN_CODE(rc);
+
+        // A close that failed can leave the file neither open nor ready to be opened.
+        Initialize();
+
+        fs_mode_t mode = 0;
+
+        // Reading a file that doesn't exist fails, rather than leaving an empty one behind.
+        if(_mode == FileMode::Create || Flags::HasFlag(access, FileAccess::Write))
+        {
+            mode |= FS_O_CREATE;
+        }
 
         if(Flags::HasFlag(access, FileAccess::Read))
         {
@@ -74,8 +89,13 @@ protected:
             mode |= FS_O_WRITE;
         }
         
-        auto err = fs_open(&_file, _path.GetData(), mode);
+        auto err = fs_open(&_file, path.GetData(), mode);
         return ErrorConverter::Convert(err);
+    }
+
+    bool IsOpen()
+    {
+        return _file.filep != nullptr;
     }
 
 private:
@@ -86,10 +106,5 @@ private:
     void Initialize()
     {
 	    fs_file_t_init(&_file);
-    }
-
-    bool IsOpen()
-    {
-        return _file.filep != nullptr;
     }
 };

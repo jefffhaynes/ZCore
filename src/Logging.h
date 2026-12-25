@@ -7,11 +7,19 @@
 
 #include "Debug.h"
 
+// A log kept on FileSystem, which has to be mounted first. The first line written after a reset
+// starts it over, so print the last run's before that.
 class Logging
 {
 public:
+    // Commits the line, so that it outlasts a reset.
     static ReturnCode WriteLine(String message)
     {
+        if(message.GetLength() > UINT16_MAX)
+        {
+            return ReturnCode::InvalidLength;
+        }
+
         auto length = (uint16_t) message.GetLength();
         auto lengthData = MemoryMarshal::AsBytes(length);
 
@@ -33,50 +41,70 @@ public:
 
     static ReturnCode PrintAll()
     {
+        bool exists;
+        auto rc = FileSystem::Exists(LogFile, exists);
+        CHECK_RETURN_CODE(rc);
+
+        if(!exists)
+        {
+            return ReturnCode::Success;
+        }
+
         // read through the file and print all the lines to debug
         StorageInputStream stream(LogFile, FileMode::Open);
 
-        Array<uint8_t, 256> buffer;
-
         while(true)
         {
-            uint16_t length;
-            auto readData = MemoryMarshal::AsBytes(length);
+            uint16_t length = 0;
+            uint32_t read = 0;
 
-            uint32_t read;
-            auto rc = stream.Read(readData, read);
+            rc = stream.Read(MemoryMarshal::AsBytes(length), read);
+            CHECK_RETURN_CODE(rc);
 
-            if(rc == ReturnCode::NotFound)
+            if(read == 0)
             {
                 return ReturnCode::Success;
             }
-            
-            CHECK_RETURN_CODE(rc);
 
-            if(length == 0)
+            if(read < sizeof(length))
             {
-                break;
+                return ReturnCode::InvalidData;
             }
-            
-            auto readBlock = buffer.Take(length);
 
-            rc = stream.Read(readBlock, read);
+            rc = PrintLine(stream, length);
             CHECK_RETURN_CODE(rc);
 
-            auto message = String::FromNullTerminated(reinterpret_cast<char*>(readBlock.GetData()));
-
-            Debug::WriteLine(message);
+            uint16_t terminator = 0;
+            rc = stream.Read(MemoryMarshal::AsBytes(terminator));
+            CHECK_RETURN_CODE(rc);
         }
-
-        return ReturnCode::Success;
     }
 
 private:
-    static constexpr StringLiteral LogFile = "/log.txt";
+    static constexpr StringLiteral LogFile = "/logging/log.txt";
+
+    // Prints a line of any length, a part at a time.
+    static ReturnCode PrintLine(StorageInputStream& stream, uint32_t length)
+    {
+        Array<char, 128> buffer;
+
+        while(length > 0)
+        {
+            auto part = buffer.Take(length);
+
+            auto rc = stream.Read(part.AsBytes());
+            CHECK_RETURN_CODE(rc);
+
+            rc = Debug::Write(part);
+            CHECK_RETURN_CODE(rc);
+
+            length -= part.GetLength();
+        }
+
+        return Debug::WriteLine();
+    }
 
     static StorageOutputStream _stream;
-    static bool _initialized;
 };
 
 inline StorageOutputStream Logging::_stream = StorageOutputStream(Logging::LogFile, FileMode::Create);
-inline bool Logging::_initialized = false;
