@@ -121,6 +121,22 @@ namespace SpanTests
         return testSpan.SequenceEquals(destSpan);
     }(), "SequenceEquals method failed");
 
+    static_assert([]{
+        int values[5] = {1, 2, 3, 4, 5};
+        const Span<int> span(values);
+
+        return span.SequenceEquals(testSpan) && span.SequenceEquals(span) && span.SequenceEquals(testArray);
+    }(), "SequenceEquals failed between mutable and const spans");
+
+    static_assert([]{
+        int values[5] = {1, 2, 3, 4, 6};
+        Span<int> span(values);
+
+        return !span.SequenceEquals(testSpan) && !span.Take(4).SequenceEquals(testSpan)
+            && !span.SequenceEquals(testSpan.Take(4)) && !span.SequenceEquals(Span<const int>())
+            && span.Take(0).SequenceEquals(Span<const int>());
+    }(), "SequenceEquals matched a different span");
+
     constexpr int TimesTwo(int value)
     {
         return value * 2;
@@ -177,6 +193,44 @@ namespace SpanTests
 
         return sum == 15;
     }(), "Iterator failed");
+
+    // element reference tests
+    struct Point
+    {
+        int X;
+        int Y;
+    };
+
+    static_assert([]{
+        Point points[] = {{1, 2}, {3, 4}};
+        Span<Point> span(points);
+        auto& last = span[1];
+        last.X = 5;
+        span[0].Y = 6;
+
+        return points[1].X == 5 && points[0].Y == 6 && &last == &points[1];
+    }(), "Indexing didn't reach the element itself");
+
+    static_assert(&testSpan[4] == &testArray[4], "Indexing a const span failed");
+    static_assert(std::is_same_v<decltype(std::declval<Span<int>&>()[0]), int&>
+        && std::is_same_v<decltype(std::declval<const Span<int>&>()[0]), const int&>
+        && std::is_same_v<decltype(std::declval<Span<const int>&>()[0]), const int&>,
+        "Indexing gave the wrong kind of reference");
+
+    static_assert([]{
+        Point points[] = {{1, 2}, {3, 4}};
+        Span<Point> span(points);
+        const Span<Point> readOnly(points);
+
+        auto item = span.begin();
+        item->X = 7;
+        ++item;
+        item->Y = 8;
+
+        auto readOnlyItem = readOnly.begin();
+        return points[0].X == 7 && points[1].Y == 8 && readOnlyItem->X == 7
+            && std::is_same_v<decltype(readOnlyItem.operator->()), const Point*>;
+    }(), "Reaching a member through an iterator failed");
 
     // iterator overrun test
     static_assert([]{
