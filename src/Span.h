@@ -43,10 +43,10 @@ public:
         return _length == 0;
     }
 
-    constexpr auto begin() { return Iterator(_data, _length); }
-    constexpr auto end() { return Iterator(_data + _length); }
+    constexpr auto begin() { return Iterator<T>(_data, _length); }
+    constexpr auto end() { return Iterator<T>(_data, _length, _length); }
     constexpr auto begin() const { return ConstIterator<T>(_data, _length); }
-    constexpr auto end() const { return ConstIterator<T>(_data + _length); }
+    constexpr auto end() const { return ConstIterator<T>(_data, _length, _length); }
 
     constexpr const T& operator[](uint32_t index) const
     {
@@ -459,3 +459,11 @@ private:
 
 template<typename TArray, uint32_t Length>
 Span(TArray(&)[Length]) -> Span<TArray>;
+
+// A Span doesn't own its elements. So the standard's algorithms may return an iterator
+// into a temporary one, and its views may keep one by value.
+template<typename T>
+inline constexpr bool std::ranges::enable_borrowed_range<Span<T>> = true;
+
+template<typename T>
+inline constexpr bool std::ranges::enable_view<Span<T>> = true;
