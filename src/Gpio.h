@@ -132,7 +132,9 @@ private:
         // this is crappy but we don't have a choice b/c linux bros think they're super clever
         auto* container = CONTAINER_OF(cb, CallbackContainer<gpio_callback>, CallbackContext);
         auto* gpio = static_cast<Gpio*>(container->Context);
-        gpio->OnInterrupt();
+
+        // The driver takes no result.
+        (void) gpio->OnInterrupt();
     }
 
     static gpio_flags_t Convert(GpioDirection direction)

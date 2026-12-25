@@ -23,7 +23,7 @@ public:
 
         if(rc != ReturnCode::Success)
         {
-            Close();
+            (void) Close();
         }
 
         return rc;

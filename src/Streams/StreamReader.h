@@ -82,7 +82,8 @@ public:
 
             if (length < data.GetLength())
             {
-                data.Set(length, static_cast<char>(c));
+                rc = data.Set(length, static_cast<char>(c));
+                CHECK_RETURN_CODE(rc);
             }
 
             length++;
@@ -95,7 +96,8 @@ public:
 
         if (length > data.GetLength())
         {
-            data.Set(data.GetLength() - 1, 0);
+            // Fails if `data` is empty, which leaves nothing to end.
+            (void) data.Set(data.GetLength() - 1, 0);
             return ReturnCode::InvalidLength;
         }
 

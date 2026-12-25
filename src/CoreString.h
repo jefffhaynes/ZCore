@@ -109,7 +109,7 @@ public:
     {
         if(data.AsSpan().IndexOf('\0') == -1)
         {
-            data.Set(Length - 1, 0);
+            data.template Set<Length - 1>(0);
         }
     }
 };

@@ -64,7 +64,7 @@ namespace
 
             if(CompletesIn == Completion::BeforeReturning)
             {
-                Complete();
+                (void) Complete();
                 return CompletionResult;
             }
 
@@ -92,11 +92,11 @@ namespace
 
             if(loopback->CompletesIn == Completion::InThread)
             {
-                loopback->_work.Run();
+                (void) loopback->_work.Run();
                 return;
             }
 
-            loopback->Complete();
+            (void) loopback->Complete();
         }
 
         ReturnCode Complete()

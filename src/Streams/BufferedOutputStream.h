@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Debug.h"
 #include "OutputStream.h"
 #include "SpanWriter.h"
 
@@ -11,10 +12,11 @@ public:
     {
     }
 
-    // Passes on what's buffered, without flushing the stream it goes to.
+    // Passes on what's buffered, without flushing the stream it goes to. A failure is only reported in the
+    // debug output, so call Flush first where it matters.
     constexpr ~BufferedOutputStream()
     {
-        WriteBuffer();
+        Debug::WriteIfError(WriteBuffer());
     }
 
     constexpr ReturnCode Write(Span<const uint8_t> data) override

@@ -11,10 +11,11 @@ class Button
 public:
     Button(const gpio_dt_spec& spec) : _gpio(spec, true)
     {
-        _gpio.Interrupt.Subscribe<Button, &Button::OnToggle>(this);
-        _debounceTimer.Expired.Subscribe<Button, &Button::OnDebounceTimeout>(this);
-        _clickTimer.Expired.Subscribe<Button, &Button::OnClickTimeout>(this);
-        _holdTimer.Expired.Subscribe<Button, &Button::OnHoldTimeout>(this);
+        // Nobody else subscribes to these, so there's room.
+        (void) _gpio.Interrupt.Subscribe<Button, &Button::OnToggle>(this);
+        (void) _debounceTimer.Expired.Subscribe<Button, &Button::OnDebounceTimeout>(this);
+        (void) _clickTimer.Expired.Subscribe<Button, &Button::OnClickTimeout>(this);
+        (void) _holdTimer.Expired.Subscribe<Button, &Button::OnHoldTimeout>(this);
     }
 
     ReturnCode Initialize()
