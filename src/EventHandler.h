@@ -4,15 +4,33 @@
 #include <type_traits>
 #include "ReturnCode.h"
 #include "Array.h"
+#include "Debug.h"
+
+
+// What every EventHandler shares, whatever its arguments, so that an app has one copy of it.
+class EventHandlerBase
+{
+protected:
+    static void ReportFull()
+    {
+        Debug::WriteLine("Event full: raise ZCORE_EVENT_SUBSCRIBERS", DebugColor::BrightRed);
+    }
+};
 
 
 template<typename ...Args>
-class EventHandler
+class EventHandler : EventHandlerBase
 {
 public:
     typedef ReturnCode (*EventHandlerCallback)(Args... args, void* context);
 
+    // The most subscribers one event can have. An app that needs more defines ZCORE_EVENT_SUBSCRIBERS for
+    // all of its sources. Each one takes 8 bytes in every event on a 32-bit processor.
+#if defined(ZCORE_EVENT_SUBSCRIBERS)
+    static constexpr uint32_t MaxCallbackCount = ZCORE_EVENT_SUBSCRIBERS;
+#else
     static constexpr uint32_t MaxCallbackCount = 4;
+#endif
     
     constexpr EventHandler()
     {
@@ -37,17 +55,36 @@ public:
                 return ReturnCode::Success;
             }
         }
-        
+
+        // Reported here as well as returned, since a constructor that subscribes can't return it.
+        if(!std::is_constant_evaluated())
+        {
+            ReportFull();
+        }
+
         return ReturnCode::OutOfMemory;
     }
 
-    template<typename T, ReturnCode (T::*F)(Args...)>
-    constexpr ReturnCode Subscribe(void* subscriber)
+    // Calls a method of the subscriber: event.Subscribe<&Button::OnToggle>(this);
+    template<auto Handler, typename T>
+    constexpr ReturnCode Subscribe(T* subscriber)
     {
+        static_assert(std::is_invocable_r_v<ReturnCode, decltype(Handler), T&, Args...>,
+            "The handler must be a method of the subscriber that takes the event's arguments and returns ReturnCode");
+
+        // The context goes back to the T* it came from, so the method can belong to any of T's base classes.
         return Subscribe([](Args... args, void* context)
-            { 
-                return (static_cast<T*>(context)->*F)(args...); 
-            }, subscriber);
+            {
+                return (static_cast<T*>(context)->*Handler)(args...);
+            }, static_cast<void*>(subscriber));
+    }
+
+    // The same with the subscriber's type spelled out, which picks the right method if it's overloaded:
+    // event.Subscribe<Button, &Button::OnToggle>(this);
+    template<typename T, ReturnCode (T::*Handler)(Args...)>
+    constexpr ReturnCode Subscribe(T* subscriber)
+    {
+        return Subscribe<Handler>(subscriber);
     }
 
     constexpr ReturnCode Invoke(Args... args)
@@ -96,10 +133,16 @@ public:
         return _handler.Subscribe(callback, context);
     }
     
-    template<typename T, ReturnCode (T::*F)(Args...)>
-    constexpr ReturnCode Subscribe(void* context)
+    template<auto Handler, typename T>
+    constexpr ReturnCode Subscribe(T* subscriber)
     {
-        return _handler.template Subscribe<T, F>(context);
+        return _handler.template Subscribe<Handler>(subscriber);
+    }
+
+    template<typename T, ReturnCode (T::*Handler)(Args...)>
+    constexpr ReturnCode Subscribe(T* subscriber)
+    {
+        return _handler.template Subscribe<Handler>(subscriber);
     }
 
 private:

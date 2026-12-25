@@ -57,7 +57,7 @@ public:
         rc = _work.Initialize();
         CHECK_RETURN_CODE(rc);
 
-        rc = _work.Worker.Subscribe<Uart, &Uart::OnWork>(this);
+        rc = _work.Worker.Subscribe<&Uart::OnWork>(this);
         CHECK_RETURN_CODE(rc);
 
         uart_irq_rx_enable(GetDevice());

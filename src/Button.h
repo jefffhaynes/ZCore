@@ -12,10 +12,10 @@ public:
     Button(const gpio_dt_spec& spec) : _gpio(spec, true)
     {
         // Nobody else subscribes to these, so there's room.
-        (void) _gpio.Interrupt.Subscribe<Button, &Button::OnToggle>(this);
-        (void) _debounceTimer.Expired.Subscribe<Button, &Button::OnDebounceTimeout>(this);
-        (void) _clickTimer.Expired.Subscribe<Button, &Button::OnClickTimeout>(this);
-        (void) _holdTimer.Expired.Subscribe<Button, &Button::OnHoldTimeout>(this);
+        (void) _gpio.Interrupt.Subscribe<&Button::OnToggle>(this);
+        (void) _debounceTimer.Expired.Subscribe<&Button::OnDebounceTimeout>(this);
+        (void) _clickTimer.Expired.Subscribe<&Button::OnClickTimeout>(this);
+        (void) _holdTimer.Expired.Subscribe<&Button::OnHoldTimeout>(this);
     }
 
     // Its pin and timers call back into this object.
