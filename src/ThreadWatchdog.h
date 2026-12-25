@@ -7,6 +7,7 @@
 #include <zephyr/task_wdt/task_wdt.h>
 
 #include "CoreString.h"
+#include "CriticalSection.h"
 #include "ErrorConverter.h"
 #include "EventHandler.h"
 #include "TimeSpan.h"
@@ -15,8 +16,8 @@
 #error "ThreadWatchdog needs CONFIG_TASK_WDT"
 #endif
 
-// Restarts the SoC when a watched thread stops feeding its Channel. Zephyr 4.3 doesn't report hardware
-// that fails to start, as an STM32WB0's does because it can't pause under a debugger.
+// Restarts the SoC when a watched thread stops feeding its Channel. Up to Zephyr 4.5, hardware that fails
+// to start isn't reported. An STM32WB0's fails because it can't pause under a debugger.
 class ThreadWatchdog
 {
 public:
@@ -86,11 +87,11 @@ public:
         // A no-op until Start().
         ReturnCode Feed()
         {
-            // Before Zephyr notes its own, so that OnHang can't take a real hang for a wrong one.
-            atomic_set(&_fedAt, static_cast<atomic_val_t>(k_uptime_get_32()));
-
             if(_id >= 0)
             {
+                // Zephyr's timer can expire during a feed, and then names a channel that still has time. With
+                // interrupts off it can't, except on another CPU.
+                CriticalSection section;
                 return ErrorConverter::Convert(task_wdt_feed(_id));
             }
 
@@ -121,7 +122,6 @@ public:
         StringLiteral _name;
         uint32_t _milliseconds;
         int _id = -1;
-        atomic_t _fedAt = 0;
 
         // 0, which Zephyr refuses, for a timeout it can't count.
         static constexpr uint32_t ToMilliseconds(TimeSpan timeout)
@@ -141,17 +141,7 @@ public:
 
         static void OnHang(int, void* context)
         {
-            const auto* channel = static_cast<const Channel*>(context);
-            const auto fedAt = static_cast<uint32_t>(atomic_get(&channel->_fedAt));
-
-            // Zephyr can name a channel that still has time, if its timer expires during another's feed.
-            // That feed then sets the timer again.
-            if(k_uptime_get_32() - fedAt < channel->_milliseconds)
-            {
-                return;
-            }
-
-            (void) Hung.Invoke(channel->_name);
+            (void) Hung.Invoke(static_cast<const Channel*>(context)->_name);
             _restart();
         }
     };
