@@ -100,7 +100,6 @@ namespace QueueTests
             return false;
         }
 
-        // Up to the end of the buffer exactly.
         if(queue.Discard(2) != ReturnCode::Success || !queue.Peek().SequenceEquals(Array<int, 2>{5, 6}))
         {
             return false;
@@ -117,7 +116,6 @@ namespace QueueTests
         Queue<int> queue(buffer);
         Array<int, 2> rest;
 
-        // Discarding past the end of the buffer leaves the queue at the right item.
         return queue.Enqueue(Array<int, 3>{1, 2, 3}) == ReturnCode::Success
             && queue.Discard(3) == ReturnCode::Success
             && queue.Enqueue(Array<int, 4>{4, 5, 6, 7}) == ReturnCode::Success

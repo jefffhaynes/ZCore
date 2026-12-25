@@ -11,8 +11,7 @@
 class StorageStreamBase
 {
 public:
-    // Closing can be what writes the last of the file. A failure is only reported in the debug output, so call
-    // Close first where it matters.
+    // A failure is only reported in the debug output, so call Close first where it matters.
     virtual ~StorageStreamBase()
     {
         Debug::WriteIfError(Close());
@@ -43,7 +42,7 @@ public:
     }
 
 protected:
-    // The path is kept as a view, not copied, so its characters have to outlast the stream.
+    // The path isn't copied, so its characters have to outlast the stream.
     StorageStreamBase(String path, FileMode mode) : _path(path), _mode(mode)
     {
         Initialize();

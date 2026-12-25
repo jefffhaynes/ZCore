@@ -22,9 +22,8 @@ protected:
     bool _started = false;
 };
 
-// A work queue on its own thread, for work that can't wait behind the system work queue. Pass it
-// to Work, Timer or Gpio and their handlers run here instead. Its thread never stops, so it has to
-// live as long as the program.
+// For work that can't wait behind the system work queue. Its thread never stops, so it has to live as long as the
+// program.
 template<uint32_t StackSize>
 class WorkQueue : public WorkQueueBase
 {
@@ -36,7 +35,6 @@ public:
     {
     }
 
-    // A copy would be a second k_work_q and k_thread for the same running queue.
     WorkQueue(const WorkQueue&) = delete;
     WorkQueue& operator=(const WorkQueue&) = delete;
     WorkQueue(WorkQueue&&) = delete;

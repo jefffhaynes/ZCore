@@ -24,7 +24,7 @@ namespace CrcTests
         return crc == Crc8<>::Calculate(Span<const uint8_t>(bytes));
     }(), "CRC8 incremental update failed");
 
-    // The check values that https://reveng.sourceforge.io/crc-catalogue/ gives, each the CRC of testData.
+    // Check values from https://reveng.sourceforge.io/crc-catalogue/.
     static_assert(Crc8<0x31, 0, true>::Calculate(Span<const uint8_t>(testData)) == 0xA1, "CRC-8/MAXIM-DOW failed");
     static_assert(Crc16<0x8005, 0xFFFF, true>::Calculate(Span<const uint8_t>(testData)) == 0x4B37,
         "CRC-16/MODBUS failed");
@@ -45,12 +45,12 @@ namespace CrcTests
         "CRC-32/BZIP2 failed");
 
     static_assert([]{
-        // What ends every PNG: a chunk with no data, so the CRC is of its type alone.
+        // The end of every PNG: a chunk with no data, so the CRC is of its type alone.
         constexpr uint8_t type[] = { 'I', 'E', 'N', 'D' };
         return Crc32<>::Calculate(Span<const uint8_t>(type)) == 0xAE426082;
     }(), "PNG's CRC failed");
 
-    // In parts, every way there is to do it. Crc32's final XOR must be undone before each part.
+    // In parts, where Crc32's final XOR must be undone before each.
     static_assert([]{
         Span<const uint8_t> data(testData);
         auto expected = Crc32<>::Calculate(data);

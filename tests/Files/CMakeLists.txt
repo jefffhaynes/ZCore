@@ -18,6 +18,6 @@ target_sources(app PRIVATE
     src/FilesTests.cpp
     )
 
-# Debug writes only to RTT, which native_sim lacks, so the tests supply an RTT that keeps what it's given.
+# native_sim lacks RTT, so the tests supply one that keeps what it's given.
 target_include_directories(app PRIVATE stubs)
 target_compile_definitions(app PRIVATE CONFIG_USE_SEGGER_RTT=1)

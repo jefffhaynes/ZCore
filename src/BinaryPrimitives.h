@@ -14,7 +14,6 @@ enum class Endianness
     BigEndian
 };
 
-// After .NET's System.Buffers.Binary.BinaryPrimitives.
 class BinaryPrimitives
 {
 public:
@@ -131,7 +130,6 @@ private:
                  std::conditional_t<sizeof(T) == 2, uint16_t,
                  std::conditional_t<sizeof(T) == 4, uint32_t, uint64_t>>>;
 
-    // How many bytes up from the least significant the byte at `index` is.
     template<typename T>
     static constexpr uint32_t GetSignificance(uint32_t index, Endianness endianness)
     {

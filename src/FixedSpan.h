@@ -135,7 +135,6 @@ public:
         return AsSpan().SequenceEquals(other);
     }
 
-    // Spans of different lengths are never equal.
     template<typename TOther, uint32_t OtherLength>
     constexpr bool SequenceEquals(FixedSpan<TOther, OtherLength> other) const
     {
@@ -150,7 +149,7 @@ private:
     }
 };
 
-// As for a Span: a FixedSpan doesn't own its elements.
+// A FixedSpan doesn't own its elements.
 template<typename T, uint32_t Length>
 inline constexpr bool std::ranges::enable_borrowed_range<FixedSpan<T, Length>> = true;
 

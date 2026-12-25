@@ -7,7 +7,7 @@
 #include "SpanWriter.h"
 #include "StringParser.h"
 
-// An IPv4 address. Its bytes are in network order.
+// Its bytes are in network order.
 struct IPAddress
 {
 public:
@@ -32,7 +32,6 @@ public:
     static constexpr IPAddress Loopback() { return IPAddress(127, 0, 0, 1); }
     static constexpr IPAddress Broadcast() { return IPAddress(255, 255, 255, 255); }
 
-    // For bytes whose count is only known at run time; the FixedSpan constructor can't fail.
     static constexpr ReturnCode FromBytes(Span<const uint8_t> bytes, IPAddress& address)
     {
         if(bytes.GetLength() != Length)
@@ -43,7 +42,7 @@ public:
         return bytes.CopyTo(address._bytes);
     }
 
-    // Four decimal parts. A part with a leading zero is rejected: elsewhere it reads as octal.
+    // A part with a leading zero is rejected: elsewhere it reads as octal.
     static constexpr ReturnCode Parse(String text, IPAddress& address)
     {
         IPAddress parsed;
@@ -110,7 +109,6 @@ public:
         return (*this & subnetMask) == (network & subnetMask);
     }
 
-    // With a subnet mask, the network's address.
     constexpr IPAddress operator&(const IPAddress& other) const
     {
         return IPAddress(

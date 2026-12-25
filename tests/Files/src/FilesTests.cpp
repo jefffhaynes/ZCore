@@ -23,8 +23,6 @@ namespace
     constexpr StringLiteral FaultyFile = "/faulty/file";
     constexpr StringLiteral OtherFile = "/other/file";
 
-    // A second littlefs, in a partition and at a mount point of its own. Constant-initialized, so
-    // it's ready before any constructor has run.
     using OtherFileSystem = LittleFileSystem<DT_FIXED_PARTITION_ID(DT_NODELABEL(slot1_partition))>;
     constinit OtherFileSystem other("/other");
 
@@ -82,7 +80,7 @@ namespace
         static inline struct fs_mount_t _mount = {};
     };
 
-    // Gives what it has a byte at a time, with nothing to read in between, as a UART might.
+    // A byte at a time with nothing to read in between, as a UART might.
     class SlowInputStream : public InputStream
     {
     public:
@@ -128,7 +126,7 @@ namespace
         return {1, 2, 3, 4};
     }
 
-    // What the flash holds of a file, whether or not it's open: a reset now would leave this much.
+    // What a reset now would leave of the file.
     int GetCommittedLength(StringLiteral path)
     {
         struct fs_dirent entry;
@@ -147,8 +145,7 @@ namespace
         return printer.GetWrittenSpan();
     }
 
-    // The simulated flash is a file that outlives the run, and would still hold what the last one
-    // left, or what some other program did.
+    // The simulated flash is a file that outlives the run.
     void Erase(uint8_t partitionId)
     {
         const struct flash_area* partition;
@@ -169,7 +166,6 @@ namespace
         // The first mount, so it formats the partition.
         zassert_equal(FileSystem::Mount(), ReturnCode::Success);
 
-        // Unmounted here, before any test has a file open on it.
         zassert_equal(FileSystem::Unmount(), ReturnCode::Success);
         zassert_equal(FileSystem::Mount(), ReturnCode::Success);
 
@@ -243,7 +239,6 @@ ZTEST(files, test_flush_commits_an_open_file)
 {
     StorageOutputStream stream(File, FileMode::Create);
 
-    // Nothing to flush yet.
     zassert_equal(stream.Flush(), ReturnCode::Success);
     zassert_equal(GetCommittedLength(File), -ENOENT);
 
@@ -384,8 +379,7 @@ ZTEST(files, test_mounting_twice_is_refused)
     zassert_equal(other.Mount(), ReturnCode::Busy);
     zassert_equal(FileSystem::Mount(), ReturnCode::Busy);
 
-    // The same partition at another mount point. Zephyr refuses that once, and then forgets that
-    // the partition is in use.
+    // Zephyr refuses this once, and then forgets that the partition is in use.
     OtherFileSystem elsewhere("/elsewhere");
     zassert_equal(elsewhere.Mount(), ReturnCode::Busy);
     zassert_equal(elsewhere.Mount(), ReturnCode::Busy);
@@ -416,7 +410,6 @@ ZTEST(files, test_a_log_prints_every_line)
     zassert_equal(Logging::PrintAll(), ReturnCode::Success, "No log yet");
     zassert_true(GetPrinted().IsEmpty());
 
-    // Longer than what's printed at once.
     Array<char, 300> longLine;
     longLine.Fill('x');
 

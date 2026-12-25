@@ -2,8 +2,7 @@
 
 #include "ReturnCode.h"
 
-// What a call returns where a failure seldom matters, such as writing debug output. It converts to and from
-// a ReturnCode, but the compiler doesn't warn when it's dropped.
+// A ReturnCode the compiler lets a caller drop, for calls whose failure seldom matters, such as debug output.
 class IgnorableReturnCode
 {
 public:

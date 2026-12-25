@@ -26,7 +26,6 @@ public:
         return NetworkInterface(net_if_get_default());
     }
 
-    // The interface a network device provides, e.g. an Ethernet MAC.
     static NetworkInterface FromDevice(const struct device* device)
     {
         return NetworkInterface(net_if_lookup_by_dev(device));
@@ -42,19 +41,16 @@ public:
         return _interface != nullptr;
     }
 
-    // Able to carry traffic: enabled, and with a link.
     bool IsUp() const
     {
         return net_if_is_up(_interface);
     }
 
-    // On Ethernet, whether the cable is connected.
     bool HasCarrier() const
     {
         return net_if_is_carrier_ok(_interface);
     }
 
-    // The MAC address, on Ethernet.
     Span<const uint8_t> GetPhysicalAddress() const
     {
         if(!Exists())
@@ -68,8 +64,7 @@ public:
         return Span<const uint8_t>(address->addr).Take(address->len);
     }
 
-    // Replaces any address set here before, but not one DHCP assigned. Busy if a connection still uses that
-    // address, which then stays as it was: set the new one again once the connection has closed.
+    // Busy if a connection still uses the address set here before, which then stays.
     ReturnCode SetAddress(IPAddress address, IPAddress subnetMask) const
     {
         if(!Exists())
@@ -143,7 +138,6 @@ public:
     }
 #endif
 
-    // The first usable address that isn't link-local, whether set here or by DHCP.
     bool TryGetAddress(IPAddress& address) const
     {
         auto* native = net_if_ipv4_get_global_addr(_interface, NET_ADDR_PREFERRED);
@@ -163,7 +157,6 @@ public:
         return TryGetAddress(address) ? ReturnCode::Success : ReturnCode::NotFound;
     }
 
-    // Until the interface is up with an address, e.g. once DHCP has finished.
     ReturnCode WaitForAddress(IPAddress& address, TimeSpan timeout) const
     {
         auto start = Clock::GetUptime();
@@ -207,9 +200,8 @@ private:
 
         if(!net_if_ipv4_addr_rm(interface, &native))
         {
-            // The stack keeps an address that's in use, but would drop it with the last connection, leaving
-            // the interface with none. Adding it again takes the removal back. The mask is for a last
-            // connection that closed in between, and took the address with it.
+            // The stack keeps an address that's in use, but would drop it with the last connection. Adding it
+            // again takes the removal back. The mask is in case that connection has just closed.
             net_if_ipv4_addr_add(interface, &native, NET_ADDR_MANUAL, 0);
             net_if_ipv4_set_netmask_by_addr(interface, &native, &nativeMask);
             replacement.IsBlocked = true;

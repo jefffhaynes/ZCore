@@ -11,8 +11,6 @@
 class StringParser
 {
 public:
-    // Decimal digits and nothing else, but for a '-' ahead of a signed type's. OutOfRange if the
-    // number doesn't fit T.
     template<std::integral T> requires (!std::same_as<T, bool>)
     static constexpr ReturnCode Parse(String text, T& value)
     {
@@ -53,12 +51,7 @@ public:
         return ReturnCode::Success;
     }
 
-    // A number such as -12.5: decimal digits, a '-' ahead of them if it's negative, and a point if it
-    // has one, which can also come first or last. Exponents, NaN and infinity aren't numbers here.
-    // OutOfRange if the whole part doesn't fit 64 bits.
-    //
-    // The value is the nearest that T has, or sometimes, for a number of 16 digits or more, the one
-    // beside it. Digits past the 22nd after the point make no difference.
+    // No exponents, NaN or infinity. From 16 digits on, the result can be the value beside T's nearest.
     template<std::floating_point T> requires (!std::same_as<T, long double>)
     static constexpr ReturnCode Parse(String text, T& value)
     {

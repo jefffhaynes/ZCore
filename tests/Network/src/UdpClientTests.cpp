@@ -17,11 +17,9 @@ namespace
 
     using Datagram = Array<uint8_t, 16>;
 
-    // Bytes that all differ, so that the start of a datagram is told from the rest of it.
     constexpr Datagram Sent{ 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 };
 
-    // From 4.4 Zephyr counts the joins of a group, and hands on a datagram for a group only while the
-    // interface is in it. Zephyr 4.3 does neither.
+    // Before 4.4 Zephyr doesn't count the joins of a group, and still hands on its datagrams after the last drop.
     constexpr bool CountsJoins = ZEPHYR_VERSION_CODE >= ZEPHYR_VERSION(4, 4, 0);
     constexpr bool FiltersGroups = CountsJoins;
 
@@ -54,10 +52,8 @@ namespace
         }
     }
 
-    // Sends a datagram in a packet that carries a time, as a packet that a driver stamped on arrival
-    // does. A packet has room for one time, and the loopback interface hands a sent packet back as
-    // received with the time it had, so the time to send it at serves. sendmsg takes that from a bound
-    // socket as a control message, which is the socket API's own layout: the CMSG macros give it.
+    // The loopback interface hands a sent packet back as received with the time it had, so this sets the time to send
+    // it at, which sendmsg takes from a bound socket as a control message.
     ReturnCode SendStamped(Span<const uint8_t> datagram, IPEndPoint destination, int64_t time)
     {
         alignas(struct cmsghdr) Array<uint8_t, CMSG_SPACE(sizeof(time))> control;
@@ -105,7 +101,6 @@ namespace
         return rc;
     }
 
-    // What a socket on Port receives next, and whether that's Sent or its start, from this device.
     struct Reception
     {
         UdpClient Receiver{ Port };

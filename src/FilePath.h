@@ -10,7 +10,6 @@ class FilePath
 public:
     static constexpr uint32_t MaxLength = 127;
 
-    // InvalidLength if the path is longer than MaxLength.
     constexpr ReturnCode Set(String path)
     {
         // A String made from a character buffer runs on past the text in it.

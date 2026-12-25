@@ -6,8 +6,7 @@
 #include "SntpPacket.h"
 #include "UdpClient.h"
 
-// What a time server answered: the time it was, in microseconds since 1970 UTC, at a moment on Clock's
-// uptime, and how far off that may be, which is half the trip there and back and the server's own doubt.
+// Time is in microseconds since 1970 UTC, as it was at Uptime.
 struct SntpTime
 {
     int64_t Time = 0;
@@ -15,9 +14,8 @@ struct SntpTime
     TimeSpan Uncertainty = TimeSpan::Zero();
 };
 
-// Asks an NTP server the time. Zephyr 4.3 has an SNTP client of its own, which allows for the trip only
-// with an option that stamps the question by one clock and the answer by another, and so refuses every
-// answer. This one is SntpPacket over a UdpClient.
+// Zephyr 4.3's own SNTP client can't be used: it stamps the question by one clock and the answer by another, and so
+// refuses every answer.
 class SntpClient
 {
 public:
@@ -27,8 +25,7 @@ public:
     {
     }
 
-    // One question and its answer. Timeout if none comes in time, Busy if the server says to ask less
-    // often, and InvalidData if what comes isn't an answer to the question or has no time to give.
+    // Busy if the server says to ask less often.
     ReturnCode Query(SntpTime& time, TimeSpan timeout) const
     {
         UdpClient socket;
@@ -37,7 +34,6 @@ public:
         auto rc = socket.Open();
         CHECK_RETURN_CODE(rc);
 
-        // The question is stamped with when it left, which no other question shares.
         auto askedAt = Clock::GetUptime();
         auto stamp = static_cast<uint64_t>(askedAt.ToMicroseconds());
 
@@ -62,14 +58,12 @@ public:
             rc = socket.Receive(packet, received, from, left);
             auto answeredAt = Clock::GetUptime();
 
-            // An answer may carry more after its 48 bytes, such as a signature. Receive calls that
-            // InvalidLength, and keeps the start.
+            // An answer may carry more after its 48 bytes, such as a signature, which Receive calls InvalidLength.
             if(rc != ReturnCode::Success && rc != ReturnCode::InvalidLength)
             {
                 return rc;
             }
 
-            // A packet from anywhere else is no answer. There may be one yet.
             if(from != _server)
             {
                 continue;

@@ -23,12 +23,10 @@ namespace
         BeforeReturning
     };
 
-    // An SPI controller with its output wired to its input. As Zephyr's own drivers do, it runs one transfer
-    // at a time and keeps the descriptors it's given rather than copies of them.
+    // As Zephyr's own drivers do, it runs one transfer at a time and keeps the descriptors it's given, not copies.
     class Loopback
     {
     public:
-        // How the next transfers go: whether they start, how they end, and where they complete.
         int StartResult = 0;
         int CompletionResult = 0;
         Completion CompletesIn = Completion::InInterrupt;
@@ -74,8 +72,7 @@ namespace
         }
 
     private:
-        // Lower than the tests' own priority, so a test goes on as soon as its task completes, before the
-        // driver's call to complete it has returned.
+        // Below the tests' own priority, so a test goes on before the driver's call to complete its task has returned.
         WorkQueue<4096> _queue;
         Work _work{ &_queue };
         struct k_sem _bus;
@@ -257,7 +254,6 @@ ZTEST(spi_device, test_transfers_complete_before_the_call_returns)
         zassert_true(received.SequenceEquals(sent), "received something else");
     }
 
-    // Now the driver both completes the transfer and returns the error.
     loopback.CompletionResult = -ENOMEM;
 
     for(uint32_t i = 0; i <= SpiDevice::MaxTransfers; i++)
@@ -314,7 +310,7 @@ ZTEST(spi_device, test_a_transfer_outlasts_its_dropped_task)
     Data firstReceived;
     Data secondReceived;
 
-    // More than there's room for at once. Each pair's second call waits for the bus with the first in progress.
+    // Each pair's second call waits for the bus with the first in progress.
     for(uint32_t i = 0; i < SpiDevice::MaxTransfers; i++)
     {
         firstReceived.Fill(0);

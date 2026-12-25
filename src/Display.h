@@ -66,8 +66,7 @@ public:
         return ErrorConverter::Convert(err);
     }
 
-    // Clips to the screen. A full-screen buffer may be shown in place, so leave it unchanged
-    // until another replaces it.
+    // A full-screen buffer may be shown in place, so leave it unchanged until another replaces it.
     template<typename TPixel>
     ReturnCode Write(uint32_t x, uint32_t y, Span2D<TPixel> pixels) const
     {
@@ -102,8 +101,7 @@ public:
         return Write(0, 0, pixels);
     }
 
-    // What's on screen, which can be the last full-screen buffer written. Flush what's drawn
-    // here with DataCache: the controller reads memory, not the cache.
+    // Flush what's drawn here with DataCache: the controller reads memory, not the cache.
     template<typename TPixel>
     ReturnCode GetFrameBuffer(Span2D<TPixel>& frameBuffer) const
     {
@@ -122,7 +120,6 @@ public:
         return ReturnCode::Success;
     }
 
-    // Drawn straight into the frame buffer, so it needs a display that exposes one.
     template<typename TPixel>
     ReturnCode Fill(TPixel value) const
     {

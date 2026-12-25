@@ -3,20 +3,12 @@
 #include <compare>
 #include <cstddef>
 #include <stdint.h>
-// For the iterator tags, and the range opt-ins that the span types specialize. <iterator>
-// and <ranges> are where the standard puts them, but both bring in the streams, about a
-// tenth of a second for every file that includes this one. <span> needs them for
-// std::span, and adds nothing to what Span.h includes already.
+// For the iterator tags and range opt-ins. <iterator> and <ranges> have them too, but bring in the streams.
 #include <span>
 #include <type_traits>
 
-// An iterator over a run of elements, which it never leaves: a step past either end stops
-// at that end. It's a contiguous iterator, so the standard's algorithms and ranges take a
-// Span, a FixedSpan or an Array as they take a std::span.
-//
-// The end it stops at is that of the span it came from. An iterator from `data.Take(3)`
-// never gets to `data.end()`, so a loop or an algorithm given those two doesn't finish.
-// One from `data.Skip(3)` does get there, as the two spans end in the same place.
+// A step past either end stops at that end, which is that of the span the iterator came from. So a loop from
+// `data.Take(3).begin()` to `data.end()` never finishes.
 template<typename T>
 class Iterator
 {
@@ -30,7 +22,6 @@ public:
 
     constexpr Iterator() = default;
 
-    // At `index` of the `length` elements at `data`, or at their end if there are fewer.
     constexpr Iterator(T* data, uint32_t length = 0, uint32_t index = 0)
         : _begin(data), _data(data + (index < length ? index : length)), _end(data + length)
     {
@@ -129,8 +120,7 @@ public:
         return _data;
     }
 
-    // A random access iterator has to have this. The step is held to the run like any
-    // other.
+    // A random access iterator has to have this.
     constexpr T& operator[](difference_type offset) const
     {
         return *(*this + offset);

@@ -24,7 +24,6 @@ namespace
 
     using LongData = Array<uint8_t, LongLength>;
 
-    // The most that's written before a test looks at what was sent.
     constexpr uint32_t MostSent = 4 * QueueLength;
 
     constexpr int64_t TickMilliseconds = 1000 / CONFIG_SYS_CLOCK_TICKS_PER_SEC;
@@ -37,8 +36,7 @@ namespace
     // Longer than any write here takes on a UART that keeps taking.
     constexpr TimeSpan Patience = TimeSpan::FromSeconds(1);
 
-    // A UART that keeps interrupting for as long as its transmit interrupt is on, or its receive interrupt is
-    // with something received, as real ones do. It takes no more at a time than its FIFO has room for.
+    // Interrupts for as long as an interrupt is on with something to do, as real UARTs do.
     class Wire
     {
     public:
@@ -46,7 +44,6 @@ namespace
         int Room = 1;
         int Error = 0;
 
-        // The most that can be read from it at a time.
         uint32_t Received = 16;
 
         bool IsInterruptOn = false;
@@ -54,11 +51,9 @@ namespace
         uart_irq_callback_user_data_t Callback = nullptr;
         void* Context = nullptr;
 
-        // How often the transmit interrupt has been turned on, or left on.
         uint32_t Enables = 0;
 
-        // Whether turning the transmit interrupt on interrupts at once, as a real UART with room does. With
-        // interrupts locked, that's when they're unlocked.
+        // Whether turning the transmit interrupt on interrupts at once, as a real UART with room does.
         bool IsEager = false;
 
         Wire()
@@ -88,7 +83,6 @@ namespace
             (void) _arrived.Discard(_arrived.GetCount());
         }
 
-        // Data from the other end, which waits here until it's read.
         void Arrive(Span<const uint8_t> data)
         {
             zassert_equal(_arrived.Enqueue(data), ReturnCode::Success);
@@ -133,7 +127,7 @@ namespace
             }
         }
 
-        // Interrupts until there's nothing to interrupt for, or `limit` times. Gives how many it took.
+        // Returns how many interrupts it took.
         uint32_t Run(uint32_t limit = 10000)
         {
             _limit = limit;
@@ -141,16 +135,14 @@ namespace
             return _count;
         }
 
-        // Calls back from the caller's own thread, as USB CDC ACM does from its work queue: until the transmit
-        // interrupt is off, or `limit` times.
+        // Calls back from the caller's own thread, as USB CDC ACM does from its work queue.
         void Call(uint32_t limit)
         {
             _limit = limit;
             Interrupt();
         }
 
-        // From now on it interrupts by itself, on every tick: until the transmit interrupt is off, or `limit`
-        // times a tick. native_sim's clock only moves while every thread is asleep, so that's when they come.
+        // From now on it interrupts by itself, on every tick. native_sim's clock moves only while every thread sleeps.
         void Start(uint32_t limit)
         {
             _limit = limit;
@@ -162,7 +154,6 @@ namespace
             k_timer_stop(&_timer);
         }
 
-        // Sleeps until all that's queued has been sent, by a wire that interrupts or is called by itself.
         void Finish()
         {
             for(uint32_t tick = 0; IsInterruptOn && tick < 1000; tick++)
@@ -320,8 +311,7 @@ namespace
         return data;
     }
 
-    // Values that repeat every 251, which no piece the size of the queue, or of half of it, is a multiple of:
-    // one that's missing, or out of place, shows.
+    // They repeat every 251, which no piece of the queue is a multiple of, so one missing or out of place shows.
     const LongData& Long()
     {
         static const LongData data = []
@@ -340,7 +330,6 @@ namespace
         return data;
     }
 
-    // A write that waits, made by another thread while the test goes on.
     struct
     {
         Uart* Port = nullptr;
@@ -354,10 +343,9 @@ namespace
         return other.Port->Write(other.Data, other.Timeout, other.Written);
     }
 
-    // Ahead of the test's own thread, so that it runs as soon as that one lets it.
+    // Runs as soon as the test's own thread lets it.
     Thread<2048> otherThread(WriteOther, CONFIG_ZTEST_THREAD_PRIORITY - 1);
 
-    // Returns once that write has queued what fits and is waiting for room, or has ended.
     void StartOther(Uart& port, Span<const uint8_t> data, TimeSpan timeout)
     {
         other.Port = &port;
@@ -384,7 +372,7 @@ namespace
         }
     };
 
-    // Stands in for a driver that calls back from a thread of its own on every tick, and not from an interrupt.
+    // Stands in for a driver that calls back from a thread of its own, and not from an interrupt.
     bool isDriving = false;
 
     ReturnCode Drive()
@@ -411,8 +399,7 @@ namespace
         wire.Reset();
     }
 
-    // A test that failed can have left the other thread waiting for room, which ends by itself, and the driver
-    // running.
+    // A test that failed can have left the other thread waiting for room, which ends by itself.
     void CleanUp(void*)
     {
         wire.Stop();
@@ -449,7 +436,7 @@ ZTEST(uart, test_writes_go_out_in_order_as_the_queue_wraps)
 
     wire.Room = 7;
 
-    // Never a whole number of writes to the queue's length, so they start and wrap at different places in it.
+    // Not a multiple of the queue's length, so they start and wrap at different places in it.
     for(uint32_t i = 0; i < 20; i++)
     {
         auto first = data.Skip(i).Take(300);
@@ -563,7 +550,6 @@ ZTEST(uart, test_a_write_that_waits_does_not_wait_for_room_it_has)
     zassert_equal(uart.Write(Span<const uint8_t>(), Patience, written), ReturnCode::Success);
     zassert_equal(written, 0);
 
-    // With no time to wait it takes what fits, and says how much that was.
     zassert_equal(uart.Write(data.Take(20), TimeSpan::Zero(), written), ReturnCode::Timeout);
     zassert_equal(written, QueueLength - 500);
 
@@ -574,7 +560,6 @@ ZTEST(uart, test_a_write_that_waits_does_not_wait_for_room_it_has)
     zassert_true(wire.Sent(data.Take(500), data.Take(QueueLength - 500)), "sent something else");
 }
 
-// However fast the UART makes room, a write with no time to wait doesn't stay to fill it.
 ZTEST(uart, test_a_write_with_no_time_to_wait_goes_through_the_data_once)
 {
     Uart uart(DEVICE_GET(wire));
@@ -609,7 +594,6 @@ ZTEST(uart, test_a_write_that_waits_gives_up_on_a_uart_that_takes_nothing)
     zassert_equal(written, QueueLength);
     zassert_between_inclusive(waited, 5 * TickMilliseconds, 6 * TickMilliseconds);
 
-    // With that write over, room in the queue is any write's to take. The part that was queued still goes.
     wire.Stop();
     wire.Room = 16;
     wire.Run(1);
@@ -625,7 +609,7 @@ ZTEST(uart, test_a_write_that_waits_outlasts_its_timeout_on_a_slow_uart)
     const auto data = Numbered(1);
     const auto rest = data.Take(40);
 
-    // A byte a tick, so room for the 40 that don't fit takes 40 ticks: many times the timeout.
+    // A byte a tick, so room for the 40 that don't fit takes many times the timeout.
     wire.Room = 1;
     wire.Start(1);
 
@@ -655,11 +639,9 @@ ZTEST(uart, test_a_write_that_waits_is_not_woken_for_every_byte)
     zassert_equal(uart.Write(data, TimeSpan::PositiveInfinity()), ReturnCode::Success);
     auto waited = k_uptime_get() - start;
 
-    // It turns the transmit interrupt on each time it runs: once to start with, once woken with room for half a
-    // queue, and once more with room for the 44 bytes left then.
+    // Once to start with, once with room for half a queue, and once with room for the 44 bytes left then.
     zassert_equal(wire.Enables, 3, "ran %u times", wire.Enables);
 
-    // That last time as soon as the 44 fit, which is when 300 bytes have gone.
     zassert_between_inclusive(waited, 300 * TickMilliseconds, 302 * TickMilliseconds);
 
     wire.Stop();
@@ -702,7 +684,6 @@ ZTEST(uart, test_a_write_that_does_not_wait_cannot_land_inside_one_that_does)
     wire.Run(2);
     zassert_equal(uart.Write(data.Take(8)), ReturnCode::OutOfMemory);
 
-    // With nothing to land there, an empty write is as good as ever.
     zassert_equal(uart.Write(Span<const uint8_t>()), ReturnCode::Success);
 
     wire.Start(64);
@@ -762,7 +743,6 @@ ZTEST(uart, test_a_write_gives_up_on_another_that_is_still_waiting)
     zassert_true(wire.Sent(first.Take(QueueLength)), "sent something else");
 }
 
-// USB CDC ACM is such a driver.
 ZTEST(uart, test_a_write_that_waits_is_woken_by_a_driver_that_calls_back_from_a_thread)
 {
     static Uart uart(DEVICE_GET(wire));
@@ -782,7 +762,6 @@ ZTEST(uart, test_a_write_that_waits_is_woken_by_a_driver_that_calls_back_from_a_
     zassert_true(wire.Sent(data), "sent something else");
 }
 
-// A UART that sends on the thread `Sender`, as USB CDC ACM can on the system work queue.
 class UartOnThread : public Uart
 {
 public:
@@ -806,20 +785,18 @@ ZTEST(uart, test_a_write_does_not_wait_on_the_thread_that_sends)
     uart.Sender = k_current_get();
     auto start = k_uptime_get();
 
-    // Not even for good, which is how long it would take.
     zassert_equal(uart.Write(data.Take(500), TimeSpan::PositiveInfinity(), written), ReturnCode::Success);
     zassert_equal(uart.Write(data.Skip(500), TimeSpan::PositiveInfinity(), written), ReturnCode::InvalidState);
     zassert_equal(written, QueueLength - 500);
     zassert_equal(uart.Write(data, TimeSpan::Zero()), ReturnCode::Timeout);
 
-    // Nor for another thread's write, which is itself waiting for this one to send.
+    // Another thread's write is itself waiting for this one to send.
     StartOther(uart, data, Patience);
     zassert_equal(uart.Write(data, TimeSpan::PositiveInfinity(), written), ReturnCode::InvalidState);
     zassert_equal(written, 0);
 
     zassert_equal(k_uptime_get(), start, "waited");
 
-    // Another thread can wait.
     wire.Room = 64;
     wire.Start(64);
     zassert_equal(otherThread.Join(), ReturnCode::Success);
@@ -827,7 +804,6 @@ ZTEST(uart, test_a_write_does_not_wait_on_the_thread_that_sends)
     zassert_true(wire.Sent(data.Take(QueueLength), data), "sent something else");
 }
 
-// Through an OutputStream, as code that doesn't know it's a UART writes.
 ZTEST(uart, test_with_a_write_timeout_every_write_waits)
 {
     Uart uart(DEVICE_GET(wire), Patience);
@@ -895,7 +871,6 @@ ZTEST(uart, test_nothing_received_is_lost_while_the_queue_is_full)
     zassert_equal(uart.Initialize(), ReturnCode::Success);
     wire.Arrive(data);
 
-    // Both less and more than the UART gives at a time.
     for(uint32_t piece : { 1, 5, 16, 63, 64, 65, 300, 512, 512, 512 })
     {
         zassert_true(wire.Run() < 10000, "interrupted forever");

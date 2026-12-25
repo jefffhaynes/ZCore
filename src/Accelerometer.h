@@ -5,7 +5,6 @@
 #include "ErrorConverter.h"
 #include "IAccelerometer.h"
 
-// Any accelerometer with a driver behind Zephyr's sensor API.
 class Accelerometer : public Device, public IAccelerometer
 {
 public:

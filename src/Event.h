@@ -12,7 +12,6 @@ public:
         k_event_init(&_event);
     }
 
-    // Threads wait on this object's own queue, so posting to a copy would wake none of them.
     Event(const Event&) = delete;
     Event& operator=(const Event&) = delete;
     Event(Event&&) = delete;
@@ -33,8 +32,7 @@ public:
         k_event_clear(&_event, flags);
     }
 
-    // Waits for any of the flags. `set` gets those that were, or 0 on Timeout. With reset, what was set
-    // before the wait doesn't count.
+    // With reset, what was set before the wait doesn't count.
     ReturnCode Wait(bool reset, uint32_t flags, uint32_t& set, TimeSpan timeout)
     {
         return Wait(reset, flags, set, TimeHelper::ToTimeout(timeout));
@@ -57,7 +55,6 @@ public:
         return Wait(reset, flags, set);
     }
 
-    // Waits for every one of the flags.
     ReturnCode WaitAll(bool reset, uint32_t flags, TimeSpan timeout)
     {
         auto result = k_event_wait_all(&_event, flags, reset, TimeHelper::ToTimeout(timeout));

@@ -60,7 +60,6 @@ public:
     constexpr const T& Get() const { return *_item; }
     constexpr bool IsValid() const { return _item != nullptr; }
 
-    // Another handle on the same item, which goes back to the pool once all of its handles have gone.
     constexpr PoolItemHandle Share() const
     {
         if (_pool != nullptr)
@@ -87,13 +86,10 @@ private:
     int _index;
 };
 
-// How many handles there are on a pool's item. They can come and go on any thread or in an interrupt, so the
-// count changes atomically, except in a constant expression, which can't use atomics. These are Zephyr's own
-// atomics, since a core without atomic instructions, such as a Cortex-M0, has no std::atomic_ref to link to.
+// Zephyr's atomics, as a core without atomic instructions, such as a Cortex-M0, has no std::atomic_ref to link to.
 class PoolItemHandleCount
 {
 public:
-    // Counts the first handle. False if there already is one.
     constexpr bool TryClaim()
     {
         if (std::is_constant_evaluated())
@@ -189,7 +185,6 @@ private:
 
     Array<Slot, Size> _slots;
 
-    // The slot at `index`, or none if it's out of range.
     constexpr Span<Slot> GetSlot(int index)
     {
         return _slots.Skip(index).Take(1);

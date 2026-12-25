@@ -14,12 +14,10 @@ public:
     {
     }
 
-    // Without a queue the work runs on the system work queue.
     constexpr explicit Work(WorkQueueBase* queue) : _container(this), _queue(queue), _initialized(false)
     {
     }
 
-    // The kernel's queue points at this object while it waits there, and a copy would run the original's handler.
     Work(const Work&) = delete;
     Work& operator=(const Work&) = delete;
     Work(Work&&) = delete;
@@ -59,14 +57,12 @@ public:
         return ErrorConverter::Convert(err);
     }
 
-    // False until its own queue has been started. The system work queue always has been.
     bool IsQueueStarted() const
     {
         return _queue == nullptr || _queue->IsStarted();
     }
 
-    // Takes the work off the queue if it's waiting there. Unlike CancelSync it doesn't wait for a
-    // run that has started, so the work queue itself can call it.
+    // Unlike CancelSync, this doesn't wait for a run that has started, so the work queue itself can call it.
     ReturnCode Cancel()
     {
         if(!_initialized)
@@ -89,7 +85,7 @@ public:
         return ReturnCode::Success;
     }
 
-    // Waits until the work has run, if it's waiting or running. Not from the queue it runs on.
+    // Not from the queue it runs on.
     ReturnCode Flush()
     {
         if(!_initialized)

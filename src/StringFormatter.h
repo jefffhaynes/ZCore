@@ -10,9 +10,7 @@
 class StringFormatter
 {
 public:
-    // Returns the text, or an empty String if it doesn't fit or can't be formatted.
-    // The text isn't null-terminated, so it can fill the buffer. Give a SpanWriter instead
-    // where the text itself can be empty, or to learn what went wrong.
+    // Empty if the text doesn't fit or can't be formatted. The text isn't null-terminated.
     template<typename... Args>
     static constexpr String Format(Span<char> buffer, String format, Args... args)
     {
@@ -27,12 +25,7 @@ public:
         return rc == ReturnCode::Success ? String(writer.GetWrittenSpan()) : String();
     }
 
-    // Adds the text to what `writer` has written. After a failure the writer is where it was:
-    // - InvalidLength if the text doesn't fit.
-    // - InvalidArgument if a specifier has no argument.
-    // - NotSupported if a specifier isn't one of those below, or doesn't suit its argument's type.
-    // - OutOfRange for a float that is NaN, or whose whole part doesn't fit 32 bits.
-    // - NullArgument for a null C string.
+    // After a failure the writer is where it was.
     template<typename... Args>
     static constexpr ReturnCode Format(SpanWriter<char>& writer, String format, Args... args)
     {
@@ -65,7 +58,6 @@ private:
         auto rc = WriteText(writer, format);
         CHECK_RETURN_CODE(rc);
 
-        // What's left is a specifier with no argument.
         return format.IsEmpty() ? ReturnCode::Success : ReturnCode::InvalidArgument;
     }
 
@@ -76,7 +68,6 @@ private:
         auto rc = WriteText(writer, format);
         CHECK_RETURN_CODE(rc);
 
-        // Arguments past the last specifier are ignored.
         if (!TrySkip(format, '%'))
         {
             return ReturnCode::Success;
@@ -88,7 +79,6 @@ private:
         return WriteArguments(writer, format, args...);
     }
 
-    // Copies text up to the next specifier, leaving the format at its '%'.
     static constexpr ReturnCode WriteText(SpanWriter<char>& writer, Span<const char>& format)
     {
         while (true)
@@ -101,7 +91,6 @@ private:
 
             format = format.Skip(text.GetLength());
 
-            // "%%" is a literal '%'.
             if (!format.TryCompare(1, '%'))
             {
                 return ReturnCode::Success;
@@ -114,7 +103,6 @@ private:
         }
     }
 
-    // Writes one argument, with the format just past its specifier's '%'.
     template<typename T>
     static constexpr ReturnCode WriteArgument(SpanWriter<char>& writer, Span<const char>& format, T value)
     {
@@ -154,8 +142,7 @@ private:
         }
     }
 
-    // %[+][0][width][h, l, ll or z] then d, i, u or x. `bits` is the argument, sign-extended:
-    // d and i print its value, u and x its bits, and hx its low 16.
+    // %[+][0][width][h, l, ll or z] then d, i, u or x. `bits` is the argument, sign-extended.
     template<typename TBits>
     static constexpr ReturnCode WriteInteger(SpanWriter<char>& writer, Span<const char>& format,
         TBits bits, bool isSigned)
@@ -260,8 +247,7 @@ private:
         return WriteDigits(writer, value, base, digits);
     }
 
-    // Writes the sign, if any, and the padding that brings it and `length` more characters up to
-    // the width. Zeros go after the sign, and spaces before it.
+    // Zeros go after the sign, and spaces before it.
     static constexpr ReturnCode WriteLead(SpanWriter<char>& writer, const Layout& layout, char sign, uint32_t length)
     {
         auto hasSign = sign != '\0';
@@ -291,11 +277,9 @@ private:
         return ReturnCode::Success;
     }
 
-    // Writes `value` as `digits` digits, with leading zeros if it has fewer.
     template<typename TBits>
     static constexpr ReturnCode WriteDigits(SpanWriter<char>& writer, TBits value, uint32_t base, uint32_t digits)
     {
-        // The first digit's place value.
         TBits place = 1;
 
         for (uint32_t i = 1; i < digits; i++)
@@ -345,7 +329,6 @@ private:
         return { alwaysSign, zeroPad, width };
     }
 
-    // Consumes `character` if the format starts with it.
     static constexpr bool TrySkip(Span<const char>& format, char character)
     {
         if (!format.TryCompare(0, character))
@@ -357,7 +340,6 @@ private:
         return true;
     }
 
-    // Consumes leading digits, giving 0 if there are none.
     static constexpr uint32_t ReadNumber(Span<const char>& format)
     {
         uint32_t number = 0;

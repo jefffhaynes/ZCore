@@ -12,8 +12,7 @@ public:
     {
     }
 
-    // Passes on what's buffered, without flushing the stream it goes to. A failure is only reported in the
-    // debug output, so call Flush first where it matters.
+    // A failure is only reported in the debug output, so call Flush first where it matters.
     constexpr ~BufferedOutputStream()
     {
         Debug::WriteIfError(WriteBuffer());
