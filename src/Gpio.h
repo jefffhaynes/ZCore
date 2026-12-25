@@ -1,25 +1,17 @@
 #pragma once
 
-#include "IGpio.h"
-#include "Array.h"
-#include "ErrorConverter.h"
+#include "GpioPin.h"
 #include "EventHandler.h"
 #include "Work.h"
-#include "GpioDirection.h"
 #include "CallbackContainer.h"
 #include "GpioInterruptMode.h"
 #include "TaskAddress.h"
 
-#include <concepts>
-#include <zephyr/kernel.h>
-#include <zephyr/drivers/gpio.h>
 
-
-class Gpio : public IGpio
+class Gpio : public GpioPin
 {
 public:
-    Gpio(const gpio_dt_spec& spec, bool scheduled) : _spec(spec),
-        _scheduled(scheduled), _container(this), _configured(false)
+    Gpio(const gpio_dt_spec& spec, bool scheduled) : GpioPin(spec), _scheduled(scheduled), _container(this)
     {
     }
 
@@ -27,8 +19,8 @@ public:
     {
     }
 
-    Gpio(const gpio_dt_spec& spec, WorkQueueBase& queue) : _spec(spec),
-        _scheduled(true), _container(this), _work(&queue), _configured(false)
+    Gpio(const gpio_dt_spec& spec, WorkQueueBase& queue) : GpioPin(spec), _scheduled(true), _container(this),
+        _work(&queue)
     {
     }
 
@@ -37,123 +29,38 @@ public:
     Gpio(Gpio&&) = delete;
     Gpio& operator=(Gpio&&) = delete;
 
-    ReturnCode Configure(GpioDirection direction)
+    ReturnCode ConfigureInterrupt(GpioInterruptMode mode = GpioInterruptMode::OnActive)
     {
-        if(_configured)
+        if(!IsConfigured())
         {
             return ReturnCode::InvalidState;
         }
 
-        if (!gpio_is_ready_dt(&_spec))
-        {
-            return ReturnCode::InvalidArgument;
-        }
-
-        if(_scheduled)
+        if(_scheduled && !_work.Worker.HasSubscribers())
         {
             auto rc = _work.Initialize();
             CHECK_RETURN_CODE(rc);
 
-            rc = _work.Worker.Subscribe(OnWork, this);
+            rc = _work.Worker.Subscribe<&Gpio::OnWork>(this);
             CHECK_RETURN_CODE(rc);
         }
 
-        auto flags = Convert(direction);
-        int err = gpio_pin_configure_dt(&_spec, flags);
+        const auto& spec = GetSpec();
+        int err = gpio_pin_interrupt_configure_dt(&spec, (int) mode);
         auto rc = ErrorConverter::Convert(err);
         CHECK_RETURN_CODE(rc);
 
-        _configured = true;
-
-        return ReturnCode::Success;
-    }
-
-    ReturnCode ConfigureInterrupt(GpioInterruptMode mode = GpioInterruptMode::OnActive)
-    {
-        if(!_configured)
-        {
-            return ReturnCode::InvalidState;
-        }
-
-        int err = gpio_pin_interrupt_configure_dt(&_spec, (int) mode);
-        auto rc = ErrorConverter::Convert(err);
-        CHECK_RETURN_CODE(rc);
-        
-        gpio_init_callback(&_container.CallbackContext, OnInterrupt, BIT(_spec.pin));
-        err = gpio_add_callback(_spec.port, &_container.CallbackContext);
+        gpio_init_callback(&_container.CallbackContext, OnInterrupt, BIT(spec.pin));
+        err = gpio_add_callback(spec.port, &_container.CallbackContext);
         return ErrorConverter::Convert(err);
-    }
-
-    ReturnCode Set(bool value) override
-    {
-        if(!_configured)
-        {
-            auto rc = Configure(GpioDirection::OutInactive);
-            CHECK_RETURN_CODE(rc);
-        }
-
-        auto err = gpio_pin_set_dt(&_spec, (int) value);
-        return ErrorConverter::Convert(err);
-    }
-
-    ReturnCode IsSet(bool& set)
-    {
-        auto rc = ConfigureToRead();
-        CHECK_RETURN_CODE(rc);
-
-        auto value = gpio_pin_get_dt(&_spec);
-        rc = ErrorConverter::Convert(value);
-        CHECK_RETURN_CODE(rc);
-
-        set = value != 0;
-
-        return ReturnCode::Success;
-    }
-
-    // From a single read of the port, so that all the pins are as they were at the same moment. InvalidArgument if they
-    // aren't all on one port.
-    template<std::same_as<Gpio>... Others>
-    static ReturnCode AreSet(FixedSpan<bool, 1 + sizeof...(Others)> set, Gpio& first, Others&... others)
-    {
-        auto port = first._spec.port;
-
-        if(((others._spec.port != port) || ...))
-        {
-            return ReturnCode::InvalidArgument;
-        }
-
-        auto rc = first.ConfigureToRead();
-        ((rc = rc == ReturnCode::Success ? others.ConfigureToRead() : rc), ...);
-        CHECK_RETURN_CODE(rc);
-
-        gpio_port_value_t levels;
-        auto err = gpio_port_get(port, &levels);
-        rc = ErrorConverter::Convert(err);
-        CHECK_RETURN_CODE(rc);
-
-        const Array<bool, 1 + sizeof...(Others)> read = { first.IsSetIn(levels), others.IsSetIn(levels)... };
-
-        return read.AsFixedSpan().CopyTo(set);
     }
 
     EventHandler<> Interrupt;
 
 private:
-    const struct gpio_dt_spec _spec;
     bool _scheduled;
     CallbackContainer<gpio_callback> _container;
     Work _work;
-    bool _configured;
-    
-    ReturnCode ConfigureToRead()
-    {
-        return _configured ? ReturnCode::Success : Configure(GpioDirection::In);
-    }
-
-    constexpr bool IsSetIn(gpio_port_value_t levels) const
-    {
-        return (levels & BIT(_spec.pin)) != 0;
-    }
 
     ReturnCode OnWork()
     {
@@ -165,11 +72,6 @@ private:
         return _scheduled ? _work.Run() : Interrupt.Invoke();
     }
 
-    static ReturnCode OnWork(void* context)
-    {
-        return (static_cast<Gpio*>(context))->OnWork();
-    }
-    
     static void OnInterrupt(const struct device *device, struct gpio_callback *cb, uint32_t pin)
     {
         // this is crappy but we don't have a choice b/c linux bros think they're super clever
@@ -178,21 +80,5 @@ private:
 
         // The driver takes no result.
         (void) gpio->OnInterrupt();
-    }
-
-    static gpio_flags_t Convert(GpioDirection direction)
-    {
-        switch(direction)
-        {
-            case GpioDirection::In: return GPIO_INPUT;
-            case GpioDirection::Out: return GPIO_OUTPUT;
-            case GpioDirection::OutLow: return GPIO_OUTPUT_LOW;
-            case GpioDirection::OutHigh: return GPIO_OUTPUT_HIGH;
-            case GpioDirection::OutInactive: return GPIO_OUTPUT_INACTIVE;
-            case GpioDirection::OutActive: return GPIO_OUTPUT_ACTIVE;
-            case GpioDirection::Disconnected: return GPIO_DISCONNECTED;
-        }
-
-        return GPIO_DISCONNECTED;
     }
 };
