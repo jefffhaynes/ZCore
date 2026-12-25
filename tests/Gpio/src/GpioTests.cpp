@@ -284,6 +284,19 @@ ZTEST(gpio, test_pins_read_together_give_each_pins_level)
     zassert_true(alone.Get<0>());
 }
 
+ZTEST(gpio, test_pins_read_together_can_fill_part_of_something_longer)
+{
+    Gpio first(OnPort(1));
+    Gpio second(OnPort(4));
+    Array<bool, 3> set(false, true, true);
+
+    port.Set(1, true);
+    zassert_equal(Gpio::AreSet(set.AsFixedSpan().Take<2>(), first, second), ReturnCode::Success);
+    zassert_true(set.Get<0>());
+    zassert_false(set.Get<1>());
+    zassert_true(set.Get<2>(), "wrote past the pins it read");
+}
+
 ZTEST(gpio, test_pins_read_together_are_from_one_read)
 {
     Gpio first(OnPort(1));

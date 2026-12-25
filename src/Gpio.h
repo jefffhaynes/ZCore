@@ -117,13 +117,14 @@ public:
 
     // Whether each of several pins of one port is set, from a single read of the port, so that all of them
     // are as they were at the same moment. Read one at a time, a pin can change between one read and the
-    // next. `set` takes them in the order the pins are given, and is left as it was if they can't be read.
-    // InvalidArgument if the pins aren't all on one port.
+    // next. `set` takes them in the order the pins are given, and is left as it was if they can't be read. It
+    // has to be as long as there are pins, or the call doesn't compile. InvalidArgument if the pins aren't
+    // all on one port.
     //
     //     Array<bool, 2> set;
     //     auto rc = Gpio::AreSet(set, phaseA, phaseB);
     template<std::same_as<Gpio>... Others>
-    static ReturnCode AreSet(Array<bool, 1 + sizeof...(Others)>& set, Gpio& first, Others&... others)
+    static ReturnCode AreSet(FixedSpan<bool, 1 + sizeof...(Others)> set, Gpio& first, Others&... others)
     {
         auto port = first._spec.port;
 
@@ -142,9 +143,9 @@ public:
         rc = ErrorConverter::Convert(err);
         CHECK_RETURN_CODE(rc);
 
-        set = Array<bool, 1 + sizeof...(Others)>(first.IsSetIn(levels), others.IsSetIn(levels)...);
+        const Array<bool, 1 + sizeof...(Others)> read(first.IsSetIn(levels), others.IsSetIn(levels)...);
 
-        return ReturnCode::Success;
+        return read.AsFixedSpan().CopyTo(set);
     }
 
     EventHandler<> Interrupt;
