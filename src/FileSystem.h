@@ -88,6 +88,23 @@ public:
         return GetExists(file, exists);
     }
 
+    // What's been written to a file that's still open counts only once it's flushed.
+    static ReturnCode GetLength(String path, uint32_t& length)
+    {
+        FilePath file;
+        auto rc = file.Set(path);
+        CHECK_RETURN_CODE(rc);
+
+        fs_dirent entry;
+        auto err = fs_stat(file.GetData(), &entry);
+        rc = ErrorConverter::Convert(err);
+        CHECK_RETURN_CODE(rc);
+
+        length = static_cast<uint32_t>(entry.size);
+
+        return ReturnCode::Success;
+    }
+
 private:
 #if defined(ZCORE_HAS_DEFAULT_FILE_SYSTEM)
     // A template, so that only an app that mounts it pays for it, and is checked for settings in its partition.
