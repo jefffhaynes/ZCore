@@ -125,8 +125,8 @@ ZTEST(tls, test_a_silent_client_holds_up_nobody)
     zassert_equal(connection.Read(received, Patience), ReturnCode::Timeout);
 
     Clock::Sleep(TimeSpan::FromMilliseconds(CONFIG_NET_SOCKETS_TLS_CONNECT_TIMEOUT));
-    zassert_equal(connection.Read(received, Patience), ReturnCode::InvalidOperation);
-    zassert_equal(connection.Write(received), ReturnCode::InvalidOperation);
+    zassert_equal(connection.Read(received, Patience), ReturnCode::Disconnected);
+    zassert_equal(connection.Write(received), ReturnCode::Disconnected);
 }
 
 #else

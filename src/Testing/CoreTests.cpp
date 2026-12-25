@@ -6,6 +6,7 @@
 #include "FixedSpanTests.h"
 #include "BucketTests.h"
 #include "ChecksumTests.h"
+#include "ErrorConverterTests.h"
 #include "EventHandlerTests.h"
 #include "FlagsTests.h"
 #include "RangeTests.h"

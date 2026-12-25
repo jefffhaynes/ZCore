@@ -57,8 +57,9 @@ public:
     }
 
     // `headers` are further request lines, each ending in CRLF. InvalidOperation if the server answers
-    // with anything but 101, InvalidData if what it answers isn't a WebSocket handshake, and InvalidLength
-    // if the request would be over MaxRequestLength.
+    // with anything but 101, InvalidData if what it answers isn't a WebSocket handshake, Disconnected if it
+    // closes the connection instead of answering, and InvalidLength if the request would be over
+    // MaxRequestLength.
     ReturnCode Connect(IPEndPoint endPoint, String host, String path, String headers = String())
     {
         (void) Close();
@@ -115,6 +116,7 @@ public:
     // The next message. Pings are answered and pongs skipped on the way.
     // - Timeout if none starts to arrive in time. A ping doesn't start that time again.
     // - InvalidLength, with the message skipped, if `buffer` can't hold it.
+    // - Disconnected if the connection is lost.
     // - A Close comes back as a message, and is the last.
     ReturnCode Receive(Span<uint8_t> buffer, uint32_t& length, WebSocketOpcode& opcode, TimeSpan timeout)
     {

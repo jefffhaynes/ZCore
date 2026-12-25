@@ -51,7 +51,7 @@ namespace
         return 0;
     }
 
-    const struct wdt_driver_api api = { Setup, Disable, InstallTimeout, Feed };
+    DEVICE_API(wdt, api) = { Setup, Disable, InstallTimeout, Feed };
 
     DEVICE_DEFINE(fake_watchdog, "fake_watchdog", nullptr, nullptr, nullptr, nullptr, POST_KERNEL, 0, &api);
 

@@ -16,9 +16,12 @@ include_directories(
 
 target_sources(app PRIVATE
     src/CopyTests.cpp
+    src/CryptoSessionTests.cpp
     src/EventHandlerTests.cpp
+    src/EventTests.cpp
     src/InterruptLockTests.cpp
     src/MessageQueueTests.cpp
+    src/MutexTests.cpp
     src/PerformanceTests.cpp
     src/SemaphoreTests.cpp
     src/ThreadTests.cpp

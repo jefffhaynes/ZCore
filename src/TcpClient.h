@@ -94,7 +94,8 @@ public:
         return Wait(ZSOCK_POLLIN, timeout);
     }
 
-    // What has arrived, without waiting. A connection the stack has given up on fails with InvalidOperation.
+    // What has arrived, without waiting. A connection that has failed, or that the stack has given up on, is
+    // Disconnected. One the peer has closed reads nothing, and is at the end of its stream.
     ReturnCode Read(Span<uint8_t> data, uint32_t& read) override
     {
         read = 0;
@@ -127,7 +128,8 @@ public:
         return ReturnCode::Success;
     }
 
-    // As InputStream's, but it sleeps in poll until data arrives rather than retrying.
+    // As InputStream's, but it sleeps in poll until data arrives rather than retrying, and gives Disconnected
+    // where the peer closes before it has sent enough.
     ReturnCode Read(Span<uint8_t> data, TimeSpan timeout = TimeSpan::FromSeconds(1))
     {
         auto start = Clock::GetUptime();
@@ -147,7 +149,7 @@ public:
 
             if(_isEndOfStream)
             {
-                return ReturnCode::InvalidLength;
+                return ReturnCode::Disconnected;
             }
 
             rc = WaitForData(timeout - (Clock::GetUptime() - start));
@@ -163,6 +165,7 @@ public:
         return _isEndOfStream;
     }
 
+    // Disconnected if the connection has failed. See the constructor for Timeout.
     ReturnCode Write(Span<const uint8_t> data) override
     {
         if(!IsOpen())
@@ -255,11 +258,18 @@ private:
     }
 #endif
 
-    // ETIMEDOUT here is the stack giving up on a peer that no longer answers. The connection is lost, so it
-    // isn't Timeout, which would invite another try.
+    // What a read or write failed with, on a connection that was made.
     static ReturnCode GetConnectionError()
     {
-        return errno == ETIMEDOUT ? ReturnCode::InvalidOperation : GetLastError();
+        switch(errno)
+        {
+            // The stack giving up on a peer that no longer answers. Timeout would invite another try.
+            case ETIMEDOUT:
+            // TLS ending the connection, over what the peer sent or for want of memory.
+            case ECONNABORTED:
+            case EIO: return ReturnCode::Disconnected;
+            default: return GetLastError();
+        }
     }
 
     void Attach(int descriptor)

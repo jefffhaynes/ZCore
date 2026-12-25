@@ -120,7 +120,7 @@ protected:
 
     static ReturnCode GetLastError()
     {
-        return errno == ETIMEDOUT ? ReturnCode::Timeout : ErrorConverter::Convert(-errno);
+        return ErrorConverter::Convert(-errno);
     }
 
 private:
@@ -131,6 +131,11 @@ private:
     // Rounded up, so a wait shorter than poll's millisecond still waits.
     static constexpr int ToPollTimeout(TimeSpan timeout)
     {
+        if(timeout == TimeSpan::PositiveInfinity())
+        {
+            return SYS_FOREVER_MS;
+        }
+
         auto milliseconds = timeout.ToMilliseconds();
 
         if(milliseconds <= 0)

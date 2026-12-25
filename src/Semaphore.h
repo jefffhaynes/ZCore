@@ -38,14 +38,8 @@ public:
 
     ReturnCode Wait(TimeSpan timeout)
     {
-        auto rc = k_sem_take(&_semaphore, TimeHelper::ToTimeout(timeout));
-
-        if(rc == -EAGAIN)
-        {
-            return ReturnCode::Timeout;
-        }
-
-        return ErrorConverter::Convert(rc);
+        auto err = k_sem_take(&_semaphore, TimeHelper::ToTimeout(timeout));
+        return ErrorConverter::ConvertWait(err);
     }
 
     ReturnCode Wait()

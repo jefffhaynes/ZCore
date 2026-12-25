@@ -17,7 +17,10 @@ enum class [[nodiscard]] ReturnCode
     InvalidState,
     OutOfMemory,
     Timeout,
-    Busy
+    Busy,
+    IoError,
+    NoSpace,
+    Disconnected
 };
 
 

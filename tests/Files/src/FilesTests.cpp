@@ -279,7 +279,7 @@ ZTEST(files, test_a_write_that_runs_out_of_room_fails)
     FaultyFileSystem::Room = 2;
 
     StorageOutputStream stream(FaultyFile, FileMode::Open);
-    zassert_not_equal(stream.Write(Numbers()), ReturnCode::Success);
+    zassert_equal(stream.Write(Numbers()), ReturnCode::NoSpace);
     zassert_equal(stream.Write(Numbers().Take(2)), ReturnCode::Success);
 }
 
