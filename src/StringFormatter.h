@@ -1,8 +1,11 @@
 #pragma once
 
+#include <limits>
+#include <ranges>
 #include <stdint.h>
 #include <type_traits>
 
+#include "Array.h"
 #include "CoreString.h"
 #include "ReturnCode.h"
 #include "SpanWriter.h"
@@ -41,9 +44,6 @@ public:
 
 private:
     static constexpr uint32_t DefaultPrecision = 6;
-
-    // The most fraction digits that fit 32 bits.
-    static constexpr uint32_t MaxPrecision = 9;
 
     // What opens a number's specifier: %[+][0][width]
     struct Layout
@@ -121,7 +121,8 @@ private:
         }
         else if constexpr (std::is_floating_point_v<T>)
         {
-            return WriteFloat(writer, format, static_cast<float>(value));
+            using Float = std::conditional_t<std::is_same_v<T, float>, float, double>;
+            return WriteFloat(writer, format, static_cast<Float>(value));
         }
         else if constexpr (std::is_base_of_v<Span<const char>, T>)
         {
@@ -176,13 +177,14 @@ private:
         return ReturnCode::NotSupported;
     }
 
-    // %[+][0][width][.precision]f
-    static constexpr ReturnCode WriteFloat(SpanWriter<char>& writer, Span<const char>& format, float value)
+    // %[+][0][width][.precision]f. The whole part and the fraction each have to fit TBits.
+    template<typename T, typename TBits = std::conditional_t<std::is_same_v<T, float>, uint32_t, uint64_t>>
+    static constexpr ReturnCode WriteFloat(SpanWriter<char>& writer, Span<const char>& format, T value)
     {
         auto layout = ReadLayout(format);
         auto precision = TrySkip(format, '.') ? ReadNumber(format) : DefaultPrecision;
 
-        if (!TrySkip(format, 'f') || precision > MaxPrecision)
+        if (!TrySkip(format, 'f') || precision > std::numeric_limits<TBits>::digits10)
         {
             return ReturnCode::NotSupported;
         }
@@ -190,23 +192,20 @@ private:
         auto isNegative = value < 0;
         auto magnitude = isNegative ? -value : value;
 
-        // The whole part must fit 32 bits. NaN fails this too.
-        if (!(magnitude < 4294967296.0f))
+        // The highest rounds up to a power of two here. NaN fails this too.
+        if (!(magnitude < static_cast<T>(std::numeric_limits<TBits>::max())))
         {
             return ReturnCode::OutOfRange;
         }
 
-        auto whole = static_cast<uint32_t>(magnitude);
-        auto fraction = magnitude - static_cast<float>(whole);
-
-        uint32_t scale = 1;
+        auto whole = static_cast<TBits>(magnitude);
+        auto scaled = ScaleFraction<TBits>(magnitude - static_cast<T>(whole), precision);
+        TBits scale = 1;
 
         for (uint32_t i = 0; i < precision; i++)
         {
             scale *= 10;
         }
-
-        auto scaled = static_cast<uint32_t>(fraction * static_cast<float>(scale) + 0.5f);
 
         // The fraction rounded up to one.
         if (scaled == scale)
@@ -233,6 +232,44 @@ private:
         CHECK_RETURN_CODE(rc);
 
         return WriteDigits(writer, scaled, 10, precision);
+    }
+
+    // A fraction times ten to the power of `precision`, rounded. It's worked out in integers, since
+    // T would round each product.
+    template<typename TBits, typename T>
+    static constexpr TBits ScaleFraction(T fraction, uint32_t precision)
+    {
+        constexpr T TwoTo32 = 4294967296;
+
+        // Every bit that can matter, the highest first.
+        Array<uint32_t, sizeof(T) / 2> parts;
+
+        for (auto& part : parts)
+        {
+            fraction *= TwoTo32;
+            part = static_cast<uint32_t>(fraction);
+            fraction -= static_cast<T>(part);
+        }
+
+        TBits scaled = 0;
+
+        for (uint32_t i = 0; i < precision; i++)
+        {
+            uint32_t carry = 0;
+
+            for (auto& part : std::views::reverse(parts))
+            {
+                auto product = static_cast<uint64_t>(part) * 10 + carry;
+                part = static_cast<uint32_t>(product);
+                carry = static_cast<uint32_t>(product >> 32);
+            }
+
+            scaled = scaled * 10 + carry;
+        }
+
+        auto isHalfOrMore = parts.template Get<0>() >= 1u << 31;
+
+        return scaled + (isHalfOrMore ? 1 : 0);
     }
 
     template<typename TBits>
