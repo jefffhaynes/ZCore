@@ -4,25 +4,32 @@
 #include <type_traits>
 
 #include "CoreString.h"
+#include "ReturnCode.h"
 #include "SpanWriter.h"
 
 class StringFormatter
 {
 public:
-    // Returns the text, or an empty String if it doesn't fit or can't be formatted.
-    // The text isn't null-terminated, so it can fill the buffer.
+    // Sets `text` to what it wrote into `buffer`. The text isn't null-terminated, so it can fill the
+    // buffer. After a failure `text` is empty, and `buffer` may hold part of it:
+    // - InvalidLength if the text doesn't fit.
+    // - InvalidArgument if a specifier has no argument.
+    // - NotSupported if a specifier isn't one of those below, or doesn't suit its argument's type.
+    // - OutOfRange for a float that is NaN, or whose whole part doesn't fit 32 bits.
+    // - NullArgument for a null C string.
     template<typename... Args>
-    static constexpr String Format(Span<char> buffer, String format, Args... args)
+    static constexpr ReturnCode Format(Span<char> buffer, String& text, String format, Args... args)
     {
-        if (buffer.IsEmpty())
-        {
-            return String();
-        }
+        text = String();
 
         SpanWriter<char> writer(buffer);
-        auto rc = WriteArguments(writer, format, args...);
 
-        return rc == ReturnCode::Success ? String(writer.GetWrittenSpan()) : String();
+        auto rc = WriteArguments(writer, format, args...);
+        CHECK_RETURN_CODE(rc);
+
+        text = writer.GetWrittenSpan();
+
+        return ReturnCode::Success;
     }
 
 private:

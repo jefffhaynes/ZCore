@@ -35,6 +35,7 @@ public:
     static constexpr bool IsSilent = false;
 #endif
 
+    // With arguments, the text can be up to 256 characters, and StringFormatter's failures are returned.
     template<typename... Args>
     static constexpr IgnorableReturnCode Write(String message, Args... args)
     {
@@ -63,26 +64,30 @@ public:
                     std::make_index_sequence<sizeof...(Args) - 1>{}, tuple);
 
                 rc = std::apply([&](auto&&... args){ return Write(message, args...); }, allExceptLast);
-                CHECK_RETURN_CODE(rc);
 
-                return ResetColor();
+                // Whatever became of the message, so its color doesn't run on into what follows.
+                return GetFirstFailure(rc, ResetColor());
             }
             else // (constexpr)
             {
                 Array<char, 256> buffer;
-                auto string = StringFormatter::Format(buffer, message, args...);
-                return WriteImpl(string);
+                String text;
+
+                auto rc = StringFormatter::Format(buffer, text, message, args...);
+                CHECK_RETURN_CODE(rc);
+
+                return WriteImpl(text);
             }
         }
     }
 
+    // Ends the line even if its text can't be formatted.
     template<typename... Args>
     static constexpr IgnorableReturnCode WriteLine(String line, Args... args)
     {
         auto rc = Write(line, args...);
-        CHECK_RETURN_CODE(rc);
 
-        return WriteLine();
+        return GetFirstFailure(rc, WriteLine());
     }
 
     static constexpr IgnorableReturnCode WriteLine()
@@ -100,27 +105,25 @@ public:
         return WriteLine("Error: %s", GetErrorMessage(code).GetData(), DebugColor::BrightRed);
     }
 
+    // Leaves out a value that can't be formatted, such as NaN, and returns why after the rest.
     template<typename T>
     static constexpr IgnorableReturnCode WriteData(Span<T> data)
     {
-        Write("Data: ");
-        
+        ReturnCode result = Write("Data: ");
+
         for(auto& value : data)
         {
             if constexpr (std::is_same_v<std::remove_const_t<T>, uint8_t> || std::is_same_v<std::remove_const_t<T>, int8_t>)
             {
-                auto rc = Write("0x%02hx ", static_cast<int>(value));
-                CHECK_RETURN_CODE(rc);
+                result = GetFirstFailure(result, Write("0x%02hx ", static_cast<int>(value)));
             }
             else if constexpr (std::is_same_v<std::remove_const_t<T>, uint16_t> || std::is_same_v<std::remove_const_t<T>, int16_t>)
             {
-                auto rc = Write("%05d ", static_cast<int>(value));
-                CHECK_RETURN_CODE(rc);
+                result = GetFirstFailure(result, Write("%05d ", static_cast<int>(value)));
             }
             else if constexpr (std::is_same_v<std::remove_const_t<T>, float>)
             {
-                auto rc = Write("%.2f, ", static_cast<float>(value));
-                CHECK_RETURN_CODE(rc);
+                result = GetFirstFailure(result, Write("%.2f, ", static_cast<float>(value)));
             }
             else
             {
@@ -128,7 +131,7 @@ public:
             }
         }
 
-        return WriteLine();
+        return GetFirstFailure(result, WriteLine());
     }
 
     static constexpr IgnorableReturnCode Clear()
@@ -183,6 +186,11 @@ public:
     
 private:
     static const uint32_t Channel = 0;
+
+    static constexpr ReturnCode GetFirstFailure(ReturnCode first, ReturnCode second)
+    {
+        return first == ReturnCode::Success ? second : first;
+    }
 
     static ReturnCode WriteImpl(Span<const char> data)
     {
