@@ -72,6 +72,24 @@ public:
         return Write(span);
     }
 
+    // Several values, one after another, as one step: all of them are written, or none
+    // is. Each is written as it would be by itself, at the width of its own type.
+    template<typename... TValues>
+        requires (sizeof...(TValues) >= 2)
+    constexpr ReturnCode Write(const TValues&... values)
+    {
+        auto start = _offset;
+        auto rc = ReturnCode::Success;
+        (void) (((rc = Write(values)) == ReturnCode::Success) && ...);
+
+        if (rc != ReturnCode::Success)
+        {
+            _offset = start;
+        }
+
+        return rc;
+    }
+
     constexpr Span<T> GetWrittenSpan()
     {
         return _span.Take(_offset);
