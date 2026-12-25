@@ -81,7 +81,8 @@ public:
             return ReturnCode::Success;
         }
 
-        k_work_cancel_sync(&_container.CallbackContext, &_sync);
+        k_work_sync sync = {};
+        k_work_cancel_sync(&_container.CallbackContext, &sync);
         return ReturnCode::Success;
     }
 
@@ -93,7 +94,6 @@ public:
             return ReturnCode::Success;
         }
 
-        // Its own, so a flush can't share one with a CancelSync on another thread.
         k_work_sync sync = {};
         k_work_flush(&_container.CallbackContext, &sync);
         return ReturnCode::Success;
@@ -104,7 +104,6 @@ public:
 private:
     CallbackContainer<k_work> _container;
     WorkQueueBase* _queue;
-    k_work_sync _sync = {};
     bool _initialized;
 
     void OnWork()

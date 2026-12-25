@@ -29,6 +29,7 @@ target_sources(app PRIVATE
     src/TimerStartDelay.cpp
     src/TimerTests.cpp
     src/WatchdogTests.cpp
+    src/WorkTests.cpp
     )
 
 # For TimerStartDelay.cpp.
