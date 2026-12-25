@@ -160,25 +160,37 @@ private:
 
         if (uart_irq_tx_ready(GetDevice()))
         {
-            Array<uint8_t, 32> buffer;
-            uint32_t read;
-            auto rc = _txQueue.Dequeue(buffer, read);
-            if (rc == ReturnCode::Success)
-            {
-                auto err = uart_fifo_fill(GetDevice(), buffer.GetData(), read);
-                rc = ErrorConverter::Convert(err);
-
-                if (rc != ReturnCode::Success)
-                {
-                    _txQueue.Enqueue(buffer.Take(read));
-                }
-
-                if (_txQueue.IsEmpty())
-                {
-                    uart_irq_tx_disable(GetDevice());
-                }
-            }
+            auto rc = Transmit();
+            Debug::WriteIfError(rc);
         }
+    }
+
+    // Hands the driver what it has room for, which can be a single byte. The rest stays queued for the
+    // next interrupt.
+    ReturnCode Transmit()
+    {
+        auto data = _txQueue.Peek();
+        auto sent = data.IsEmpty() ? 0 : uart_fifo_fill(GetDevice(), data.GetData(), data.GetLength());
+
+        // USB CDC ACM calls this from a thread, so without this a Write in an interrupt could queue more
+        // after the queue was found empty, and then be left waiting with the transmit interrupt off.
+        CriticalSection cs;
+
+        if (sent < 0)
+        {
+            // Left on, the interrupt would fire forever. The next Write tries again.
+            uart_irq_tx_disable(GetDevice());
+            return ErrorConverter::Convert(sent);
+        }
+
+        auto rc = _txQueue.Discard(sent);
+
+        if (_txQueue.IsEmpty())
+        {
+            uart_irq_tx_disable(GetDevice());
+        }
+
+        return rc;
     }
 
     ReturnCode OnWork()
