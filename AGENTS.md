@@ -25,7 +25,9 @@ an index is plainly in range today: the next edit may not keep it so.
 
 Prefer, roughly in this order:
 
-- A range-for, or `CopyTo`, where every element is visited.
+- A range-for, or `CopyTo`, where every element is visited. The standard's range
+  algorithms (`std::ranges::all_of`, `std::ranges::find`) take a `Span`, a `FixedSpan`
+  or an `Array` as it is.
 - `Take` and `Skip` to narrow a view. They clamp rather than fail.
 - `SpanWriter` and `SpanReader` for sequential access, including multi-byte values in
   either byte order. `SpanWriter<char>` builds text.
@@ -40,6 +42,8 @@ Avoid:
 - `operator[]`, on C arrays and on `Array`, `FixedSpan` and `Span` alike.
 - Pointer arithmetic, and indexing through `GetData()`. `GetData()` is only for handing
   a buffer to a C API.
+- Stepping an iterator by hand (`begin() + n`, `begin()[n]`). An iterator has those
+  operators for the standard's algorithms.
 - `memcpy`, `memset`, `strlen` and the other C memory and string functions.
 - `reinterpret_cast` over a buffer, outside the helpers that exist for it (`AsBytes`,
   `AsConstBytes`, `MemoryMarshal`).

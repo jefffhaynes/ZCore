@@ -149,3 +149,10 @@ private:
     {
     }
 };
+
+// As for a Span: a FixedSpan doesn't own its elements.
+template<typename T, uint32_t Length>
+inline constexpr bool std::ranges::enable_borrowed_range<FixedSpan<T, Length>> = true;
+
+template<typename T, uint32_t Length>
+inline constexpr bool std::ranges::enable_view<FixedSpan<T, Length>> = true;

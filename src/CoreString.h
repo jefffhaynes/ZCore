@@ -118,3 +118,16 @@ inline constexpr bool String::operator==(const StringLiteral& other) const
 {
     return other.SequenceEquals(*this);
 }
+
+// As for a Span: neither kind of string owns its characters.
+template<>
+inline constexpr bool std::ranges::enable_borrowed_range<String> = true;
+
+template<>
+inline constexpr bool std::ranges::enable_view<String> = true;
+
+template<>
+inline constexpr bool std::ranges::enable_borrowed_range<StringLiteral> = true;
+
+template<>
+inline constexpr bool std::ranges::enable_view<StringLiteral> = true;
