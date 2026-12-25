@@ -199,3 +199,28 @@ static_assert([]() constexpr
 
     return rc == ReturnCode::Success && String(writer.GetWrittenSpan()) == String("GET /a\r\n");
 }(), "Several pieces of text in one call failed");
+
+static_assert([]() constexpr
+{
+    Array<uint8_t, 6> data;
+    SpanWriter<uint8_t> writer(data);
+    uint32_t value = 1;
+
+    return writer.GetRemaining() == 6
+        && writer.Write(value) == ReturnCode::Success && writer.GetRemaining() == 2
+        && writer.Write(value) == ReturnCode::InvalidLength && writer.GetRemaining() == 2
+        && writer.Write(static_cast<uint16_t>(1)) == ReturnCode::Success && writer.GetRemaining() == 0;
+}(), "GetRemaining method failed");
+
+static_assert([]() constexpr
+{
+    Array<uint32_t, 3> data;
+    SpanWriter<uint32_t> writer(data);
+
+    auto rc = writer.Write(1u);
+    auto remaining = writer.GetRemaining();
+    writer.Reset();
+
+    return rc == ReturnCode::Success && remaining == 2 && writer.GetRemaining() == 3
+        && SpanWriter<uint8_t>(Span<uint8_t>()).GetRemaining() == 0;
+}(), "GetRemaining method doesn't count elements, or failed after a reset or without a buffer");

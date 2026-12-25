@@ -11,6 +11,12 @@ namespace StringTests
     // Inequality
     static_assert(String("Hello") != String("World"), "Inequality operator failed");
 
+    // Quoted text on either side
+    static_assert(String("Hello") == "Hello" && "Hello" == String("Hello"), "Equality operator failed for quoted text");
+    static_assert(String("Hello") != "World" && "World" != String("Hello"), "Inequality operator failed for quoted text");
+    static_assert(String("Hello") != "Hell" && String("Hell") != "Hello" && String() == "",
+        "Equality operator failed for text of another length");
+
     // StartsWith
     static_assert(String("Hello").StartsWith(String("He")), "StartsWith method failed");
     static_assert(!String("Hello").StartsWith(String("World")), "StartsWith method failed");
@@ -38,6 +44,16 @@ namespace StringLiteralTests
 {
     // constructors
     static_assert(StringLiteral("Hello") == String("Hello"), "Equality operator failed");
+
+    // Quoted text and other strings, on either side
+    static_assert(StringLiteral("Hello") == "Hello" && "Hello" == StringLiteral("Hello"),
+        "Equality operator failed for quoted text");
+    static_assert(StringLiteral("Hello") != "World" && "World" != StringLiteral("Hello"),
+        "Inequality operator failed for quoted text");
+    static_assert(String("Hello") == StringLiteral("Hello") && StringLiteral("Hello") == StringLiteral("Hello")
+        && String("Hello") != StringLiteral("World") && StringLiteral("Hello") != StringLiteral("World"),
+        "Equality operator failed between strings");
+    static_assert(StringLiteral("Hello").Take(4) == StringLiteral("Hell"), "Equality operator failed for a Span");
 
     // string with termination
     static_assert([]{
