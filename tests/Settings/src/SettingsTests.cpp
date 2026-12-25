@@ -13,7 +13,7 @@ namespace
     struct Entry
     {
         String Key;
-        Array<uint8_t, 8> Value;
+        Array<uint8_t, 64> Value;
         uint32_t Length = 0;
     };
 
@@ -49,9 +49,24 @@ namespace
             }
         }
 
-        static void Put(StringLiteral key, int32_t value)
+        template<typename T>
+        static void Put(StringLiteral key, T value)
         {
-            zassert_ok(Write(key, MemoryMarshal::AsConstBytes(value)));
+            zassert_ok(Write(key, MemoryMarshal::AsConstBytesUnsafe(value)));
+        }
+
+        // Empty if nothing's stored.
+        static Span<const uint8_t> GetBytes(StringLiteral key)
+        {
+            for(auto& entry : _entries)
+            {
+                if(entry.Key == key)
+                {
+                    return entry.Value.Take(entry.Length);
+                }
+            }
+
+            return Span<const uint8_t>();
         }
 
         static Nullable<int32_t> Get(StringLiteral key)
@@ -71,7 +86,7 @@ namespace
         }
 
     private:
-        static inline Array<Entry, 12> _entries;
+        static inline Array<Entry, 16> _entries;
         static inline struct settings_store_itf _interface = {};
         static inline struct settings_store _store = {};
 
@@ -150,9 +165,53 @@ namespace
     Setting<int32_t> level("app/level", Default, true);
     Setting<int32_t> balance("app/balance", Default, true);
 
+    enum class Curve : uint8_t
+    {
+        Linear,
+        Square
+    };
+
+    // Of all the kinds of value there can be, with room left between them.
+    struct Calibration
+    {
+        Curve Shape;
+        float Gain;
+        TimeSpan Delay;
+        Array<int16_t, 3> Points;
+        bool IsInverted;
+
+        bool operator==(const Calibration& other) const
+        {
+            return Shape == other.Shape && Gain == other.Gain && Delay == other.Delay
+                && Points.AsSpan().SequenceEquals(other.Points.AsSpan()) && IsInverted == other.IsInverted;
+        }
+    };
+
+    constexpr Calibration DefaultCalibration = { Curve::Linear, 1, TimeSpan::Zero(), {0, 0, 0}, false };
+    constexpr Calibration NewCalibration = { Curve::Square, 2, TimeSpan::FromSeconds(3), {4, 5, 6}, true };
+
+    struct Limits
+    {
+        int32_t Low;
+        int32_t High;
+    };
+
+    // Each is kept in range, and the two in order.
+    Limits Constrain(Limits limits)
+    {
+        Range<int32_t> range(0, 100);
+        auto low = range.Clamp(limits.Low);
+        return { low, Range<int32_t>(low, 100).Clamp(limits.High) };
+    }
+
+    Setting<Calibration> calibration("app/calibration", DefaultCalibration);
+    Setting<Calibration> throttledCalibration("app/throttled", DefaultCalibration, true);
+    Setting<Limits> limits("app/limits", { 10, 20 }, Constrain);
+
     // The nested settings come before the one whose key ends the same, so that a match on the key's
     // last part alone would find them first.
-    SettingBase* all[] = { &leftGain, &rightGain, &gain, &mode, &bare, &looseTrim, &level, &balance };
+    SettingBase* all[] = { &leftGain, &rightGain, &gain, &mode, &bare, &looseTrim, &level, &balance,
+        &calibration, &throttledCalibration, &limits };
 
     class AppSettings : public SettingsBase
     {
@@ -400,4 +459,132 @@ ZTEST(settings, test_resetting_goes_on_past_a_failure)
     zassert_equal(leftGain.Get(), 1);
     zassert_equal(gain.Get(), Default);
     zassert_false(Storage::Get("app/gain").HasValue());
+}
+
+ZTEST(settings, test_several_values_are_saved_in_one_write)
+{
+    zassert_true(calibration.Get() == DefaultCalibration);
+
+    zassert_equal(calibration.Set(NewCalibration), ReturnCode::Success);
+
+    zassert_true(calibration.Get() == NewCalibration);
+    zassert_true(calibration.IsStored());
+    zassert_equal(Storage::Writes, 1);
+    zassert_equal(Storage::GetBytes("app/calibration").GetLength(), sizeof(Calibration));
+}
+
+ZTEST(settings, test_several_values_load_as_they_were_saved)
+{
+    Storage::Put("app/calibration", NewCalibration);
+
+    zassert_equal(AppSettings::Load(), ReturnCode::Success);
+
+    zassert_true(calibration.Get() == NewCalibration);
+    zassert_true(calibration.IsStored());
+}
+
+ZTEST(settings, test_several_values_can_be_throttled)
+{
+    zassert_equal(throttledCalibration.Set(NewCalibration), ReturnCode::Success);
+    zassert_true(throttledCalibration.Get() == NewCalibration);
+    zassert_equal(Storage::Writes, 0);
+
+    WaitForAutoSave();
+    zassert_equal(Storage::Writes, 1);
+    zassert_equal(Storage::GetBytes("app/throttled").GetLength(), sizeof(Calibration));
+}
+
+ZTEST(settings, test_several_values_reset_together)
+{
+    zassert_equal(calibration.Set(NewCalibration), ReturnCode::Success);
+    zassert_equal(calibration.Reset(), ReturnCode::Success);
+
+    zassert_true(calibration.Get() == DefaultCalibration);
+    zassert_false(calibration.IsStored());
+    zassert_true(Storage::GetBytes("app/calibration").IsEmpty());
+}
+
+ZTEST(settings, test_several_values_are_kept_if_they_cant_be_saved)
+{
+    Storage::Failing = "app/calibration";
+
+    zassert_equal(calibration.Set(NewCalibration), ReturnCode::NoSpace);
+    zassert_true(calibration.Get() == DefaultCalibration);
+}
+
+ZTEST(settings, test_several_values_are_kept_if_they_cant_be_loaded)
+{
+    Storage::Put("app/calibration", NewCalibration);
+    Storage::Unreadable = "app/calibration";
+
+    zassert_equal(AppSettings::Load(), ReturnCode::Success);
+
+    zassert_true(calibration.Get() == DefaultCalibration);
+    zassert_false(calibration.IsStored());
+
+    // As when the struct had fewer values.
+    Storage::Unreadable = StringLiteral();
+    Storage::Put("app/calibration", 1.0f);
+
+    zassert_equal(AppSettings::Load(), ReturnCode::Success);
+
+    zassert_true(calibration.Get() == DefaultCalibration);
+    zassert_false(calibration.IsStored());
+}
+
+ZTEST(settings, test_several_values_are_constrained_when_set_and_when_loaded)
+{
+    zassert_equal(limits.Set({ 50, 40 }), ReturnCode::Success);
+    zassert_equal(limits.Get().Low, 50);
+    zassert_equal(limits.Get().High, 50);
+
+    const Limits constrained = { 50, 50 };
+    zassert_true(Storage::GetBytes("app/limits").SequenceEquals(MemoryMarshal::AsConstBytesUnsafe(constrained)));
+
+    Storage::Put("app/limits", Limits{ -5, 500 });
+    zassert_equal(AppSettings::Load(), ReturnCode::Success);
+    zassert_equal(limits.Get().Low, 0);
+    zassert_equal(limits.Get().High, 100);
+}
+
+ZTEST(settings, test_padding_between_the_values_isnt_saved)
+{
+    Array<uint8_t, sizeof(Calibration)> first;
+
+    for(uint8_t between : { 0x00, 0xA5 })
+    {
+        Calibration values;
+        MemoryMarshal::AsBytesUnsafe(values).Fill(between);
+        values.Shape = Curve::Square;
+        values.Gain = 2;
+        values.Delay = TimeSpan::FromSeconds(3);
+        values.Points = {4, 5, 6};
+        values.IsInverted = true;
+
+        zassert_equal(calibration.Set(values), ReturnCode::Success);
+
+        if(between == 0x00)
+        {
+            zassert_equal(Storage::GetBytes("app/calibration").CopyTo(first.AsSpan()), ReturnCode::Success);
+        }
+    }
+
+    zassert_true(Storage::GetBytes("app/calibration").SequenceEquals(first.AsSpan()));
+}
+
+ZTEST(settings, test_values_saved_apart_can_be_gathered_into_one)
+{
+    // Saved by firmware that had a setting for each.
+    Storage::Put("app/left/gain", 30);
+    Storage::Put("app/right/gain", 60);
+    zassert_equal(AppSettings::Load(), ReturnCode::Success);
+    zassert_false(limits.IsStored());
+
+    zassert_equal(limits.Set({ leftGain.Get(), rightGain.Get() }), ReturnCode::Success);
+
+    // From the next start they load as one.
+    zassert_equal(AppSettings::Load(), ReturnCode::Success);
+    zassert_true(limits.IsStored());
+    zassert_equal(limits.Get().Low, 30);
+    zassert_equal(limits.Get().High, 60);
 }
