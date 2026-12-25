@@ -9,6 +9,7 @@
 #include "ErrorConverterTests.h"
 #include "EventHandlerTests.h"
 #include "FlagsTests.h"
+#include "IteratorTests.h"
 #include "RangeTests.h"
 #include "SpanTests.h"
 #include "Span2DTests.h"
