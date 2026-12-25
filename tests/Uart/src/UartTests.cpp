@@ -1,3 +1,4 @@
+#include <type_traits>
 #include <zephyr/device.h>
 #include <zephyr/drivers/uart.h>
 #include <zephyr/irq_offload.h>
@@ -110,9 +111,12 @@ namespace
         return 0;
     }
 
-    int Update(const struct device*)
+    // An int before Zephyr 4.5, and nothing from then on.
+    using UpdateResult = std::invoke_result_t<decltype(uart_driver_api::irq_update), const struct device*>;
+
+    UpdateResult Update(const struct device*)
     {
-        return 1;
+        return static_cast<UpdateResult>(1);
     }
 
     void SetCallback(const struct device*, uart_irq_callback_user_data_t callback, void* context)
@@ -223,6 +227,35 @@ ZTEST(uart, test_nothing_is_lost_while_the_fifo_is_full)
     wire.Room = 16;
     wire.Run();
     zassert_true(wire.Sent(data), "sent something else");
+}
+
+ZTEST(uart, test_a_full_queue_is_sent_once_an_error_clears)
+{
+    Uart uart(DEVICE_GET(wire));
+    const auto data = Numbered(1);
+
+    wire.Room = 16;
+    wire.Error = -ENOTSUP;
+    zassert_equal(uart.Write(data), ReturnCode::Success);
+    zassert_equal(wire.Run(), 1, "interrupted forever");
+
+    // There's no room for this write, but it still gets what's queued going again.
+    wire.Error = 0;
+    zassert_equal(uart.Write(data.Take(1)), ReturnCode::OutOfMemory);
+    wire.Run();
+    zassert_true(wire.Sent(data), "sent something else");
+
+    zassert_equal(uart.Write(data.Take(1)), ReturnCode::Success);
+    wire.Run();
+    zassert_true(wire.Sent(data.Take(1)), "sent something else");
+}
+
+ZTEST(uart, test_an_empty_write_leaves_the_interrupt_off)
+{
+    Uart uart(DEVICE_GET(wire));
+
+    zassert_equal(uart.Write(Span<const uint8_t>()), ReturnCode::Success);
+    zassert_false(wire.IsInterruptOn, "interrupting with nothing to send");
 }
 
 ZTEST(uart, test_an_error_stops_the_interrupt_and_the_next_write_tries_again)

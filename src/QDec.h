@@ -73,7 +73,9 @@ private:
     {
         // The driver only gives what its last fetch took, even when it has just signalled new data.
         auto err = sensor_sample_fetch(GetDevice());
-        auto rc = ErrorConverter::Convert(err);
+
+        // An overflow says the decoder missed some steps. The fetch has still taken the ones it counted.
+        auto rc = err == -EOVERFLOW ? ReturnCode::Success : ErrorConverter::Convert(err);
         CHECK_RETURN_CODE(rc);
 
         struct sensor_value raw;

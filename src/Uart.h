@@ -110,11 +110,15 @@ public:
 
         CriticalSection cs;
         rc = _txQueue.Enqueue(data);
-        CHECK_RETURN_CODE(rc);
 
-        uart_irq_tx_enable(GetDevice());
+        // Even when there was no room for this: after a driver error the interrupt is off with data still
+        // queued, and this is what sends it.
+        if (!_txQueue.IsEmpty())
+        {
+            uart_irq_tx_enable(GetDevice());
+        }
 
-        return ReturnCode::Success;
+        return rc;
     }
 
     constexpr uint32_t GetAvailable() override
@@ -139,11 +143,10 @@ private:
 
     void OnInterrupt()
     {
-        if (!uart_irq_update(GetDevice()))
-        {
-            return;
-        }
-    
+        // Its result isn't used. From Zephyr 4.5 there is none, and where an earlier driver gives 0 the
+        // checks below still say whether there's anything to read or send.
+        uart_irq_update(GetDevice());
+
         if (uart_irq_rx_ready(GetDevice()))
         {
             Array<uint8_t, 64> buffer;
@@ -178,7 +181,7 @@ private:
 
         if (sent < 0)
         {
-            // Left on, the interrupt would fire forever. The next Write tries again.
+            // Left on, the interrupt would fire forever. The next Write turns it back on.
             uart_irq_tx_disable(GetDevice());
             return ErrorConverter::Convert(sent);
         }
