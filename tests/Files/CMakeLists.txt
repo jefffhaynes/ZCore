@@ -3,16 +3,6 @@ cmake_minimum_required(VERSION 3.20.0)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-# FileSystem mounts littlefs, a module that a workspace holding only Zephyr doesn't have yet.
-get_filename_component(WORKSPACE $ENV{ZEPHYR_BASE} DIRECTORY)
-if(NOT EXISTS ${WORKSPACE}/modules/fs/littlefs)
-    execute_process(
-        COMMAND west update --narrow --fetch-opt=--depth=1 littlefs
-        WORKING_DIRECTORY ${WORKSPACE}
-        COMMAND_ERROR_IS_FATAL ANY
-        )
-endif()
-
 find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})
 project(FilesTests)
 
