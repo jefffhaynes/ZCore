@@ -96,6 +96,8 @@ public:
         return ErrorConverter::Convert(err);
     }
 
+    // Leaves `set` as it was if the pin can't be read. The read of a pin on an I/O expander goes over a bus,
+    // and can fail.
     ReturnCode IsSet(bool& set)
     {
         if(!_configured)
@@ -104,7 +106,12 @@ public:
             CHECK_RETURN_CODE(rc);
         }
 
-        set = gpio_pin_get_dt(&_spec);
+        // 1 or 0, or an error.
+        auto value = gpio_pin_get_dt(&_spec);
+        auto rc = ErrorConverter::Convert(value);
+        CHECK_RETURN_CODE(rc);
+
+        set = value != 0;
 
         return ReturnCode::Success;
     }

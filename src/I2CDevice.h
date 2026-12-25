@@ -48,12 +48,12 @@ public:
         return ErrorConverter::Convert(err);
     }
 
+    // Register read: the register address, a repeated start and then the data, in one transaction, so nothing
+    // else on the bus can come between the address and the data. For a device that wants a stop there
+    // instead, write the address and then read.
     ReturnCode Read(uint8_t reg, Span<uint8_t> buffer) const
     {
-        auto rc = Write(reg);
-        CHECK_RETURN_CODE(rc);
-
-        return Read(buffer);
+        return BurstRead(reg, buffer);
     }
 
     // Register write: the register address followed by `buffer`, in one
