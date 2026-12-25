@@ -71,7 +71,7 @@ public:
             return ReturnCode::Busy;
         }
 
-        if((first >> LeapShift) == Unsynchronised || stratum > MaxStratum || sent == 0)
+        if((first >> LeapShift) == Unsynchronised || stratum > MaxStratum || received == 0 || sent == 0)
         {
             return ReturnCode::InvalidData;
         }

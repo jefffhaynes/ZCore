@@ -32,7 +32,7 @@ public:
     ReturnCode Query(NetworkTime& time, TimeSpan timeout) const
     {
         UdpClient socket;
-        Array<uint8_t, MaxAnswerLength> packet;
+        Array<uint8_t, SntpPacket::Length> packet;
 
         auto rc = socket.Open();
         CHECK_RETURN_CODE(rc);
@@ -41,10 +41,10 @@ public:
         auto askedAt = Clock::GetUptime();
         auto stamp = static_cast<uint64_t>(askedAt.ToMicroseconds());
 
-        rc = SntpPacket::WriteQuestion(packet.Take(SntpPacket::Length), stamp);
+        rc = SntpPacket::WriteQuestion(packet, stamp);
         CHECK_RETURN_CODE(rc);
 
-        rc = socket.Send(packet.Take(SntpPacket::Length), _server);
+        rc = socket.Send(packet, _server);
         CHECK_RETURN_CODE(rc);
 
         while(true)
@@ -62,7 +62,12 @@ public:
             rc = socket.Receive(packet, received, from, left);
             auto answeredAt = Clock::GetUptime();
 
-            CHECK_RETURN_CODE(rc);
+            // An answer may carry more after its 48 bytes, such as a signature. Receive calls that
+            // InvalidLength, and keeps the start.
+            if(rc != ReturnCode::Success && rc != ReturnCode::InvalidLength)
+            {
+                return rc;
+            }
 
             // A packet from anywhere else is no answer. There may be one yet.
             if(from != _server)
@@ -86,8 +91,5 @@ public:
     }
 
 private:
-    // An answer may carry more after its 48 bytes, such as a signature.
-    static constexpr uint32_t MaxAnswerLength = 128;
-
     IPEndPoint _server;
 };
