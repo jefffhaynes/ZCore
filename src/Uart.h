@@ -34,6 +34,12 @@ public:
     {
     }
 
+    // The driver calls back into this object, whose queues use its own buffers.
+    Uart(const Uart&) = delete;
+    Uart& operator=(const Uart&) = delete;
+    Uart(Uart&&) = delete;
+    Uart& operator=(Uart&&) = delete;
+
     ReturnCode Initialize()
     {
         if (_initialized)

@@ -12,6 +12,12 @@ public:
         k_event_init(&_event);
     }
 
+    // Threads wait on this object's own queue, so posting to a copy would wake none of them.
+    Event(const Event&) = delete;
+    Event& operator=(const Event&) = delete;
+    Event(Event&&) = delete;
+    Event& operator=(Event&&) = delete;
+
     void Post(uint32_t flags)
     {
         k_event_post(&_event, flags);

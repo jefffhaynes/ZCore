@@ -18,6 +18,12 @@ public:
         (void) _holdTimer.Expired.Subscribe<Button, &Button::OnHoldTimeout>(this);
     }
 
+    // Its pin and timers call back into this object.
+    Button(const Button&) = delete;
+    Button& operator=(const Button&) = delete;
+    Button(Button&&) = delete;
+    Button& operator=(Button&&) = delete;
+
     ReturnCode Initialize()
     {
         auto rc = _gpio.Configure(GpioDirection::In);

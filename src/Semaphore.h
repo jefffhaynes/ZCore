@@ -9,12 +9,23 @@
 class Semaphore
 {
 public:
-    Semaphore(uint32_t count = 0, uint32_t maxCount = 1)
+    // The count can go back up to where it started, or to 1 if that's lower.
+    Semaphore(uint32_t count = 0) : Semaphore(count, GetDefaultMaxCount(count))
+    {
+    }
+
+    Semaphore(uint32_t count, uint32_t maxCount)
     {
         // Fails for maxCount == 0 or count > maxCount. A constructor can't
         // return it, so surface it here rather than as a mystery later.
         auto err = k_sem_init(&_semaphore, count, maxCount);
         Debug::WriteIfError(ErrorConverter::Convert(err));
+
+        if(err != 0)
+        {
+            // Left uninitialised, it would crash the first thread to wait on it.
+            k_sem_init(&_semaphore, count, GetDefaultMaxCount(count));
+        }
     }
 
     // k_sem holds a wait queue whose list head points at itself once
@@ -50,4 +61,9 @@ public:
 
 private:
     k_sem _semaphore;
+
+    static constexpr uint32_t GetDefaultMaxCount(uint32_t count)
+    {
+        return count > 1 ? count : 1;
+    }
 };
