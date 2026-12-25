@@ -2,6 +2,7 @@
 
 #include <stdint.h>
 #include "Array.h"
+#include "CryptographicOperations.h"
 #include "Hmac.h"
 #include "IHash.h"
 #include "ReturnCode.h"
@@ -69,7 +70,7 @@ public:
             }
         }
 
-        block.Fill(0);
+        CryptographicOperations::ZeroMemory(block);
         return rc;
     }
 
@@ -86,7 +87,7 @@ public:
             rc = Expand(key, info, okm);
         }
 
-        prk.Fill(0);
+        CryptographicOperations::ZeroMemory(prk);
         return rc;
     }
 

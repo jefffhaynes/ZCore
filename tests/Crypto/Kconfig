@@ -1,0 +1,10 @@
+source "Kconfig.zephyr"
+
+# Zephyr 4.3's driver needs both. Zephyr 4.5 has neither option, and would refuse them in prj.conf.
+config MBEDTLS_CIPHER_CCM_ENABLED
+	bool
+	default y
+
+config MBEDTLS_CIPHER_GCM_ENABLED
+	bool
+	default y

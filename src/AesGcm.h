@@ -3,6 +3,7 @@
 #include <stdint.h>
 #include <zephyr/crypto/crypto.h>
 #include "Array.h"
+#include "CryptographicOperations.h"
 #include "Device.h"
 #include "ErrorConverter.h"
 #include "FixedSpan.h"
@@ -52,12 +53,7 @@ public:
 
     void ClearKey()
     {
-        // Through volatile, so the stores aren't dropped from an object that's about to die.
-        for(auto& value : _key)
-        {
-            static_cast<volatile uint8_t&>(value) = 0;
-        }
-
+        CryptographicOperations::ZeroMemory(_key);
         _keyLength = 0;
     }
 

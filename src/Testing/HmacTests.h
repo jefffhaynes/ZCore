@@ -114,7 +114,7 @@ namespace HmacTests
     }(), "HMAC-SHA1 case 6 is wrong");
 
     static_assert([]{
-        // HKDF over SHA-1 runs; its answers are checked against RFC 5869 on a device.
+        // Its answers are checked against RFC 5869 in tests/Crypto.
         Array<uint8_t, 22> ikm;
         ikm.Fill(0x0b);
         Sha1 sha1;

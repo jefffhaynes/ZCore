@@ -68,10 +68,7 @@ public:
 
     ReturnCode Begin() override
     {
-        if(_begun)
-        {
-            return ReturnCode::InvalidState;
-        }
+        End();
 
         auto rc = FailIfNotReady();
         CHECK_RETURN_CODE(rc);
@@ -99,13 +96,27 @@ public:
             return ReturnCode::InvalidLength;
         }
 
-        auto rc = Run(Span<const uint8_t>(), digest.GetData(), true);
-        End();
+        return Finish(Span<const uint8_t>(), digest);
+    }
 
-        return rc;
+    // In one call to the driver, as some can't hash in parts. Those don't work with Hmac or Hkdf.
+    ReturnCode Compute(Span<const uint8_t> data, Span<uint8_t> digest) override
+    {
+        if(digest.GetLength() != GetDigestLength())
+        {
+            return ReturnCode::InvalidLength;
+        }
+
+        auto rc = Begin();
+        CHECK_RETURN_CODE(rc);
+
+        return Finish(data, digest);
     }
 
 private:
+    // Some drivers refuse a null input, even one of no length.
+    static constexpr uint8_t EmptyInput = 0;
+
     Algorithm _algorithm;
     struct hash_ctx _context = {};
     bool _begun = false;
@@ -121,6 +132,14 @@ private:
         }
     }
 
+    ReturnCode Finish(Span<const uint8_t> data, Span<uint8_t> digest)
+    {
+        auto rc = Run(data, digest.GetData(), true);
+        End();
+
+        return rc;
+    }
+
     ReturnCode Run(Span<const uint8_t> data, uint8_t* digest, bool finish)
     {
         if(!_begun)
@@ -130,7 +149,7 @@ private:
 
         // Zephyr's packet is read, not written, apart from the digest.
         struct hash_pkt packet = {};
-        packet.in_buf = data.GetData();
+        packet.in_buf = data.IsEmpty() ? &EmptyInput : data.GetData();
         packet.in_len = data.GetLength();
         packet.out_buf = digest;
 
