@@ -48,6 +48,18 @@ public:
     constexpr auto begin() const { return ConstIterator<T>(_data, _length); }
     constexpr auto end() const { return ConstIterator<T>(_data + _length); }
 
+    constexpr const T& operator[](uint32_t index) const
+    {
+        assert(index < _length);
+        return _data[index];
+    }
+
+    constexpr T& operator[](uint32_t index)
+    {
+        assert(index < _length);
+        return _data[index];
+    }
+
     constexpr ReturnCode Set(uint32_t index, T value)
     {
         if(index < _length)
@@ -191,21 +203,23 @@ public:
             && before(other.GetData(), _data + _length);
     }
 
-    constexpr bool SequenceEquals(Span<T> other) const
+    constexpr bool SequenceEquals(Span<const T> other) const
     {
-        auto length = GetLength();
-
-        if(length != other.GetLength())
+        if(_length != other.GetLength())
         {
             return false;
         }
 
-        for(uint32_t i = 0; i < length; i++)
+        auto otherItem = other.begin();
+
+        for(auto& item : *this)
         {
-            if(_data[i] != other._data[i])
+            if(item != *otherItem)
             {
                 return false;
             }
+
+            ++otherItem;
         }
 
         return true;

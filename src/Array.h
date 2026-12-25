@@ -7,18 +7,8 @@
 template<typename T, uint32_t Length>
 struct Array final
 {
-public:    
     template<typename U>
     using EnableIfPointer = typename std::enable_if_t<std::is_pointer_v<U>, int>;
-
-    constexpr Array() : _data{}
-    {
-    }
-
-    template <typename... TArgs> 
-    constexpr Array(TArgs... values) : _data{values...}
-    {
-    }
 
     constexpr const Span<const T> AsSpan() const { return Span<const T>(_data); }
     constexpr Span<T> AsSpan() { return Span<T>(_data); }
@@ -195,8 +185,9 @@ public:
         return AsSpan().AsConstBytes();
     }
 
-private:
-    T _data[Length];
+    // Public only so that this is an aggregate, as std::array is, and takes a list of values the way a C array
+    // does: a constant that fits T is fine, and one that doesn't is an error. Use the methods above instead.
+    T _data[Length]{};
 };
 
 

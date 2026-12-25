@@ -120,7 +120,7 @@ namespace FixedSpanTests
 
     static_assert([]{
         int data[] = { 1, 2, 3, 4 };
-        Array<int, 4> array(1, 2, 3, 4);
+        Array<int, 4> array = {1, 2, 3, 4};
         auto span = FixedSpan<int, 4>::FromArray(data);
 
         return span.SequenceEquals(testSpan) && testSpan.SequenceEquals(span) && span.SequenceEquals(array)

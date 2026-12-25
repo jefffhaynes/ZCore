@@ -150,7 +150,7 @@ private:
 
     constexpr void Reset()
     {
-        _state = State(0x67452301u, 0xEFCDAB89u, 0x98BADCFEu, 0x10325476u, 0xC3D2E1F0u);
+        _state = {0x67452301u, 0xEFCDAB89u, 0x98BADCFEu, 0x10325476u, 0xC3D2E1F0u};
         _pending.Fill(0);
         _pendingLength = 0;
         _length = 0;

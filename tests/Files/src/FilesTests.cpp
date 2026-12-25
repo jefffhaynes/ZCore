@@ -119,7 +119,7 @@ namespace
 
     Array<uint8_t, 4> Numbers()
     {
-        return Array<uint8_t, 4>(uint8_t{1}, uint8_t{2}, uint8_t{3}, uint8_t{4});
+        return {1, 2, 3, 4};
     }
 
     // What the flash holds of a file, whether or not it's open: a reset now would leave this much.

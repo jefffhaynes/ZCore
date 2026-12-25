@@ -19,12 +19,12 @@ public:
     }
 
     constexpr IPAddress(uint8_t first, uint8_t second, uint8_t third, uint8_t fourth)
-        : _bytes(first, second, third, fourth)
+        : _bytes{first, second, third, fourth}
     {
     }
 
     constexpr explicit IPAddress(FixedSpan<const uint8_t, Length> bytes)
-        : _bytes(bytes.Get<0>(), bytes.Get<1>(), bytes.Get<2>(), bytes.Get<3>())
+        : _bytes{bytes.Get<0>(), bytes.Get<1>(), bytes.Get<2>(), bytes.Get<3>()}
     {
     }
 

@@ -37,7 +37,7 @@ Prefer, roughly in this order:
 
 Avoid:
 
-- `operator[]`, on C arrays and on `Array` and `FixedSpan` alike.
+- `operator[]`, on C arrays and on `Array`, `FixedSpan` and `Span` alike.
 - Pointer arithmetic, and indexing through `GetData()`. `GetData()` is only for handing
   a buffer to a C API.
 - `memcpy`, `memset`, `strlen` and the other C memory and string functions.

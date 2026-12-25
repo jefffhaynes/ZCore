@@ -35,6 +35,11 @@ public:
         return *_data;
     }
 
+    constexpr T* operator->() const
+    {
+        return _data;
+    }
+
 private:
     T* _data;
     T* _end;
@@ -71,6 +76,11 @@ public:
     constexpr const T& operator*() const
     {
         return *_data;
+    }
+
+    constexpr const T* operator->() const
+    {
+        return _data;
     }
 
 private:
