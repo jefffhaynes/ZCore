@@ -17,6 +17,10 @@ public:
     {
     }
 
+    constexpr String(const String& other) : Span(other)
+    {
+    }
+
     constexpr String(const Span<const char>& other) : Span(other)
     {
     }

@@ -4,6 +4,7 @@
 #include "ErrorConverter.h"
 #include "IgnorableReturnCode.h"
 #include "Array.h"
+#include "SpanWriter.h"
 #include "DebugColor.h"
 
 #if defined(CONFIG_USE_SEGGER_RTT)
@@ -71,12 +72,12 @@ public:
             else // (constexpr)
             {
                 Array<char, 256> buffer;
-                String text;
+                SpanWriter<char> writer(buffer);
 
-                auto rc = StringFormatter::Format(buffer, text, message, args...);
+                auto rc = StringFormatter::Format(writer, message, args...);
                 CHECK_RETURN_CODE(rc);
 
-                return WriteImpl(text);
+                return WriteImpl(writer.GetWrittenSpan());
             }
         }
     }
