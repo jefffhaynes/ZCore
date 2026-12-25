@@ -5,6 +5,7 @@
 #include <zephyr/storage/disk_access.h>
 #include <zephyr/ztest.h>
 #include "Array.h"
+#include "DirectoryReader.h"
 #include "FatFileSystem.h"
 #include "FileSystem.h"
 
@@ -216,6 +217,157 @@ ZTEST(fat, test_flush_commits_an_open_file)
     struct fs_dirent entry;
     zassert_ok(fs_stat(File.GetData(), &entry));
     zassert_equal(entry.size, 4);
+}
+
+ZTEST(fat, test_a_files_length_counts_what_was_flushed)
+{
+    zassert_equal(card.Mount(), ReturnCode::Success);
+
+    uint32_t length = 0;
+    zassert_equal(FileSystem::GetLength(File, length), ReturnCode::NotFound);
+
+    StorageOutputStream stream(File, FileMode::Create);
+    zassert_equal(stream.Write(Numbers()), ReturnCode::Success);
+    zassert_equal(stream.Flush(), ReturnCode::Success);
+    zassert_equal(stream.Write(Numbers()), ReturnCode::Success);
+
+    zassert_equal(FileSystem::GetLength(File, length), ReturnCode::Success);
+    zassert_equal(length, 4);
+
+    zassert_equal(stream.Close(), ReturnCode::Success);
+    zassert_equal(FileSystem::GetLength(File, length), ReturnCode::Success);
+    zassert_equal(length, 8);
+}
+
+ZTEST(fat, test_reading_starts_where_its_told_to)
+{
+    zassert_equal(card.Mount(), ReturnCode::Success);
+
+    // Long enough to be in several clusters.
+    static Array<uint8_t, 10000> written;
+
+    for(uint32_t i = 0; auto& item : written)
+    {
+        item = static_cast<uint8_t>(i++ * 7 >> 3);
+    }
+
+    {
+        StorageOutputStream stream(File, FileMode::Create);
+        zassert_equal(stream.Write(written), ReturnCode::Success);
+    }
+
+    StorageInputStream stream(File, FileMode::Open);
+    const Array<uint32_t, 5> positions = {5000, 511, 9990, 0, 4096};
+
+    for(auto position : positions)
+    {
+        Array<uint8_t, 10> read;
+        zassert_equal(stream.Seek(position), ReturnCode::Success);
+        zassert_equal(stream.Read(read), ReturnCode::Success);
+        zassert_true(read.AsSpan().SequenceEquals(written.AsSpan().Skip(position).Take(10)));
+    }
+}
+
+ZTEST(fat, test_theres_nothing_to_read_past_the_end)
+{
+    zassert_equal(card.Mount(), ReturnCode::Success);
+    WriteFile();
+
+    Array<uint8_t, 4> data;
+    uint32_t read = 1;
+    StorageInputStream stream(File, FileMode::Open);
+    const Array<uint32_t, 3> positions = {4, 5, UINT32_MAX};
+
+    for(auto position : positions)
+    {
+        zassert_equal(stream.Seek(position), ReturnCode::Success);
+        zassert_equal(stream.Read(data, read), ReturnCode::Success);
+        zassert_equal(read, 0);
+        zassert_true(stream.IsEndOfStream());
+    }
+
+    zassert_equal(stream.Seek(0), ReturnCode::Success);
+    zassert_false(stream.IsEndOfStream());
+    zassert_equal(stream.Read(data), ReturnCode::Success);
+    zassert_true(data.AsSpan().SequenceEquals(Numbers().AsSpan()));
+}
+
+ZTEST(fat, test_a_folder_lists_its_files_and_folders)
+{
+    zassert_equal(card.Mount(), ReturnCode::Success);
+
+    DirectoryReader reader("/SD:");
+    DirectoryEntry entry;
+    bool read = true;
+    zassert_equal(reader.Read(entry, read), ReturnCode::Success);
+    zassert_false(read);
+    zassert_equal(reader.Close(), ReturnCode::Success);
+
+    WriteFile();
+    zassert_ok(fs_mkdir("/SD:/MORE"));
+
+    zassert_equal(reader.Read(entry, read), ReturnCode::Success);
+    zassert_true(read);
+    zassert_true(entry.GetName() == "FILE.BIN");
+    zassert_false(entry.IsDirectory());
+    zassert_equal(entry.GetLength(), 4);
+
+    zassert_equal(reader.Read(entry, read), ReturnCode::Success);
+    zassert_true(read);
+    zassert_true(entry.GetName() == "MORE");
+    zassert_true(entry.IsDirectory());
+    zassert_equal(entry.GetLength(), 0);
+
+    zassert_equal(reader.Read(entry, read), ReturnCode::Success);
+    zassert_false(read);
+
+    // On the card this one holds "." and "..".
+    DirectoryReader more("/SD:/MORE");
+    zassert_equal(more.Read(entry, read), ReturnCode::Success);
+    zassert_false(read);
+}
+
+ZTEST(fat, test_a_folder_that_isnt_there_cant_be_listed)
+{
+    zassert_equal(card.Mount(), ReturnCode::Success);
+
+    DirectoryReader reader("/SD:/MORE");
+    DirectoryEntry entry;
+    bool read = true;
+    zassert_equal(reader.Read(entry, read), ReturnCode::NotFound);
+    zassert_false(read);
+}
+
+ZTEST(fat, test_a_card_changed_while_its_listed_is_listed_again)
+{
+    // More times than there can be folders open at once.
+    for(uint32_t i = 0; i < 2 * CONFIG_FS_FATFS_NUM_DIRS; i++)
+    {
+        zassert_equal(card.Mount(), ReturnCode::Success);
+        WriteFile();
+
+        DirectoryReader reader("/SD:");
+        DirectoryEntry entry;
+        bool read = false;
+        zassert_equal(reader.Read(entry, read), ReturnCode::Success);
+        zassert_true(read);
+
+        Card::Remove();
+        zassert_not_equal(reader.Read(entry, read), ReturnCode::Success);
+        zassert_false(read);
+
+        // Left open, so closing it fails.
+        zassert_equal(card.Unmount(), ReturnCode::Success);
+        zassert_not_equal(reader.Close(), ReturnCode::Success);
+
+        Card::Insert(Formatted);
+        zassert_equal(card.Mount(), ReturnCode::Success);
+        zassert_equal(reader.Read(entry, read), ReturnCode::Success);
+        zassert_false(read);
+
+        zassert_equal(reader.Close(), ReturnCode::Success);
+        zassert_equal(card.Unmount(), ReturnCode::Success);
+    }
 }
 
 ZTEST(fat, test_a_card_with_no_file_system_is_left_alone)

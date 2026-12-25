@@ -4,8 +4,10 @@
 #include <zephyr/settings/settings.h>
 #include <zephyr/storage/flash_map.h>
 #include <zephyr/ztest.h>
+#include "DirectoryReader.h"
 #include "Logging.h"
 #include "SpanWriter.h"
+#include "Streams/BoundedInputStream.h"
 #include "Streams/BufferedOutputStream.h"
 #include "Streams/StorageInputStream.h"
 #include "Streams/StorageOutputStream.h"
@@ -22,6 +24,11 @@ namespace
     constexpr StringLiteral LogFile = "/logging/log.txt";
     constexpr StringLiteral FaultyFile = "/faulty/file";
     constexpr StringLiteral OtherFile = "/other/file";
+
+    constexpr StringLiteral Folder = "/logging/folder";
+    constexpr StringLiteral FolderFile = "/logging/folder/file";
+    constexpr StringLiteral Subfolder = "/logging/folder/more";
+    constexpr StringLiteral NestedFile = "/logging/folder/more/nested";
 
     using OtherFileSystem = LittleFileSystem<DT_FIXED_PARTITION_ID(DT_NODELABEL(slot1_partition))>;
     constinit OtherFileSystem other("/other");
@@ -42,6 +49,9 @@ namespace
         static inline uint32_t Room = 0;
         static inline int StatResult = 0;
         static inline int CloseResult = 0;
+        static inline int ReadDirectoryResult = 0;
+        static inline int CloseDirectoryResult = 0;
+        static inline uint32_t OpenDirectories = 0;
 
         static int Mount()
         {
@@ -61,6 +71,22 @@ namespace
                 return CloseResult;
             };
             _api.stat = [](struct fs_mount_t*, const char*, struct fs_dirent*) { return StatResult; };
+            _api.opendir = [](struct fs_dir_t*, const char*)
+            {
+                OpenDirectories++;
+                return 0;
+            };
+            _api.readdir = [](struct fs_dir_t*, struct fs_dirent* entry)
+            {
+                *entry = {.type = FS_DIR_ENTRY_FILE, .name = "file", .size = 1};
+                return ReadDirectoryResult;
+            };
+            // As the others do, this lets go of the directory even when the close fails.
+            _api.closedir = [](struct fs_dir_t*)
+            {
+                OpenDirectories--;
+                return CloseDirectoryResult;
+            };
             _api.mount = [](struct fs_mount_t*) { return 0; };
 
             auto err = fs_register(FS_TYPE_EXTERNAL_BASE, &_api);
@@ -140,6 +166,53 @@ namespace
         zassert_equal(stream.Write(Numbers()), ReturnCode::Success);
     }
 
+    void MakeFolder(StringLiteral path)
+    {
+        zassert_ok(fs_mkdir(path.GetData()));
+    }
+
+    uint32_t CountEntries(String path)
+    {
+        DirectoryReader reader(path);
+        DirectoryEntry entry;
+        uint32_t count = 0;
+
+        while(true)
+        {
+            bool read = false;
+            zassert_equal(reader.Read(entry, read), ReturnCode::Success);
+
+            if(!read)
+            {
+                return count;
+            }
+
+            count++;
+        }
+    }
+
+    // Leaves `entry` as the one with this name.
+    bool FindEntry(String path, String name, DirectoryEntry& entry)
+    {
+        DirectoryReader reader(path);
+        bool read = false;
+
+        do
+        {
+            zassert_equal(reader.Read(entry, read), ReturnCode::Success);
+        }
+        while(read && entry.GetName() != name);
+
+        return read;
+    }
+
+    void ExpectNext(StorageInputStream& stream, uint8_t expected)
+    {
+        Array<uint8_t, 1> data;
+        zassert_equal(stream.Read(data), ReturnCode::Success);
+        zassert_equal(data.Get<0>(), expected);
+    }
+
     String GetPrinted()
     {
         return printer.GetWrittenSpan();
@@ -178,11 +251,18 @@ namespace
         FaultyFileSystem::Room = UINT32_MAX;
         FaultyFileSystem::StatResult = 0;
         FaultyFileSystem::CloseResult = 0;
+        FaultyFileSystem::ReadDirectoryResult = 0;
+        FaultyFileSystem::CloseDirectoryResult = 0;
+        FaultyFileSystem::OpenDirectories = 0;
 
         printer.Reset();
 
         zassert_equal(FileSystem::Delete(File), ReturnCode::Success);
         zassert_equal(FileSystem::Delete(Missing), ReturnCode::Success);
+        zassert_equal(FileSystem::Delete(NestedFile), ReturnCode::Success);
+        zassert_equal(FileSystem::Delete(Subfolder), ReturnCode::Success);
+        zassert_equal(FileSystem::Delete(FolderFile), ReturnCode::Success);
+        zassert_equal(FileSystem::Delete(Folder), ReturnCode::Success);
 
         if(other.IsMounted())
         {
@@ -222,6 +302,248 @@ ZTEST(files, test_exists_reports_a_file_it_cant_read)
 
     bool exists = false;
     zassert_not_equal(FileSystem::Exists(FaultyFile, exists), ReturnCode::Success);
+}
+
+ZTEST(files, test_a_files_length_counts_what_was_flushed)
+{
+    uint32_t length = 0;
+    zassert_equal(FileSystem::GetLength(File, length), ReturnCode::NotFound);
+
+    StorageOutputStream stream(File, FileMode::Create);
+    zassert_equal(stream.Write(Numbers()), ReturnCode::Success);
+    zassert_equal(stream.Flush(), ReturnCode::Success);
+    zassert_equal(stream.Write(Numbers()), ReturnCode::Success);
+
+    zassert_equal(FileSystem::GetLength(File, length), ReturnCode::Success);
+    zassert_equal(length, 4);
+
+    zassert_equal(stream.Close(), ReturnCode::Success);
+    zassert_equal(FileSystem::GetLength(File, length), ReturnCode::Success);
+    zassert_equal(length, 8);
+}
+
+ZTEST(files, test_reading_starts_where_its_told_to)
+{
+    WriteFile(File);
+
+    // Before anything is read, which is what opens the file.
+    StorageInputStream stream(File, FileMode::Open);
+    zassert_equal(stream.Seek(2), ReturnCode::Success);
+    ExpectNext(stream, 3);
+    ExpectNext(stream, 4);
+
+    zassert_equal(stream.Seek(0), ReturnCode::Success);
+    ExpectNext(stream, 1);
+
+    zassert_equal(stream.Seek(3), ReturnCode::Success);
+    ExpectNext(stream, 4);
+}
+
+ZTEST(files, test_seeking_leaves_the_end_of_the_file)
+{
+    WriteFile(File);
+
+    Array<uint8_t, 4> data;
+    uint32_t read = 0;
+    StorageInputStream stream(File, FileMode::Open);
+    zassert_equal(stream.Read(data), ReturnCode::Success);
+    zassert_equal(stream.Read(data, read), ReturnCode::Success);
+    zassert_true(stream.IsEndOfStream());
+
+    zassert_equal(stream.Seek(1), ReturnCode::Success);
+    zassert_false(stream.IsEndOfStream());
+    ExpectNext(stream, 2);
+}
+
+ZTEST(files, test_theres_nothing_to_read_past_the_end)
+{
+    WriteFile(File);
+
+    StorageInputStream stream(File, FileMode::Open);
+    const Array<uint32_t, 3> positions = {4, 5, UINT32_MAX};
+
+    for(auto position : positions)
+    {
+        Array<uint8_t, 4> data;
+        uint32_t read = 1;
+        zassert_equal(stream.Seek(position), ReturnCode::Success);
+        zassert_equal(stream.Read(data, read), ReturnCode::Success);
+        zassert_equal(read, 0);
+        zassert_true(stream.IsEndOfStream());
+    }
+}
+
+ZTEST(files, test_part_of_a_file_can_be_copied)
+{
+    WriteFile(File);
+
+    StorageInputStream file(File, FileMode::Open);
+    zassert_equal(file.Seek(1), ReturnCode::Success);
+
+    BoundedInputStream part(file, 2);
+    CountingOutputStream destination;
+    zassert_equal(part.CopyTo(destination), ReturnCode::Success);
+    zassert_equal(destination.Count, 2);
+    ExpectNext(file, 4);
+}
+
+ZTEST(files, test_seeking_in_a_missing_file_doesnt_create_it)
+{
+    StorageInputStream stream(Missing, FileMode::Open);
+
+    zassert_equal(stream.Seek(1), ReturnCode::NotFound);
+    zassert_equal(GetCommittedLength(Missing), -ENOENT);
+}
+
+ZTEST(files, test_a_folder_lists_its_files_and_folders)
+{
+    MakeFolder(Folder);
+    zassert_equal(CountEntries(Folder), 0);
+
+    WriteFile(FolderFile);
+    MakeFolder(Subfolder);
+    WriteFile(NestedFile);
+    zassert_equal(CountEntries(Folder), 2);
+
+    DirectoryEntry entry;
+    zassert_true(FindEntry(Folder, "file", entry));
+    zassert_false(entry.IsDirectory());
+    zassert_equal(entry.GetLength(), 4);
+
+    zassert_true(FindEntry(Folder, "more", entry));
+    zassert_true(entry.IsDirectory());
+    zassert_equal(entry.GetLength(), 0);
+
+    zassert_true(FindEntry(Subfolder, "nested", entry));
+}
+
+ZTEST(files, test_the_root_lists_the_file_systems)
+{
+    DirectoryEntry entry;
+    zassert_true(FindEntry("/", "logging", entry));
+    zassert_true(entry.IsDirectory());
+
+    zassert_false(FindEntry("/logging", "folder", entry));
+    MakeFolder(Folder);
+    zassert_true(FindEntry("/logging", "folder", entry));
+    zassert_true(FindEntry("/logging/", "folder", entry));
+}
+
+ZTEST(files, test_a_folder_that_isnt_there_cant_be_listed)
+{
+    WriteFile(File);
+
+    DirectoryEntry entry;
+    bool read = true;
+
+    DirectoryReader missing(Folder);
+    zassert_equal(missing.Read(entry, read), ReturnCode::NotFound);
+    zassert_false(read);
+
+    DirectoryReader file(File);
+    zassert_not_equal(file.Read(entry, read), ReturnCode::Success);
+
+    MakeFolder(Folder);
+    zassert_equal(missing.Read(entry, read), ReturnCode::Success);
+}
+
+ZTEST(files, test_a_closed_folder_is_listed_from_the_start)
+{
+    MakeFolder(Folder);
+    WriteFile(FolderFile);
+
+    DirectoryReader reader(Folder);
+    DirectoryEntry entry;
+    bool read = false;
+
+    // More times than there can be folders open at once.
+    for(uint32_t i = 0; i < 2 * CONFIG_FS_LITTLEFS_NUM_DIRS; i++)
+    {
+        zassert_equal(reader.Read(entry, read), ReturnCode::Success);
+        zassert_true(read);
+        zassert_equal(reader.Read(entry, read), ReturnCode::Success);
+        zassert_false(read);
+        zassert_equal(reader.Read(entry, read), ReturnCode::Success);
+        zassert_false(read);
+        zassert_equal(reader.Close(), ReturnCode::Success);
+    }
+}
+
+ZTEST(files, test_files_can_be_deleted_while_theyre_listed)
+{
+    MakeFolder(Folder);
+
+    Array<char, 32> buffer;
+    SpanWriter<char> path(buffer);
+
+    // Enough that littlefs needs a second block for the folder.
+    for(uint32_t i = 0; i < 200; i++)
+    {
+        path.Reset();
+        zassert_equal(path.Write(Folder), ReturnCode::Success);
+        zassert_equal(path.Write(StringLiteral("/")), ReturnCode::Success);
+        zassert_equal(path.Write(static_cast<char>('a' + i % 20)), ReturnCode::Success);
+        zassert_equal(path.Write(static_cast<char>('a' + i / 20)), ReturnCode::Success);
+
+        StorageOutputStream file(path.GetWrittenSpan(), FileMode::Create);
+        zassert_equal(file.Write(Numbers()), ReturnCode::Success);
+    }
+
+    zassert_equal(CountEntries(Folder), 200);
+
+    DirectoryReader reader(Folder);
+    DirectoryEntry entry;
+    bool read = true;
+
+    while(true)
+    {
+        zassert_equal(reader.Read(entry, read), ReturnCode::Success);
+
+        if(!read)
+        {
+            break;
+        }
+
+        path.Reset();
+        zassert_equal(path.Write(Folder), ReturnCode::Success);
+        zassert_equal(path.Write(StringLiteral("/")), ReturnCode::Success);
+        zassert_equal(path.Write(entry.GetName()), ReturnCode::Success);
+        zassert_equal(FileSystem::Delete(path.GetWrittenSpan()), ReturnCode::Success);
+    }
+
+    zassert_equal(CountEntries(Folder), 0);
+}
+
+ZTEST(files, test_a_listing_that_fails_gives_no_entry)
+{
+    FaultyFileSystem::ReadDirectoryResult = -EIO;
+
+    DirectoryReader reader("/faulty");
+    DirectoryEntry entry;
+    bool read = true;
+    zassert_equal(reader.Read(entry, read), ReturnCode::IoError);
+    zassert_false(read);
+}
+
+ZTEST(files, test_a_folder_that_fails_to_close_is_closed_once)
+{
+    {
+        DirectoryReader reader("/faulty");
+        DirectoryEntry entry;
+        bool read = false;
+        zassert_equal(reader.Read(entry, read), ReturnCode::Success);
+        zassert_true(read);
+
+        FaultyFileSystem::CloseDirectoryResult = -EIO;
+        zassert_equal(reader.Close(), ReturnCode::IoError);
+        zassert_equal(reader.Close(), ReturnCode::Success);
+
+        FaultyFileSystem::CloseDirectoryResult = 0;
+        zassert_equal(reader.Read(entry, read), ReturnCode::Success);
+        zassert_true(read);
+    }
+
+    zassert_equal(FaultyFileSystem::OpenDirectories, 0);
 }
 
 ZTEST(files, test_create_starts_a_file_over)
