@@ -39,7 +39,7 @@ public:
     // The app's handler for its settings. Zephyr gives only what follows the handler's own name in
     // the key, and not which handler it's for, so two that use this can't have keys that differ
     // only in the handler's name.
-    static int OnSet(const char* name, size_t len, 
+    static int OnSet(const char* name, size_t len,
         settings_read_cb read_cb, void *cb_arg)
     {
         for (auto* setting : _settings)
