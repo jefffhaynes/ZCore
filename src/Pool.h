@@ -1,5 +1,7 @@
 #pragma once
 
+#include <type_traits>
+#include <zephyr/sys/atomic.h>
 #include "Array.h"
 
 class IPool
@@ -7,6 +9,7 @@ class IPool
 public:
     virtual ~IPool() = default;
 
+    virtual void Retain(int index) = 0;
     virtual void Release(int index) = 0;
 };
 
@@ -14,7 +17,7 @@ template<typename T>
 class PoolItemHandle
 {
 public:
-    constexpr PoolItemHandle() : _item(nullptr), _pool(nullptr)
+    constexpr PoolItemHandle() : _item(nullptr), _pool(nullptr), _index(0)
     {
     }
 
@@ -57,6 +60,17 @@ public:
     constexpr const T& Get() const { return *_item; }
     constexpr bool IsValid() const { return _item != nullptr; }
 
+    // Another handle on the same item, which goes back to the pool once all of its handles have gone.
+    constexpr PoolItemHandle Share() const
+    {
+        if (_pool != nullptr)
+        {
+            _pool->Retain(_index);
+        }
+
+        return PoolItemHandle(_item, _pool, _index);
+    }
+
 private:
     constexpr void Release()
     {
@@ -73,6 +87,55 @@ private:
     int _index;
 };
 
+// How many handles there are on a pool's item. They can come and go on any thread or in an interrupt, so the
+// count changes atomically, except in a constant expression, which can't use atomics. These are Zephyr's own
+// atomics, since a core without atomic instructions, such as a Cortex-M0, has no std::atomic_ref to link to.
+class PoolItemHandleCount
+{
+public:
+    // Counts the first handle. False if there already is one.
+    constexpr bool TryClaim()
+    {
+        if (std::is_constant_evaluated())
+        {
+            if (_count != 0)
+            {
+                return false;
+            }
+
+            _count = 1;
+            return true;
+        }
+
+        return atomic_cas(&_count, 0, 1);
+    }
+
+    constexpr void Add()
+    {
+        if (std::is_constant_evaluated())
+        {
+            ++_count;
+            return;
+        }
+
+        atomic_inc(&_count);
+    }
+
+    constexpr void Remove()
+    {
+        if (std::is_constant_evaluated())
+        {
+            --_count;
+            return;
+        }
+
+        atomic_dec(&_count);
+    }
+
+private:
+    atomic_t _count = 0;
+};
+
 template<typename T, int Size>
 class Pool : public IPool
 {
@@ -83,27 +146,52 @@ public:
 
     constexpr ReturnCode Acquire(PoolItemHandle<T>& outHandle)
     {
-        for (int i = 0; i < Size; ++i)
+        int index = 0;
+
+        for (auto& slot : _slots)
         {
-            if (!_inUse[i])
+            if (slot.Handles.TryClaim())
             {
-                _inUse[i] = true;
-                outHandle = PoolItemHandle<T>(&_pool[i], this, i);
+                outHandle = PoolItemHandle<T>(&slot.Item, this, index);
                 return ReturnCode::Success;
             }
+
+            ++index;
         }
 
         return ReturnCode::OutOfMemory;
     }
 
+    constexpr void Retain(int index) override
+    {
+        for (auto& slot : GetSlot(index))
+        {
+            slot.Handles.Add();
+        }
+    }
+
     constexpr void Release(int index) override
     {
-        _inUse.TrySet(index, false);
+        for (auto& slot : GetSlot(index))
+        {
+            slot.Handles.Remove();
+        }
     }
 
 private:
     friend class PoolItemHandle<T>;
 
-    Array<T, Size> _pool;
-    Array<bool, Size> _inUse;
+    struct Slot
+    {
+        T Item{};
+        PoolItemHandleCount Handles;
+    };
+
+    Array<Slot, Size> _slots;
+
+    // The slot at `index`, or none if it's out of range.
+    constexpr Span<Slot> GetSlot(int index)
+    {
+        return _slots.Skip(index).Take(1);
+    }
 };
