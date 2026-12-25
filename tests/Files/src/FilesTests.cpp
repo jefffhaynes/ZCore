@@ -21,6 +21,12 @@ namespace
     constexpr StringLiteral Missing = "/logging/missing";
     constexpr StringLiteral LogFile = "/logging/log.txt";
     constexpr StringLiteral FaultyFile = "/faulty/file";
+    constexpr StringLiteral OtherFile = "/other/file";
+
+    // A second littlefs, in a partition and at a mount point of its own. Constant-initialized, so
+    // it's ready before any constructor has run.
+    using OtherFileSystem = LittleFileSystem<DT_FIXED_PARTITION_ID(DT_NODELABEL(slot1_partition))>;
+    constinit OtherFileSystem other("/other");
 
     constexpr StringLiteral Setting = "files/value";
     constexpr uint32_t SettingValue = 42;
@@ -154,13 +160,19 @@ namespace
     void* Setup()
     {
         Erase(DT_FIXED_PARTITION_ID(ZCORE_FILE_PARTITION));
-        Erase(FIXED_PARTITION_ID(storage_partition));
+        Erase(DT_FIXED_PARTITION_ID(DT_NODELABEL(storage_partition)));
+        Erase(DT_FIXED_PARTITION_ID(DT_NODELABEL(slot1_partition)));
 
         zassert_ok(settings_subsys_init());
         zassert_ok(settings_save_one(Setting.GetData(), &SettingValue, sizeof(SettingValue)));
 
         // The first mount, so it formats the partition.
         zassert_equal(FileSystem::Mount(), ReturnCode::Success);
+
+        // Unmounted here, before any test has a file open on it.
+        zassert_equal(FileSystem::Unmount(), ReturnCode::Success);
+        zassert_equal(FileSystem::Mount(), ReturnCode::Success);
+
         zassert_ok(FaultyFileSystem::Mount());
         return nullptr;
     }
@@ -175,6 +187,12 @@ namespace
 
         zassert_equal(FileSystem::Delete(File), ReturnCode::Success);
         zassert_equal(FileSystem::Delete(Missing), ReturnCode::Success);
+
+        if(other.IsMounted())
+        {
+            zassert_equal(FileSystem::Delete(OtherFile), ReturnCode::Success);
+            zassert_equal(other.Unmount(), ReturnCode::Success);
+        }
     }
 }
 
@@ -325,6 +343,65 @@ ZTEST(files, test_a_path_too_long_is_refused)
 
     bool exists;
     zassert_equal(FileSystem::Exists(String(path.AsSpan()), exists), ReturnCode::InvalidLength);
+}
+
+ZTEST(files, test_a_second_file_system_has_files_of_its_own)
+{
+    zassert_true(other.GetMountPoint().SequenceEquals(StringLiteral("/other")));
+    zassert_false(other.IsMounted());
+
+    // The first mount, so it formats the partition.
+    zassert_equal(other.Mount(), ReturnCode::Success);
+    zassert_true(other.IsMounted());
+
+    WriteFile(OtherFile);
+    zassert_equal(GetCommittedLength(OtherFile), 4);
+    zassert_equal(GetCommittedLength(File), -ENOENT);
+
+    WriteFile(File);
+    zassert_equal(FileSystem::Delete(OtherFile), ReturnCode::Success);
+    zassert_equal(GetCommittedLength(File), 4);
+}
+
+ZTEST(files, test_a_file_system_keeps_its_files_while_unmounted)
+{
+    zassert_equal(other.Mount(), ReturnCode::Success);
+    WriteFile(OtherFile);
+
+    zassert_equal(other.Unmount(), ReturnCode::Success);
+    zassert_false(other.IsMounted());
+    zassert_equal(GetCommittedLength(OtherFile), -ENOENT);
+
+    zassert_equal(other.Mount(), ReturnCode::Success);
+    zassert_equal(GetCommittedLength(OtherFile), 4);
+}
+
+ZTEST(files, test_mounting_twice_is_refused)
+{
+    zassert_equal(other.Mount(), ReturnCode::Success);
+    WriteFile(OtherFile);
+
+    zassert_equal(other.Mount(), ReturnCode::Busy);
+    zassert_equal(FileSystem::Mount(), ReturnCode::Busy);
+
+    // The same partition at another mount point. Zephyr refuses that once, and then forgets that
+    // the partition is in use.
+    OtherFileSystem elsewhere("/elsewhere");
+    zassert_equal(elsewhere.Mount(), ReturnCode::Busy);
+    zassert_equal(elsewhere.Mount(), ReturnCode::Busy);
+    zassert_false(elsewhere.IsMounted());
+
+    zassert_equal(GetCommittedLength(OtherFile), 4);
+}
+
+ZTEST(files, test_a_file_system_unmounts_when_its_destroyed)
+{
+    {
+        OtherFileSystem local("/other");
+        zassert_equal(local.Mount(), ReturnCode::Success);
+    }
+
+    zassert_equal(other.Mount(), ReturnCode::Success);
 }
 
 ZTEST(files, test_formatting_leaves_the_settings_alone)

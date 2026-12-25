@@ -1,56 +1,71 @@
 #pragma once
 
 #include <zephyr/kernel.h>
-#include <zephyr/device.h>
+#include <zephyr/devicetree.h>
 #include <zephyr/fs/fs.h>
-#include <zephyr/fs/littlefs.h>
-#include <zephyr/storage/flash_map.h>
 
 #include "ErrorConverter.h"
 #include "CoreString.h"
 #include "FilePath.h"
 
-FS_LITTLEFS_DECLARE_DEFAULT_CONFIG(logging);
-
-// The file system lives in the partition that the devicetree chooses as zcore,file-partition, or
-// in storage_partition if it chooses none.
+// The default file system is littlefs, mounted at "/logging". It lives in the partition that the
+// devicetree chooses as zcore,file-partition, or in storage_partition if it chooses none. An app
+// without littlefs, or without that partition, has no default.
 #if DT_HAS_CHOSEN(zcore_file_partition)
 #define ZCORE_FILE_PARTITION DT_CHOSEN(zcore_file_partition)
 #else
 #define ZCORE_FILE_PARTITION DT_NODELABEL(storage_partition)
 #endif
 
-// Zephyr's settings go to the partition chosen as zephyr,settings-partition, or to storage_partition
-// as well.
-#if !defined(CONFIG_SETTINGS_NVS) && !defined(CONFIG_SETTINGS_ZMS) && !defined(CONFIG_SETTINGS_FCB)
-#define ZCORE_FILES_SHARE_SETTINGS false
-#elif DT_HAS_CHOSEN(zephyr_settings_partition)
-#define ZCORE_FILES_SHARE_SETTINGS DT_SAME_NODE(DT_CHOSEN(zephyr_settings_partition), ZCORE_FILE_PARTITION)
-#else
-#define ZCORE_FILES_SHARE_SETTINGS DT_SAME_NODE(DT_NODELABEL(storage_partition), ZCORE_FILE_PARTITION)
+#if defined(CONFIG_FILE_SYSTEM_LITTLEFS) && DT_NODE_EXISTS(ZCORE_FILE_PARTITION)
+#include "LittleFileSystem.h"
+#define ZCORE_HAS_DEFAULT_FILE_SYSTEM 1
 #endif
 
+// Files by their paths, on whatever file system is mounted there, and the default file system. An
+// app mounts others, or one somewhere other than "/logging", with FatFileSystem and
+// LittleFileSystem.
 class FileSystem
 {
-public: 
-    // Formats the partition if it holds no file system. That would erase any settings kept there,
-    // so an app that mounts this and has its settings in the same partition doesn't compile.
-    template<bool SharesSettings = ZCORE_FILES_SHARE_SETTINGS>
+public:
+#if defined(ZCORE_HAS_DEFAULT_FILE_SYSTEM)
+    // Mounts the default file system. This formats the partition if it holds no file system, which
+    // would erase any settings kept there, so an app that mounts this and has its settings in the
+    // same partition doesn't compile.
+    template<uint8_t PartitionId = DT_FIXED_PARTITION_ID(ZCORE_FILE_PARTITION)>
     static ReturnCode Mount()
     {
-        static_assert(!SharesSettings, "Mounting would erase the settings, which are in the same partition. "
-            "Choose another for the files with zcore,file-partition in the devicetree's chosen node.");
+        static_assert(PartitionId != ZCORE_SETTINGS_PARTITION_ID, "Mounting would erase the settings, which are in "
+            "the same partition. Choose another for the files with zcore,file-partition in the devicetree's chosen node.");
 
-        auto err = fs_mount(&_mount);
-        return ErrorConverter::Convert(err);
+        return _default<PartitionId>.Mount();
     }
 
+    template<uint8_t PartitionId = DT_FIXED_PARTITION_ID(ZCORE_FILE_PARTITION)>
     static ReturnCode Unmount()
     {
-        auto err = fs_unmount(&_mount);
-        return ErrorConverter::Convert(err);
+        return _default<PartitionId>.Unmount();
     }
-    
+#else
+    template<bool HasDefault = false>
+    static ReturnCode Mount()
+    {
+        static_assert(HasDefault, "There's no default file system to mount. It needs CONFIG_FILE_SYSTEM_LITTLEFS, and "
+            "a flash partition: storage_partition, or the one chosen as zcore,file-partition in the devicetree. "
+            "Mount any other with FatFileSystem or LittleFileSystem.");
+
+        return ReturnCode::NotSupported;
+    }
+
+    template<bool HasDefault = false>
+    static ReturnCode Unmount()
+    {
+        static_assert(HasDefault, "There's no default file system to unmount.");
+
+        return ReturnCode::NotSupported;
+    }
+#endif
+
     // Success if there's no such file.
     static ReturnCode Delete(String path)
     {
@@ -81,7 +96,13 @@ public:
     }
 
 private:
-    static struct fs_mount_t _mount;
+#if defined(ZCORE_HAS_DEFAULT_FILE_SYSTEM)
+    // A template, as Mount and Unmount are, so that the default file system takes no memory in an
+    // app that never mounts it, and so that only an app that mounts it is checked for settings in
+    // its partition.
+    template<uint8_t PartitionId>
+    static inline constinit LittleFileSystem<PartitionId> _default{"/logging"};
+#endif
 
     static ReturnCode GetExists(const FilePath& path, bool& exists)
     {
@@ -103,10 +124,3 @@ private:
         return ReturnCode::Success;
     }
 };
-
-inline fs_mount_t FileSystem::_mount = {
-            .type = FS_LITTLEFS,
-            .mnt_point = "/logging",
-            .fs_data = &logging,
-            .storage_dev = (void *)DT_FIXED_PARTITION_ID(ZCORE_FILE_PARTITION)
-        };
