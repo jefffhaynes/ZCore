@@ -769,3 +769,61 @@ ZTEST(uart, test_a_write_does_not_wait_on_the_thread_that_sends)
     wire.Finish();
     zassert_true(wire.Sent(data.Take(QueueLength), data), "sent something else");
 }
+
+// Through an OutputStream, as code that doesn't know it's a UART writes.
+ZTEST(uart, test_with_a_write_timeout_every_write_waits)
+{
+    Uart uart(DEVICE_GET(wire), Patience);
+    OutputStream& stream = uart;
+    const auto& data = Long();
+
+    wire.Room = 16;
+    wire.Start(4);
+
+    zassert_equal(stream.Write(data), ReturnCode::Success);
+    wire.Finish();
+    zassert_true(wire.Sent(data), "sent something else");
+}
+
+ZTEST(uart, test_a_write_timeout_ends_a_write_to_a_uart_that_takes_nothing)
+{
+    Uart uart(DEVICE_GET(wire), Ticks(5));
+    const auto& data = Long();
+
+    wire.Room = 0;
+
+    auto start = k_uptime_get();
+    zassert_equal(uart.Write(data), ReturnCode::Timeout);
+    zassert_between_inclusive(k_uptime_get() - start, 5 * TickMilliseconds, 6 * TickMilliseconds);
+
+    wire.Room = 1000;
+    wire.Run();
+    zassert_true(wire.Sent(data.Take(QueueLength)), "sent something else");
+}
+
+ZTEST(uart, test_with_a_write_timeout_an_interrupt_still_does_not_wait)
+{
+    struct Written
+    {
+        Uart& Port;
+        ReturnCode Fits;
+        ReturnCode Refused;
+    };
+
+    Uart uart(DEVICE_GET(wire), Patience);
+    Written written = { uart, ReturnCode::NotImplemented, ReturnCode::NotImplemented };
+
+    irq_offload([](const void* context)
+    {
+        auto& result = *static_cast<Written*>(const_cast<void*>(context));
+        result.Fits = result.Port.Write(Long().Take(500));
+        result.Refused = result.Port.Write(Long().Take(20));
+    }, &written);
+
+    zassert_equal(written.Fits, ReturnCode::Success);
+    zassert_equal(written.Refused, ReturnCode::OutOfMemory);
+
+    wire.Room = 1000;
+    wire.Run();
+    zassert_true(wire.Sent(Long().Take(500)), "sent something else");
+}

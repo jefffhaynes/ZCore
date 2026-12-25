@@ -8,6 +8,7 @@
 #include <EventHandler.h>
 #include <Work.h>
 #include <CriticalSection.h>
+#include <InterruptControl.h>
 #include <Mutex.h>
 #include <Semaphore.h>
 
@@ -32,7 +33,10 @@ struct uarte_nrfx_config2 {
 class Uart : public Device, public OutputStream, public InputStreamWithDataReceived
 {
 public:
-    Uart(const struct device* device) : Device(device), _rxQueue(_rxBuffer), _txQueue(_txBuffer)
+    // With a write timeout, a write waits for room in the transmit queue, as the Write that takes a timeout
+    // does. Without one it refuses what doesn't fit.
+    Uart(const struct device* device, TimeSpan writeTimeout = TimeSpan::Zero())
+        : Device(device), _rxQueue(_rxBuffer), _txQueue(_txBuffer), _writeTimeout(writeTimeout)
     {
     }
 
@@ -111,8 +115,14 @@ public:
 
     using InputStream::Read;
 
+    // An interrupt can't wait, so there it refuses what doesn't fit, whatever the write timeout.
     ReturnCode Write(Span<const uint8_t> data) override
     {
+        if (_writeTimeout > TimeSpan::Zero() && !InterruptControl::IsIsr())
+        {
+            return Write(data, _writeTimeout);
+        }
+
         auto rc = Initialize();
         CHECK_RETURN_CODE(rc);
 
@@ -193,6 +203,7 @@ private:
     Array<uint8_t, 512> _txBuffer;
     Queue<uint8_t> _rxQueue;
     Queue<uint8_t> _txQueue;
+    TimeSpan _writeTimeout;
     Work _work;
 
     // Held by the write that's waiting for room, so that the next one waits its turn.

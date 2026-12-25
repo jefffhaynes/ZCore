@@ -14,7 +14,8 @@
 class UsbCdcAcm : public Uart
 {
     public:
-        UsbCdcAcm(const struct device* device) : Uart(device)
+        UsbCdcAcm(const struct device* device, TimeSpan writeTimeout = TimeSpan::Zero())
+            : Uart(device, writeTimeout)
         {
         }
 
