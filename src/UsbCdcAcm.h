@@ -8,9 +8,8 @@
 
 // The USB device is brought up by CONFIG_CDC_ACM_SERIAL_INITIALIZE_AT_BOOT or the app.
 //
-// The driver sends from the system work queue unless CONFIG_USBD_CDC_ACM_WORKQUEUE gives it one of its own.
-// Turn that on for a Write that waits to work on the system work queue, which is where DataReceived handlers
-// run: without it, one that has to wait there returns InvalidState.
+// A Write can't wait in a DataReceived handler, or elsewhere on the system work queue, unless
+// CONFIG_USBD_CDC_ACM_WORKQUEUE is on. It returns InvalidState there.
 class UsbCdcAcm : public Uart
 {
     public:
