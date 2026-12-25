@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Span2D.h"
+#include "SpanTests.h"
 
 namespace Span2DTests
 {
@@ -143,4 +144,9 @@ namespace Span2DTests
 
         return readOnly.TryCompare(1, 1, 4);
     }(), "Const conversion failed");
+
+    static_assert(std::is_convertible_v<Span2D<SpanTests::Derived>, Span2D<const SpanTests::Derived>>,
+        "Span2D didn't convert to a const one");
+    static_assert(!std::is_convertible_v<Span2D<SpanTests::Derived>, Span2D<const SpanTests::Base>>,
+        "Span2D converted to a base class's");
 }

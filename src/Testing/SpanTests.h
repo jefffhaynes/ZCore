@@ -190,4 +190,24 @@ namespace SpanTests
         
         return it == testSpan.end();
     }(), "Iterator overrun failed");
+
+    // conversion tests
+    struct Base
+    {
+        int First;
+    };
+
+    struct Derived : Base
+    {
+        int Second;
+    };
+
+    static_assert(std::is_convertible_v<Span<int>, Span<const int>>, "Span didn't convert to a const one");
+    static_assert(!std::is_convertible_v<Span<const int>, Span<int>>, "Span converted from a const one");
+    static_assert(!std::is_convertible_v<Span<Derived>, Span<Base>>, "Span converted to a base class's");
+    static_assert(!std::is_convertible_v<Span<Derived>, Span<const Base>>, "Span converted to a base class's");
+    static_assert(!std::is_constructible_v<Span<const Derived>, Span<Base>>, "Span converted to a derived class's");
+    static_assert(std::is_convertible_v<int(&)[2], Span<const int>>, "Span didn't view an array");
+    static_assert(!std::is_convertible_v<const int(&)[2], Span<int>>, "Span viewed a const array as one that isn't");
+    static_assert(!std::is_convertible_v<Derived(&)[2], Span<const Base>>, "Span viewed an array as a base class's");
 }

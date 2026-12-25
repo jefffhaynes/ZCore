@@ -5,6 +5,7 @@
 #include <cstring>
 #include <functional>
 #include <type_traits>
+#include "Concepts.h"
 #include "Iterator.h"
 #include "ReturnCode.h"
 
@@ -22,11 +23,13 @@ public:
     }
 
     template<typename TArray, uint32_t Length>
+        requires ViewableAs<TArray, T>
     constexpr Span(TArray(&array)[Length]) : Span(array, Length)
     {
     }
 
     template<typename TOther>
+        requires ViewableAs<TOther, T>
     constexpr Span(const Span<TOther>& other) : Span(static_cast<T*>(other.GetData()), other.GetLength())
     {
     }

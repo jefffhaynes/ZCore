@@ -2,6 +2,7 @@
 
 #include <stdint.h>
 #include <type_traits>
+#include "Concepts.h"
 #include "Span.h"
 #include "ReturnCode.h"
 
@@ -62,6 +63,7 @@ public:
     }
 
     template<typename TOther>
+        requires ViewableAs<TOther, T>
     constexpr Span2D(const Span2D<TOther>& other)
         : Span2D(static_cast<T*>(other.GetData()), other.GetWidth(), other.GetHeight(), other.GetStride())
     {
