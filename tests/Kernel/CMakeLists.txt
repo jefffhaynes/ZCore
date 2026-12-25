@@ -25,9 +25,11 @@ target_sources(app PRIVATE
     src/PerformanceTests.cpp
     src/SemaphoreTests.cpp
     src/ThreadTests.cpp
+    src/ThreadWatchdogTests.cpp
+    src/TimerStartDelay.cpp
     src/TimerTests.cpp
     src/WatchdogTests.cpp
     )
 
-# TimerTests.cpp puts a delay in front of its return.
+# For TimerStartDelay.cpp.
 zephyr_ld_options(-Wl,--wrap=z_impl_k_timer_start)

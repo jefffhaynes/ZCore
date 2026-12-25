@@ -6,13 +6,8 @@
 #include "ErrorConverter.h"
 #include "TimeSpan.h"
 
-// A hardware watchdog, through Zephyr's watchdog API: resets the SoC unless
-// Feed() comes within the timeout. A core halted by the debugger pauses it,
-// except on SoCs whose driver can't, such as the STM32WB0.
-// On some SoCs (nRF, for one) it can't be stopped or reconfigured once
-// started, and it keeps counting through a soft reset, so whatever runs next
-// has to feed it too: MCUboot, while it swaps, with CONFIG_BOOT_WATCHDOG_FEED,
-// and the app once Start() has run again.
+// Resets the SoC unless Feed() comes within the timeout. On some SoCs (nRF, for one) it keeps
+// counting through a soft reset, so the bootloader has to feed it too.
 class Watchdog : public Device
 {
 public:
@@ -54,7 +49,7 @@ public:
         return Feed();
     }
 
-    // A no-op until Start(), so a feed point may run before the watchdog does.
+    // A no-op until Start().
     ReturnCode Feed()
     {
         if(_channel < 0)

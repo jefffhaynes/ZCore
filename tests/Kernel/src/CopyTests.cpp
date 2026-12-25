@@ -10,6 +10,7 @@
 #include "Mutex.h"
 #include "Semaphore.h"
 #include "Thread.h"
+#include "ThreadWatchdog.h"
 #include "Timer.h"
 #include "Uart.h"
 #include "Work.h"
@@ -27,6 +28,7 @@ namespace
     static_assert(StaysInPlace<Mutex>);
     static_assert(StaysInPlace<Semaphore>);
     static_assert(StaysInPlace<Thread<1024>>);
+    static_assert(StaysInPlace<ThreadWatchdog::Channel>);
     static_assert(StaysInPlace<Timer>);
     static_assert(StaysInPlace<Work>);
     static_assert(StaysInPlace<WorkQueue<1024>>);
