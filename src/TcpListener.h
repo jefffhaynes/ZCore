@@ -52,11 +52,13 @@ public:
     // Timeout if nobody connects in time. Closes whatever the client had open.
     //
     // Over TLS there's a handshake too, which a client can draw out by saying nothing:
-    // - From Zephyr 4.5.1 it's made as the connection is first read, written or waited on, so it holds up
-    //   nobody else. Reads and writes fail if it does, or if the client turns the server down.
-    // - Before that Accept makes it, on top of `timeout`, and fails if it does. Nobody else is accepted
-    //   meanwhile. It's Timeout after the stack's CONFIG_NET_SOCKETS_CONNECT_TIMEOUT, or from Zephyr 4.4
-    //   CONFIG_NET_SOCKETS_TLS_CONNECT_TIMEOUT, so keep that short on a server.
+    // - From Zephyr 4.5.1 the connection makes it as it's first read, written or waited on, so it holds up
+    //   nobody else. Until it's made the connection is only quiet. Its reads and writes fail once the
+    //   handshake has, or has taken longer than the stack's CONFIG_NET_SOCKETS_TLS_CONNECT_TIMEOUT.
+    // - Before that Accept makes it, on top of `timeout`, and nobody else is accepted meanwhile. Accept
+    //   fails if the handshake does, and with Timeout once it has taken the stack's
+    //   CONFIG_NET_SOCKETS_CONNECT_TIMEOUT, or from Zephyr 4.4 CONFIG_NET_SOCKETS_TLS_CONNECT_TIMEOUT. Keep
+    //   that short on a server.
     ReturnCode Accept(TcpClient& client, TimeSpan timeout) const
     {
         auto rc = Wait(ZSOCK_POLLIN, timeout);
