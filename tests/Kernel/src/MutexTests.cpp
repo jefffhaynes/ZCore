@@ -12,7 +12,6 @@ namespace
     Semaphore held;
     Semaphore done;
 
-    // Has the mutex until `done` is released.
     ReturnCode Hold()
     {
         auto rc = mutex.Lock();

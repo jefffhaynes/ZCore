@@ -106,8 +106,7 @@ public:
         return rc == ReturnCode::Success;
     }
 
-    // The oldest items, left in the queue. Only as many as are stored in one piece: once those have been
-    // removed, the ones that wrapped around to the start of the buffer come next.
+    // Only as many as are stored in one piece. Any that wrapped around come next, once those have been removed.
     constexpr Span<const T> Peek() const
     {
         auto tail = _buffer.Skip(_read);
@@ -115,7 +114,6 @@ public:
         return front.Take(GetCount());
     }
 
-    // Removes the oldest items without copying them out.
     constexpr ReturnCode Discard(uint32_t count)
     {
         if (count > GetCount())
@@ -150,7 +148,6 @@ public:
         return GetCount() == _buffer.GetLength();
     }
 
-    // How many more items fit.
     constexpr uint32_t GetRoom() const
     {
         return _buffer.GetLength() - GetCount();

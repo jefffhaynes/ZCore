@@ -17,19 +17,16 @@ public:
     {
     }
 
-    // Scheduled on the given queue instead of the system work queue.
     constexpr explicit Timer(WorkQueueBase& queue) : _options(TimerOptions::Scheduled), _running(false), _work(&queue)
     {
     }
 
-    // The kernel's list of timeouts points at this object while it runs.
     Timer(const Timer&) = delete;
     Timer& operator=(const Timer&) = delete;
     Timer(Timer&&) = delete;
     Timer& operator=(Timer&&) = delete;
 
-    // Waits for a handler that's running on a work queue, so a handler can't destroy its own timer. If the
-    // handler restarts the timer in the meantime, that Start is refused.
+    // Waits for a handler that's running on a work queue, so a handler can't destroy its own timer.
     ~Timer()
     {
         _closing = true;
@@ -63,8 +60,7 @@ public:
         return ReturnCode::Success;
     }
 
-    // InvalidState if the timer is scheduled on a queue that hasn't been started yet, which would drop its
-    // expiries. Start the queue first.
+    // InvalidState if its queue hasn't been started yet, which would drop its expiries.
     ReturnCode Start(TimeSpan period, TimerMode mode = TimerMode::Single)
     {
         auto rc = Initialize();
@@ -77,8 +73,7 @@ public:
 
         auto timeout = TimeHelper::ToTimeout(period);
 
-        // The kernel's timer and the state here change together, or an expiry could come between them and be
-        // taken for one from the wrong run.
+        // An expiry between changing the kernel's timer and the state here would be taken for one from the wrong run.
         CriticalSection criticalSection;
 
         if(_closing)
@@ -146,10 +141,8 @@ private:
     {
         k_timer_stop(&_timer);
 
-        // A scheduled timer's ISR may already have queued an expiry, which would still run after
-        // the stop, and a handler that restarts the timer (a blinker) would keep it going. It's
-        // left to run and do nothing: cancelling it from inside its own handler would make the
-        // kernel refuse every submit, and so the next expiry, until the handler returned.
+        // An expiry that's already queued is left to run and do nothing. Cancelled from inside its own handler, it
+        // would have the kernel refuse the next one.
         _generation++;
         _running = false;
     }
@@ -175,7 +168,6 @@ private:
         return TryClaim(generation) ? Expired.Invoke() : ReturnCode::Success;
     }
 
-    // False if the timer has been stopped or restarted since the expiry.
     bool TryClaim(uint32_t generation)
     {
         // A restart in the middle of this would have its own run marked as over.

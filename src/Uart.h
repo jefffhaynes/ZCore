@@ -39,7 +39,6 @@ public:
     {
     }
 
-    // The driver calls back into this object, whose queues use its own buffers.
     Uart(const Uart&) = delete;
     Uart& operator=(const Uart&) = delete;
     Uart(Uart&&) = delete;
@@ -182,7 +181,6 @@ protected:
         return ReturnCode::Success;
     }
 
-    // Whether the driver sends from the current thread, rather than from an interrupt or another thread.
     virtual bool IsTransmitThread() const
     {
         return false;
@@ -224,8 +222,7 @@ private:
 
     void OnInterrupt()
     {
-        // Its result isn't used. From Zephyr 4.5 there is none, and where an earlier driver gives 0 the
-        // checks below still say whether there's anything to read or send.
+        // Its result is no use: from Zephyr 4.5 there is none.
         uart_irq_update(GetDevice());
 
         if (uart_irq_rx_ready(GetDevice()))
@@ -282,15 +279,13 @@ private:
         return _rxQueue.GetRoom();
     }
 
-    // Hands the driver what it has room for, which can be a single byte. The rest stays queued for the
-    // next interrupt.
     ReturnCode Transmit()
     {
         auto data = _txQueue.Peek();
         auto sent = data.IsEmpty() ? 0 : uart_fifo_fill(GetDevice(), data.GetData(), data.GetLength());
 
-        // USB CDC ACM calls this from a thread, so without this a Write in an interrupt could queue more
-        // after the queue was found empty, and then be left waiting with the transmit interrupt off.
+        // USB CDC ACM calls this from a thread. A Write in an interrupt could then queue more after the queue was found
+        // empty, and be left waiting with the transmit interrupt off.
         CriticalSection cs;
 
         if (sent < 0)

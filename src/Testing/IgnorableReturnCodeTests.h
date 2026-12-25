@@ -9,7 +9,6 @@ namespace IgnorableReturnCodeTests
         return ReturnCode::Busy;
     }
 
-    // Callers that do look at one treat it as a ReturnCode.
     constexpr ReturnCode PassOn(IgnorableReturnCode result)
     {
         auto rc = result;

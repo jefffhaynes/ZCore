@@ -187,12 +187,10 @@ public:
         return ReturnCode::Success;
     }
 
-    // True when the two spans share any memory. std::less provides the total
-    // pointer order the raw < operator only guarantees within one object.
+    // std::less gives the total pointer order that < only guarantees within one object.
     template<typename TOther>
     constexpr bool Overlaps(Span<TOther> other) const
     {
-        // An empty span overlaps nothing, wherever it points.
         if(_length == 0 || other.GetLength() == 0)
         {
             return false;
@@ -233,10 +231,7 @@ public:
         }
     }
 
-    // Discards `count` elements from the front by sliding the remainder toward
-    // index zero; the vacated tail keeps its previous values. Unlike CopyTo,
-    // overlap is part of the contract here - this is the supported way to
-    // advance a sliding window in place.
+    // Slides the rest toward index zero. The vacated tail keeps its previous values.
     constexpr void ShiftLeft(uint32_t count)
     {
         if(count == 0 || count >= _length)
@@ -437,7 +432,6 @@ public:
         return Span<const uint8_t>(reinterpret_cast<const uint8_t*>(_data), _length * sizeof(T));
     }
 
-    // Whether the span starts and ends on `alignment`-byte boundaries.
     bool IsAligned(uint32_t alignment) const
     {
         return alignment != 0 && reinterpret_cast<uintptr_t>(_data) % alignment == 0
@@ -460,8 +454,7 @@ private:
 template<typename TArray, uint32_t Length>
 Span(TArray(&)[Length]) -> Span<TArray>;
 
-// A Span doesn't own its elements. So the standard's algorithms may return an iterator
-// into a temporary one, and its views may keep one by value.
+// A Span doesn't own its elements.
 template<typename T>
 inline constexpr bool std::ranges::enable_borrowed_range<Span<T>> = true;
 

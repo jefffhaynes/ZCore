@@ -7,8 +7,7 @@
 class SettingsBase
 {
 public:
-    // Resets every setting it can, and returns the first error. Not to be called from a settings
-    // handler, as SettingBase's storage lock explains.
+    // Not to be called from a settings handler, which could deadlock.
     static ReturnCode ResetAll()
     {
         auto result = ReturnCode::Success;
@@ -22,8 +21,7 @@ public:
         return result;
     }
 
-    // Saves the throttled values still waiting for the auto-save, as before a deliberate reset.
-    // Saves every one it can, and returns the first error. Not to be called from a settings handler.
+    // Saves what's still waiting for the auto-save. Not to be called from a settings handler, which could deadlock.
     static ReturnCode FlushAll()
     {
         auto result = ReturnCode::Success;
@@ -37,9 +35,8 @@ public:
         return result;
     }
 
-    // The app's handler for its settings. Zephyr gives only what follows the handler's own name in
-    // the key, and not which handler it's for, so two that use this can't have keys that differ
-    // only in the handler's name.
+    // Zephyr gives only what follows the handler's own name in the key, so two handlers that use this can't have keys
+    // that differ only in the handler's name.
     static int OnSet(const char* name, size_t len,
         settings_read_cb read_cb, void *cb_arg)
     {
@@ -113,9 +110,7 @@ private:
         return FlushAll();
     }
 
-    // Loads the settings that no handler covers, such as one whose key has no '/'. Zephyr doesn't
-    // pass those to OnSet, so they take one more pass over storage, which is skipped if every
-    // setting has a handler.
+    // Zephyr doesn't pass OnSet a key that no handler covers, such as one with no '/'.
     static ReturnCode LoadUnhandled(const char* subtree)
     {
         for (auto* setting : _settings)
@@ -130,8 +125,7 @@ private:
         return ReturnCode::Success;
     }
 
-    // Called for each stored value in the subtree being loaded, with what follows the subtree in its
-    // key, or with the whole key if there's no subtree. Zephyr stops loading at anything but 0.
+    // Zephyr stops loading at anything but 0.
     static int OnLoadUnhandled(const char* name, size_t length, settings_read_cb read, void* argument,
         void* context)
     {
@@ -162,12 +156,10 @@ private:
         return settings_parse_and_lookup(setting.GetKey().GetData(), nullptr) != nullptr;
     }
 
-    // What to return to Zephyr, which takes anything but 0 as a failure and logs it.
+    // Zephyr takes anything but 0 as a failure and logs it.
     static int LoadSetting(SettingBase& setting, size_t length, settings_read_cb read, void* argument)
     {
-        // A stored value of a different size (the setting's type changed
-        // between firmware versions, or the entry is damaged) would only
-        // partially overwrite the default. Leave the default in place.
+        // The setting's type changed between firmware versions, or the entry is damaged.
         if(length != setting.GetValueLength())
         {
             return 0;

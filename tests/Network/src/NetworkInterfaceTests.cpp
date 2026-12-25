@@ -33,7 +33,6 @@ namespace
         }
     }
 
-    // A connection from an address of the interface's to itself.
     struct Connection
     {
         TcpListener Listener{ Port };

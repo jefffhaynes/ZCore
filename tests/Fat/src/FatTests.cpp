@@ -8,7 +8,7 @@
 #include "FatFileSystem.h"
 #include "FileSystem.h"
 
-// Not used here: it's included because it has to compile in an app with no littlefs.
+// Only because it has to compile in an app with no littlefs.
 #include "Logging.h"
 
 #include "Streams/StorageInputStream.h"
@@ -18,8 +18,7 @@ namespace
 {
     constexpr StringLiteral File = "/SD:/FILE.BIN";
 
-    // An SD card and the driver for its slot. The card can be taken out and another put in, which
-    // Zephyr's RAM disk can't have done to it.
+    // An SD card that can be taken out and another put in, which Zephyr's RAM disk can't.
     class Card
     {
     public:
@@ -30,15 +29,12 @@ namespace
 
         static inline bool IsPresent = false;
 
-        // Whether the driver has started the card that's in, which reading and writing it need.
         static inline bool IsStarted = false;
         static inline uint32_t Writes = 0;
 
-        // How many sectors can be read before the card is pulled out.
         static inline uint32_t ReadsUntilRemoved = UINT32_MAX;
 
-        // What the driver answers when it's told to start a card that isn't there, which differs
-        // between Zephyr's drivers, and when it's told to stop one.
+        // What the driver answers when it's told to start a card that isn't there, which differs between drivers.
         static inline int MissingResult = -ENODEV;
         static inline int StopResult = 0;
 
@@ -51,7 +47,6 @@ namespace
             };
             _operations.read = [](struct disk_info*, uint8_t* data, uint32_t sector, uint32_t count)
             {
-                // Zephyr gives only a pointer. Its buffer is as long as the sectors it asks for.
                 Span<uint8_t> destination(data, count * SectorLength);
 
                 if(ReadsUntilRemoved < count)
@@ -69,7 +64,6 @@ namespace
                 Writes++;
                 return IsStarted && source.CopyTo(GetSectors(sector, count)) == ReturnCode::Success ? 0 : -EIO;
             };
-            // Zephyr gives where an answer goes as a void pointer.
             _operations.ioctl = [](struct disk_info*, uint8_t command, void* value)
             {
                 switch(command)
@@ -89,14 +83,12 @@ namespace
             return disk_access_register(&_disk);
         }
 
-        // Takes the card out.
         static void Remove()
         {
             IsPresent = false;
             IsStarted = false;
         }
 
-        // Puts in a card that holds the given sectors. It isn't started until the driver is told to.
         static void Insert(const Sectors& sectors)
         {
             Remove();
@@ -133,11 +125,9 @@ namespace
         }
     };
 
-    // Cards as they'd be put in: one that was never formatted, and one with an empty file system.
     const Card::Sectors Blank;
     Card::Sectors Formatted;
 
-    // Constant-initialized, so it's ready before any constructor has run.
     constinit FatFileSystem card("/SD:");
 
     Array<uint8_t, 4> Numbers()
@@ -222,7 +212,7 @@ ZTEST(fat, test_flush_commits_an_open_file)
     zassert_equal(stream.Write(Numbers()), ReturnCode::Success);
     zassert_equal(stream.Flush(), ReturnCode::Success);
 
-    // What the card holds of the file while it's still open: a reset now would leave this much.
+    // What a reset now would leave of the file.
     struct fs_dirent entry;
     zassert_ok(fs_stat(File.GetData(), &entry));
     zassert_equal(entry.size, 4);
@@ -373,7 +363,6 @@ ZTEST(fat, test_a_card_that_wont_stop_is_unmounted)
 {
     zassert_equal(card.Mount(), ReturnCode::Success);
 
-    // As it might when the card is gone.
     Card::StopResult = -EIO;
     zassert_equal(card.Unmount(), ReturnCode::Success);
     zassert_false(card.IsMounted());
@@ -400,7 +389,6 @@ ZTEST(fat, test_a_full_card_gives_no_space)
     StorageOutputStream stream(File, FileMode::Create);
     auto rc = ReturnCode::Success;
 
-    // More than the card holds.
     for(uint32_t written = 0; written < 2 * Card::SectorLength * Card::SectorCount && rc == ReturnCode::Success; written += block.GetLength())
     {
         rc = stream.Write(block);
@@ -453,7 +441,7 @@ ZTEST(fat, test_a_file_system_unmounts_when_its_destroyed)
 
 ZTEST(fat, test_a_file_system_that_failed_to_mount_can_be_destroyed)
 {
-    // Holds the object, so that what becomes of its memory afterwards can be seen.
+    // Holds the object, so that its memory can be looked at afterwards.
     alignas(FatFileSystem) static Array<uint8_t, sizeof(FatFileSystem)> memory;
     auto* local = new(memory.GetData()) FatFileSystem("/SD:");
 

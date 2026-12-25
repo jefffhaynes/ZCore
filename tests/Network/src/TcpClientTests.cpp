@@ -19,7 +19,6 @@ namespace
     Array<uint8_t, LongLength> sent;
     Array<uint8_t, LongLength> received;
 
-    // Holds every transmit buffer the stack has free.
     class BufferShortage
     {
     public:
@@ -123,8 +122,7 @@ ZTEST(tcp_client, test_a_write_waits_for_buffers)
     zassert_equal(client.Connect(Server), ReturnCode::Success);
     zassert_equal(listener.Accept(connection, Patience), ReturnCode::Success);
 
-    // Half has arrived when the buffers go, and the rest waits for them. The pause is for the stack to
-    // free the buffers the first half was sent from, so that the shortage takes those too.
+    // The pause lets the stack free the buffers the first half was sent from, so that the shortage takes those too.
     zassert_equal(client.Write(sent.Take(Half)), ReturnCode::Success);
     Clock::Sleep(Delay);
 

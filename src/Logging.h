@@ -7,12 +7,10 @@
 
 #include "Debug.h"
 
-// A log kept on FileSystem, which has to be mounted first. The first line written after a reset
-// starts it over, so print the last run's before that.
+// The first line written after a reset starts the log over, so print the last run's before that.
 class Logging
 {
 public:
-    // Commits the line, so that it outlasts a reset.
     static ReturnCode WriteLine(String message)
     {
         if(message.GetLength() > UINT16_MAX)
@@ -83,7 +81,6 @@ public:
 private:
     static constexpr StringLiteral LogFile = "/logging/log.txt";
 
-    // Prints a line of any length, a part at a time.
     static ReturnCode PrintLine(StorageInputStream& stream, uint32_t length)
     {
         Array<char, 128> buffer;

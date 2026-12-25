@@ -47,7 +47,7 @@ namespace
     };
 }
 
-// Linked in place of the kernel's, so that a test can have the timer expire before its caller has gone on.
+// In place of the kernel's, so that a test can have the timer expire before its caller has gone on.
 extern "C" void __real_z_impl_k_timer_start(struct k_timer* timer, k_timeout_t duration, k_timeout_t period);
 
 extern "C" void __wrap_z_impl_k_timer_start(struct k_timer* timer, k_timeout_t duration, k_timeout_t period)

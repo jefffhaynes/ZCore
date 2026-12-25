@@ -87,8 +87,7 @@ struct Vector3
         return *this - normal * Dot(normal);
     }
 
-    // The shortest rotation from unit this to unit `to`, as a rotation vector (axis times
-    // radians). Zero if parallel; undefined if opposite.
+    // Between unit vectors, as a rotation vector (axis times radians). Undefined if they're opposite.
     constexpr Vector3 RotationTo(const Vector3& to) const
     {
         const auto axis = Cross(to);

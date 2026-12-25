@@ -5,13 +5,11 @@
 class TcpListener : public Socket
 {
 public:
-    // backlog is how many connections can wait to be accepted.
     constexpr explicit TcpListener(uint16_t port, uint32_t backlog = 1) : _port(port), _backlog(backlog)
     {
     }
 
 #if defined(CONFIG_NET_SOCKETS_SOCKOPT_TLS)
-    // Over TLS 1.2, where `tls` names the certificate and key the server presents.
     constexpr TcpListener(uint16_t port, TlsOptions tls, uint32_t backlog = 1) : _port(port), _backlog(backlog), _tls(tls)
     {
     }
@@ -30,7 +28,7 @@ public:
             return rc;
         }
 
-        // Lets it restart on its port while connections it accepted are still open or closing.
+        // Lets it restart while connections it accepted are still open or closing.
         int reuse = 1;
         zsock_setsockopt(GetDescriptor(), SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse));
 
@@ -49,16 +47,8 @@ public:
         return rc;
     }
 
-    // Timeout if nobody connects in time. Closes whatever the client had open.
-    //
-    // Over TLS there's a handshake too, which a client can draw out by saying nothing:
-    // - From Zephyr 4.5.1 the connection makes it as it's first read, written or waited on, so it holds up
-    //   nobody else. Until it's made the connection is only quiet. Its reads and writes fail once the
-    //   handshake has, or has taken longer than the stack's CONFIG_NET_SOCKETS_TLS_CONNECT_TIMEOUT.
-    // - Before that Accept makes it, on top of `timeout`, and nobody else is accepted meanwhile. Accept
-    //   fails if the handshake does, and with Timeout once it has taken the stack's
-    //   CONFIG_NET_SOCKETS_CONNECT_TIMEOUT, or from Zephyr 4.4 CONFIG_NET_SOCKETS_TLS_CONNECT_TIMEOUT. Keep
-    //   that short on a server.
+    // Before Zephyr 4.5.1 this makes the TLS handshake too, on top of `timeout`, and a silent client holds up everyone
+    // else until the stack's own handshake timeout. Keep that short on a server.
     ReturnCode Accept(TcpClient& client, TimeSpan timeout) const
     {
         auto rc = Wait(ZSOCK_POLLIN, timeout);
@@ -96,8 +86,7 @@ private:
         }
 
 #if defined(ZSOCK_TLS_HANDSHAKE_ON_ACCEPT)
-        // Leaves the handshake to the connection. A stack that can't, such as a modem's own, makes it in
-        // Accept as before, so failing here is no error.
+        // Leaves the handshake to the connection. A stack that can't makes it in Accept, so failing here is no error.
         int isOnAccept = 0;
         zsock_setsockopt(GetDescriptor(), SOL_TLS, ZSOCK_TLS_HANDSHAKE_ON_ACCEPT, &isOnAccept, sizeof(isOnAccept));
 #endif

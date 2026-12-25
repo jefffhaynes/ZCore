@@ -16,7 +16,6 @@ public:
     {
     }
 
-    // About `rotation`'s axis by its length in radians (a rotation vector).
     static constexpr Quaternion FromRotationVector(const Vector3<T>& rotation)
     {
         const auto angle = rotation.Length();

@@ -2,8 +2,7 @@
 
 #include "InterruptControl.h"
 
-// Keeps one interrupt disabled for as long as it lives, then puts it back as it was. Locks on the same interrupt
-// can nest, but not overlap from different threads: the first to end would enable it for the other.
+// Locks on the same interrupt can nest, but not overlap from different threads: the first to end would enable it.
 class InterruptLock
 {
 public:
@@ -12,7 +11,6 @@ public:
         InterruptControl::Disable(_irq);
     }
 
-    // A copy would end the lock twice.
     InterruptLock(const InterruptLock&) = delete;
     InterruptLock& operator=(const InterruptLock&) = delete;
     InterruptLock(InterruptLock&&) = delete;

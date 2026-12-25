@@ -5,12 +5,8 @@
 #include <concepts>
 #include <limits>
 
-// A CRC of any whole number of bytes. Its parameters are as the usual catalogs list them
-// (https://reveng.sourceforge.io/crc-catalogue/), the polynomial and initial value unreflected even where
-// Reflected is set. Reflected is the catalogs' "refin" and "refout", which this takes to be the same: data
-// goes in least significant bit first, and the CRC comes out that way too.
-//
-// Each set of parameters that's used has a table of 256 Ts, 1 KB for a CRC-32.
+// Parameters are as https://reveng.sourceforge.io/crc-catalogue/ lists them, with the polynomial and initial value
+// unreflected even where Reflected (both refin and refout) is set.
 template<std::unsigned_integral T, T Polynomial, T InitialValue = 0, bool Reflected = false, T FinalXor = 0>
 class Crc : public ICrc
 {
@@ -44,13 +40,11 @@ public:
         return _register ^ FinalXor;
     }
 
-    // Carries on from `crc`, the CRC of what came before `data`.
     static constexpr T UpdateValue(T crc, uint8_t data)
     {
         return Step(crc ^ FinalXor, data) ^ FinalXor;
     }
 
-    // The CRC of `data`, carrying on from `crc`, the CRC of what came before it, if anything did.
     static constexpr T Calculate(Span<const uint8_t> data, T crc = EmptyValue)
     {
         return Step(crc ^ FinalXor, data) ^ FinalXor;
@@ -74,7 +68,6 @@ private:
     // A reflected CRC is worked out with everything reversed, rather than reversing each byte.
     static constexpr T InitialRegister = Reflected ? ReverseBits(InitialValue) : InitialValue;
 
-    // The CRC of no data.
     static constexpr T EmptyValue = InitialRegister ^ FinalXor;
 
     static constexpr Array<T, 256> Table = []()
@@ -148,8 +141,7 @@ public:
     constexpr ~Crc8() override = default;
 };
 
-// CRC-16/IBM-3740, often called CCITT-FALSE, unless told otherwise. Modbus's is
-// Crc16<0x8005, 0xFFFF, true>.
+// CRC-16/IBM-3740, often called CCITT-FALSE, unless told otherwise.
 template<uint16_t Polynomial = 0x1021, uint16_t InitialValue = 0xFFFF, bool Reflected = false, uint16_t FinalXor = 0>
 class Crc16 : public Crc<uint16_t, Polynomial, InitialValue, Reflected, FinalXor>
 {
@@ -161,8 +153,7 @@ public:
     constexpr ~Crc16() override = default;
 };
 
-// CRC-32/ISO-HDLC, unless told otherwise: the CRC-32 of zlib, PNG and Ethernet. CRC-32C is
-// Crc32<0x1EDC6F41>.
+// CRC-32/ISO-HDLC, as in zlib, PNG and Ethernet, unless told otherwise.
 template<uint32_t Polynomial = 0x04C11DB7, uint32_t InitialValue = 0xFFFFFFFF, bool Reflected = true,
     uint32_t FinalXor = 0xFFFFFFFF>
 class Crc32 : public Crc<uint32_t, Polynomial, InitialValue, Reflected, FinalXor>

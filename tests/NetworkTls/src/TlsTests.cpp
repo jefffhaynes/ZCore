@@ -45,7 +45,6 @@ namespace
         return nullptr;
     }
 
-    // What comes of connecting to `listener` with `options`, and reading what it says.
     ReturnCode Connect(TcpListener& listener, TlsOptions options)
     {
         constexpr uint8_t Greeting[] = { 1, 2, 3 };
@@ -149,8 +148,8 @@ ZTEST(tls, test_a_silent_client_is_a_timeout)
 
 ZTEST(tls, test_a_web_socket_fills_its_segments)
 {
-    // A message that takes this many, the last not quite full. If the others spilled into a second there
-    // would be about twice as many. The stack counts a few acknowledgments with them.
+    // How many the message takes. If the others spilled into a second there would be about twice as many. The stack
+    // counts a few acknowledgments with them.
     constexpr uint32_t Segments = 16;
     constexpr uint32_t Acknowledgments = Segments / 2;
 

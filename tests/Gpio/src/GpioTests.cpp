@@ -9,19 +9,15 @@
 
 namespace
 {
-    // The pin that the tests of a single pin use.
     constexpr gpio_pin_t Pin = 3;
 
-    // A port whose reads can fail, as those of an I/O expander do when its bus does. It interrupts on the
-    // edges it was asked for.
+    // Its reads can fail, as those of an I/O expander do when its bus does.
     class Port
     {
     public:
-        // What a read gives instead of the levels, when that's not 0.
         int Error = 0;
 
-        // The pins that change level after every read, as a signal that keeps moving does between one read
-        // and the next.
+        // The pins that change level after every read, as a moving signal does between one read and the next.
         gpio_port_pins_t Moving = 0;
 
         uint32_t Reads = 0;
@@ -72,7 +68,6 @@ namespace
             return gpio_manage_callback(&_callbacks, callback, set);
         }
 
-        // Changes a pin's level, and interrupts if that's an edge the port was asked for.
         void Set(gpio_pin_t pin, bool level)
         {
             if(level == ((_levels & BIT(pin)) != 0))
@@ -98,8 +93,7 @@ namespace
         const struct device* _device = nullptr;
     };
 
-    // Zephyr's GPIO functions expect a gpio_driver_config at the start of every port's config, and a
-    // gpio_driver_data at the start of its data.
+    // Zephyr expects every port's config and data to start with a gpio_driver_config and a gpio_driver_data.
     struct Config
     {
         struct gpio_driver_config Common;
@@ -273,7 +267,6 @@ ZTEST(gpio, test_pins_read_together_give_each_pins_level)
     zassert_false(set.Get<1>());
     zassert_true(set.Get<2>());
 
-    // In the order the pins are given, whatever order they have on the port.
     Array<bool, 2> swapped;
     zassert_equal(Gpio::AreSet(swapped, second, first), ReturnCode::Success);
     zassert_false(swapped.Get<0>());
@@ -305,8 +298,7 @@ ZTEST(gpio, test_pins_read_together_are_from_one_read)
     bool isFirstSet = false;
     bool isSecondSet = false;
 
-    // Two pins that are always at the same level as each other, and that one read after the other doesn't
-    // find so.
+    // Always at the same level as each other, which one read after the other wouldn't find.
     port.Moving = BIT(1) | BIT(4);
     zassert_equal(first.IsSet(isFirstSet), ReturnCode::Success);
     zassert_equal(second.IsSet(isSecondSet), ReturnCode::Success);

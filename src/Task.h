@@ -12,7 +12,6 @@ public:
     {
     }
 
-    // Threads wait on this object's own event, so completing a copy would wake none of them.
     TaskState(const TaskState&) = delete;
     TaskState& operator=(const TaskState&) = delete;
 
@@ -121,8 +120,7 @@ template <uint32_t MaxOperations = 4>
 class TaskCompletionSource 
 {
 public:
-    // `task` is for the caller to wait on, and `handle` for the operation to complete it with. The state they
-    // share isn't reused until both have gone, so a task can be dropped before its operation completes.
+    // `task` is for the caller to wait on, and `handle` for the operation to complete it with.
     ReturnCode GetTask(Task& task, TaskStateHandle& handle) 
     {
         auto rc = _ops.Acquire(handle);

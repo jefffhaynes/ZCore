@@ -75,8 +75,6 @@ protected:
             }
         }
 
-        // A forced notification goes even inside the cooldown, for a value that mustn't be dropped
-        // (the end of a fade): an unchanged value isn't sent again.
         if(!force && _lastUpdate + _updateCooldown > Clock::GetUptime())
         {
             return ReturnCode::Success;
@@ -84,8 +82,7 @@ protected:
 
         for(auto* connection : BluetoothLEConnections)
         {
-            // The array iterates its empty slots too. bt_gatt_is_subscribed() only
-            // asserts its connection isn't null and then dereferences it.
+            // bt_gatt_is_subscribed() dereferences a null connection.
             if(connection == nullptr || connection == originator
                 || !bt_gatt_is_subscribed(connection, _attribute, BT_GATT_CCC_NOTIFY))
             {
@@ -279,8 +276,7 @@ protected:
     
     static constexpr ReturnCode Convert(Span<const uint8_t> data, bool& value)
     {
-        // Read the byte as a byte: copied straight into a bool, a client's 0x02 would be
-        // stored as a bool that's neither true nor false. Any nonzero byte is true.
+        // Copied straight into a bool, a client's 0x02 would be neither true nor false.
         uint8_t byte = 0;
         auto valueData = MemoryMarshal::AsBytes(byte);
         auto rc = CopyExact(data, valueData);
@@ -434,8 +430,7 @@ public:
     {
     }
 
-    // A forced update is sent even if it's unchanged or inside the cooldown: a value the cooldown
-    // dropped is still stored, so it wouldn't be sent again otherwise.
+    // `force` sends an unchanged value too, as one that the cooldown dropped was stored all the same.
     ReturnCode Update(TValue value, void* originator = nullptr, bool force = false)
     {
         Nullable<TValue> current;

@@ -116,8 +116,7 @@ namespace SntpPacketTests
         return SntpPacket::ReadAnswer(packet, Stamp, answer) == ReturnCode::Success && answer.Sent == 2085978596000000;
     }(), "A time after 2036 didn't read");
 
-    // The server's clock is Midnight ahead of the client's count. The question takes 10 ms to arrive, the
-    // server 10 ms to answer, and the answer 10 ms to come back.
+    // The server's clock is Midnight ahead of the client's count, and each step takes 10 ms.
     static_assert([]{
         SntpPacket::Answer answer = { Midnight + 1010000, Midnight + 1020000, 300 };
         int64_t time = 0;
@@ -128,8 +127,7 @@ namespace SntpPacketTests
         return time == Midnight + 1030000 && uncertainty == 10000 + 300;
     }(), "The time isn't the server's, with the trip allowed for");
 
-    // The same with the way back taking 30 ms: the time is taken to be 10 ms earlier than it is, which is
-    // within what it says it may be off by.
+    // With 30 ms on the way back, the time comes out 10 ms early, which is within its uncertainty.
     static_assert([]{
         SntpPacket::Answer answer = { Midnight + 1010000, Midnight + 1020000, 0 };
         int64_t time = 0;

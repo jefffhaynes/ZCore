@@ -20,7 +20,7 @@
 class UdpClient : public Socket
 {
 public:
-    // Receives on this port and sends from it. Port 0 leaves the choice to the stack.
+    // Port 0 leaves the choice to the stack.
     constexpr explicit UdpClient(uint16_t port = 0) : _port(port)
     {
     }
@@ -39,8 +39,7 @@ public:
         }
 
 #if defined(CONFIG_NET_CONTEXT_TIMESTAMPING)
-        // Has the stack keep the time a driver stamped a packet with, for the Receive that gives it. A
-        // socket that refuses, as one that a modem provides may, gives no times and is no worse for it.
+        // For the Receive that gives a timestamp. A socket that refuses gives none, and is no worse for it.
         uint8_t stamped = SOF_TIMESTAMPING_RX_HARDWARE;
         (void) zsock_setsockopt(GetDescriptor(), SOL_SOCKET, SO_TIMESTAMPING, &stamped, sizeof(stamped));
 #endif
@@ -49,29 +48,20 @@ public:
     }
 
 #if defined(CONFIG_NET_IPV4_IGMP)
-    // Has a network interface join a multicast group, such as 239.1.2.3. Datagrams sent to the group and
-    // this socket's port then arrive here, those that this device sends among them.
-    //
-    // The membership is the interface's rather than this socket's, which is how Zephyr keeps it: it lasts
-    // until DropMulticastGroup, also once the socket has closed. Zephyr counts the joins from 4.4, and the
-    // interface leaves the group with the last of as many drops. Zephyr 4.3 doesn't, and it leaves with
-    // the first.
-    //
-    // InvalidArgument if `group` isn't a multicast address. OutOfMemory if the interface has no room for
-    // another group: it has CONFIG_NET_IF_MCAST_IPV4_ADDR_COUNT, and Zephyr takes one for 224.0.0.1.
+    // The membership is the interface's rather than this socket's, and lasts until DropMulticastGroup. Before Zephyr
+    // 4.4 joins aren't counted, and the first drop ends it.
     ReturnCode JoinMulticastGroup(IPAddress group, NetworkInterface interface = NetworkInterface::GetDefault()) const
     {
         return SetMembership(IP_ADD_MEMBERSHIP, group, interface);
     }
 
-    // Takes back a JoinMulticastGroup. NotFound if the interface isn't in the group.
     ReturnCode DropMulticastGroup(IPAddress group, NetworkInterface interface = NetworkInterface::GetDefault()) const
     {
         return SetMembership(IP_DROP_MEMBERSHIP, group, interface);
     }
 #endif
 
-    // One datagram, which must fit the interface's MTU: 1472 bytes on Ethernet.
+    // A datagram must fit the interface's MTU: 1472 bytes on Ethernet.
     ReturnCode Send(Span<const uint8_t> datagram, IPEndPoint remoteEndPoint) const
     {
         if(!IsOpen())
@@ -91,7 +81,7 @@ public:
         return static_cast<uint32_t>(sent) == datagram.GetLength() ? ReturnCode::Success : ReturnCode::InvalidLength;
     }
 
-    // One datagram. InvalidLength if it was longer than the buffer, which then holds its start.
+    // InvalidLength if the datagram was longer than the buffer, which then holds its start.
     ReturnCode Receive(Span<uint8_t> buffer, uint32_t& received, IPEndPoint& remoteEndPoint, TimeSpan timeout) const
     {
         received = 0;
@@ -123,14 +113,8 @@ public:
     }
 
 #if defined(CONFIG_NET_CONTEXT_TIMESTAMPING)
-    // One datagram, and when its packet arrived: nanoseconds by the clock of the network interface it came
-    // in through, which the interface's driver reads as the packet comes in. That is the interface's PTP
-    // clock, which counts from whatever it was last set to, and not Clock's uptime.
-    //
-    // There's no time where the driver stamped no packet. Of Zephyr's Ethernet drivers only some do, and
-    // only with their PTP clock enabled. Nor is there one for a datagram this device sent itself.
-    //
-    // Needs CONFIG_NET_PKT_TIMESTAMP.
+    // `timestamp` is when the packet arrived, in nanoseconds by the interface's PTP clock rather than Clock's uptime.
+    // It's empty where the driver stamped none.
     ReturnCode Receive(Span<uint8_t> buffer, uint32_t& received, IPEndPoint& remoteEndPoint,
         Nullable<int64_t>& timestamp, TimeSpan timeout) const
     {
@@ -142,8 +126,7 @@ public:
 
         struct sockaddr_in address = {};
 
-        // The stack writes the time where it finds a header of no length, so the buffer starts as zeros,
-        // which is how an Array starts.
+        // This has to start as zeros: the stack writes the time where it finds a header of no length.
         alignas(struct cmsghdr) TimestampMessage control;
 
         struct iovec data = {};
@@ -158,7 +141,6 @@ public:
         message.msg_control = control.GetData();
         message.msg_controllen = control.GetLength();
 
-        // With ZSOCK_MSG_TRUNC the result is the datagram's length, not what fitted.
         auto length = zsock_recvmsg(GetDescriptor(), &message, ZSOCK_MSG_DONTWAIT | ZSOCK_MSG_TRUNC);
 
         if(length < 0)
@@ -176,7 +158,6 @@ public:
 private:
     uint16_t _port;
 
-    // What receiving a datagram of `length` bytes into `buffer` comes to.
     static constexpr ReturnCode Fit(uint32_t length, Span<uint8_t> buffer, uint32_t& received)
     {
         if(length > buffer.GetLength())
@@ -191,7 +172,6 @@ private:
     }
 
 #if defined(CONFIG_NET_IPV4_IGMP)
-    // `option` is IP_ADD_MEMBERSHIP or IP_DROP_MEMBERSHIP.
     ReturnCode SetMembership(int option, IPAddress group, NetworkInterface interface) const
     {
         if(!IsOpen() || !interface.Exists())
@@ -214,7 +194,7 @@ private:
             return ReturnCode::Success;
         }
 
-        // Zephyr 4.3 says so of a group the interface is in already, which is all that joining asks for.
+        // Zephyr 4.3 gives this for a group the interface is in already.
         if(option == IP_ADD_MEMBERSHIP && errno == EALREADY)
         {
             return ReturnCode::Success;
@@ -225,14 +205,10 @@ private:
 #endif
 
 #if defined(CONFIG_NET_CONTEXT_TIMESTAMPING)
-    // A control message with room for one time: the socket API's own layout, which is a header, padding,
-    // and then the value.
     using TimestampMessage = Array<uint8_t, CMSG_SPACE(sizeof(struct net_ptp_time))>;
 
-    // The time that `message` came with, if it came with one. `control` is its control buffer.
     static Nullable<int64_t> ReadTimestamp(const struct msghdr& message, const TimestampMessage& control)
     {
-        // The header and its padding, which CMSG_LEN counts, come before the value.
         constexpr uint32_t ValueOffset = CMSG_LEN(0);
 
         auto header = CMSG_FIRSTHDR(&message);
@@ -252,8 +228,7 @@ private:
             return {};
         }
 
-        // A driver leaves the time at zero on a packet it didn't stamp, and some set every bit of the
-        // seconds on one they couldn't.
+        // A driver that didn't stamp the packet leaves the time at zero, or sets every bit of the seconds.
         if((time.second == 0 && time.nanosecond == 0) || time.second >= NET_TIME_SEC_MAX)
         {
             return {};
