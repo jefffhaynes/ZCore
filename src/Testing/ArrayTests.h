@@ -114,7 +114,6 @@ namespace ArrayTests
         return true;
     }(), "Add/Remove/GetCount/Contains method failed");
 
-    // initialization tests
     static_assert([]{
         Array<uint8_t, 3> full = {1, 2, 255};
         Array<uint8_t, 3> partial = {1};
@@ -131,6 +130,31 @@ namespace ArrayTests
     static_assert(Holds<Array<uint8_t, 2>, 0, 255> && Holds<Array<float, 1>, 1>, "Array refused values that fit");
     static_assert(!Holds<Array<uint8_t, 2>, 0, 256> && !Holds<Array<uint8_t, 1>, -1>, "Array accepted a value that doesn't fit");
     static_assert(!Holds<Array<int, 2>, 1, 2, 3>, "Array accepted too many values");
+
+    struct Point
+    {
+        int X = 0;
+        float Y = 2;
+    };
+
+    constexpr uint32_t CountPoints(const Array<Point, 3>& points = {})
+    {
+        return points.GetLength();
+    }
+
+    constexpr Array<Point, 3> MakePoints()
+    {
+        return {};
+    }
+
+    static_assert([]{
+        Array<Point, 3> points = {Point{1, 1}};
+        auto first = points.Get<0>().X == 1 && points.Get<0>().Y == 1 && points.Get<2>().Y == 2;
+        points = {};
+
+        return first && points.Get<0>().X == 0 && points.Get<0>().Y == 2 && MakePoints().Get<2>().Y == 2
+            && CountPoints() == 3 && CountPoints({}) == 3;
+    }(), "Empty braces failed for elements with values of their own");
 
     static_assert([]{
         Array<int, 2> original = {1, 2};
