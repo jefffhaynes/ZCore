@@ -1,15 +1,29 @@
 #!/usr/bin/env bash
+#
+# Builds and runs the tests on native_sim: those named, or every folder beside this
+# script that has a CMakeLists.txt.
+#
+#   tests/run-native.sh [test...]
+#
+# ZEPHYR_VERSION is the Zephyr tag to test against. ZEPHYR_SOURCE is a local Zephyr
+# repository to clone it from, if there is one, rather than GitHub. ZCORE_NATIVE_DIR is
+# where clones and builds are kept.
+
 set -euo pipefail
 
 REPO=$(cd "$(dirname "$0")/.." && pwd)
-WORK=${ZCORE_NATIVE_DIR:-/tmp/zcore-native}
+ROOT=${ZCORE_NATIVE_DIR:-/tmp/zcore-native}
 ZEPHYR_SOURCE=${ZEPHYR_SOURCE:-/mnt/c/zephyr/zephyr}
 ZEPHYR_VERSION=${ZEPHYR_VERSION:-v4.3.0}
 
-if [[ "$WORK" != /* ]]; then
-    echo "ZCORE_NATIVE_DIR must be an absolute Linux path, not $WORK: run this from PowerShell, not Git Bash" >&2
+if [[ "$ROOT" != /* ]]; then
+    echo "ZCORE_NATIVE_DIR must be an absolute Linux path, not $ROOT: run this from PowerShell, not Git Bash" >&2
     exit 1
 fi
+
+# Each version has its own clone, and its own Python packages, as what Zephyr requires
+# varies.
+WORK=$ROOT/$ZEPHYR_VERSION
 
 mkdir -p "$WORK"
 
@@ -29,6 +43,15 @@ fi
 export PYTHONPATH=$WORK/py PATH=$WORK/py/bin:$PATH ZEPHYR_BASE=$WORK/zephyr ZEPHYR_TOOLCHAIN_VARIANT=host
 
 [ -d "$WORK/.west" ] || (cd "$WORK" && west init -l zephyr > /dev/null)
+
+# The Zephyr modules that tests use. Mbed TLS keeps its crypto in a module of its own
+# from Zephyr 4.4. West fetches only what isn't there already.
+modules=$(cd "$WORK" && west list -f '{name}' | grep -xE 'mbedtls|tf-psa-crypto')
+if ! (cd "$WORK" && west update --narrow -o=--depth=1 $modules) > "$WORK/modules.log" 2>&1; then
+    tail -20 "$WORK/modules.log"
+    echo "Couldn't fetch Zephyr's modules" >&2
+    exit 1
+fi
 
 tests=("$@")
 if [ ${#tests[@]} -eq 0 ]; then
