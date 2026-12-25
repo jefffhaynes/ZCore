@@ -52,7 +52,7 @@ public:
         auto err = sensor_trigger_set(GetDevice(), &Trigger, OnDataReady);
         return ErrorConverter::Convert(err);
 #else
-        rc = ReadPosition(_position);
+        rc = Read(_position);
         CHECK_RETURN_CODE(rc);
 
         return _pollTimer.Start(PollInterval, TimerMode::Repeating);
@@ -71,9 +71,14 @@ private:
 
     ReturnCode Read(Angle& angle)
     {
-        struct sensor_value raw;
-        auto err = sensor_channel_get(GetDevice(), SENSOR_CHAN_ROTATION, &raw);
+        // The driver only gives what its last fetch took, even when it has just signalled new data.
+        auto err = sensor_sample_fetch(GetDevice());
         auto rc = ErrorConverter::Convert(err);
+        CHECK_RETURN_CODE(rc);
+
+        struct sensor_value raw;
+        err = sensor_channel_get(GetDevice(), SENSOR_CHAN_ROTATION, &raw);
+        rc = ErrorConverter::Convert(err);
         CHECK_RETURN_CODE(rc);
 
         auto degrees = raw.val1 + raw.val2 / 1000000.0f;
@@ -145,19 +150,10 @@ private:
     Timer _pollTimer;
     Angle _position;
 
-    ReturnCode ReadPosition(Angle& position)
-    {
-        auto err = sensor_sample_fetch(GetDevice());
-        auto rc = ErrorConverter::Convert(err);
-        CHECK_RETURN_CODE(rc);
-
-        return Read(position);
-    }
-
     ReturnCode OnPoll()
     {
         Angle position;
-        auto rc = ReadPosition(position);
+        auto rc = Read(position);
         CHECK_RETURN_CODE(rc);
 
         auto degrees = (position - _position).ToDegrees();
