@@ -32,6 +32,7 @@ public:
         return _gpio.ConfigureInterrupt();
     }
 
+    // Leaves `pressed` as it was if the pin can't be read.
     ReturnCode IsPressed(bool& pressed)
     {
         return _gpio.IsSet(pressed);
@@ -53,6 +54,16 @@ private:
     Timer _holdTimer;
     uint32_t _clickCount = 0;
 
+
+    // What the timer handlers read the pin with. If it can't be read the button may be down or up, so they
+    // raise nothing. Their timers drop what they return, so the error is written out here.
+    ReturnCode Read(bool& pressed)
+    {
+        auto rc = IsPressed(pressed);
+        Debug::WriteIfError(rc);
+
+        return rc;
+    }
 
     ReturnCode OnPressed()
     {
@@ -90,7 +101,7 @@ private:
     ReturnCode OnDebounceTimeout()
     {
         bool pressed;
-        auto rc = IsPressed(pressed);
+        auto rc = Read(pressed);
         CHECK_RETURN_CODE(rc);
 
         return pressed ? OnPressed() : OnReleased();
@@ -99,7 +110,7 @@ private:
     ReturnCode OnClickTimeout()
     {
         bool pressed;
-        auto rc = IsPressed(pressed);
+        auto rc = Read(pressed);
         CHECK_RETURN_CODE(rc);
 
         if (pressed)
@@ -125,7 +136,7 @@ private:
     ReturnCode OnHoldTimeout()
     {
         bool pressed;
-        auto rc = IsPressed(pressed);
+        auto rc = Read(pressed);
         CHECK_RETURN_CODE(rc);
 
         if (!pressed)
