@@ -1,7 +1,7 @@
 #pragma once
 
 #include "ReturnCode.h"
-#include "Gpio.h"
+#include "GpioInterrupt.h"
 #include "Timer.h"
 #include "Work.h"
 
@@ -46,7 +46,7 @@ private:
     static constexpr TimeSpan ClickTimeout = TimeSpan::FromMilliseconds(750);
     static constexpr TimeSpan HoldTimeout = TimeSpan::FromMilliseconds(3000);
 
-    Gpio _gpio;
+    GpioInterrupt _gpio;
     Timer _debounceTimer;
     Timer _clickTimer;
     Timer _holdTimer;

@@ -28,6 +28,8 @@ public:
     }
 
 protected:
+    static constexpr uint32_t MaxValueLength = 64;
+
     constexpr SettingBase(StringLiteral key, bool throttle) : _key(key), _throttle(throttle)
     {
     }
@@ -73,12 +75,21 @@ protected:
         return SaveImpl(value);
     }
 
+    virtual ReturnCode TakeLoaded(Span<const uint8_t> loaded)
+    {
+        Span<uint8_t> value(static_cast<uint8_t*>(GetValuePointer()), GetValueLength());
+        auto rc = loaded.CopyTo(value);
+        CHECK_RETURN_CODE(rc);
+
+        Sanitize();
+
+        return ReturnCode::Success;
+    }
+
     virtual uint32_t GetValueLength() = 0;
     virtual void* GetValuePointer() = 0;
 
 private:
-    static const uint32_t MaxValueLength = 64;
-
     StringLiteral _key;
     Array<uint8_t, MaxValueLength> _valueBuffer;
     uint32_t _valueLength = 0;
@@ -102,11 +113,12 @@ private:
         _stored = false;
 
         auto length = GetValueLength();
-        Span<uint8_t> value(static_cast<uint8_t*>(GetValuePointer()), length);
         Array<uint8_t, MaxValueLength> buffer;
         auto aside = buffer.Take(length);
 
-        auto destination = aside.GetLength() == length ? aside : value;
+        // A longer value is read where it lies.
+        auto destination = aside.GetLength() == length ? aside
+            : Span<uint8_t>(static_cast<uint8_t*>(GetValuePointer()), length);
         auto count = read(argument, destination.GetData(), length);
 
         if(count < 0)
@@ -119,12 +131,15 @@ private:
             return 0;
         }
 
-        if(aside.GetLength() == length && aside.CopyTo(value) != ReturnCode::Success)
+        if(aside.GetLength() != length)
         {
-            return 0;
+            Sanitize();
+        }
+        else if(TakeLoaded(aside) != ReturnCode::Success)
+        {
+            return -EBADMSG;
         }
 
-        Sanitize();
         _stored = true;
 
         return 0;

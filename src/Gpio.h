@@ -3,32 +3,18 @@
 #include "IGpio.h"
 #include "Array.h"
 #include "ErrorConverter.h"
-#include "EventHandler.h"
-#include "Work.h"
 #include "GpioDirection.h"
-#include "CallbackContainer.h"
-#include "GpioInterruptMode.h"
-#include "TaskAddress.h"
 
 #include <concepts>
 #include <zephyr/kernel.h>
 #include <zephyr/drivers/gpio.h>
 
 
+// GpioInterrupt adds interrupts, for ten times the RAM.
 class Gpio : public IGpio
 {
 public:
-    Gpio(const gpio_dt_spec& spec, bool scheduled) : _spec(spec),
-        _scheduled(scheduled), _container(this), _configured(false)
-    {
-    }
-
-    Gpio(const gpio_dt_spec& spec) : Gpio(spec, false)
-    {
-    }
-
-    Gpio(const gpio_dt_spec& spec, WorkQueueBase& queue) : _spec(spec),
-        _scheduled(true), _container(this), _work(&queue), _configured(false)
+    constexpr Gpio(const gpio_dt_spec& spec) : _spec(spec)
     {
     }
 
@@ -49,15 +35,6 @@ public:
             return ReturnCode::InvalidArgument;
         }
 
-        if(_scheduled)
-        {
-            auto rc = _work.Initialize();
-            CHECK_RETURN_CODE(rc);
-
-            rc = _work.Worker.Subscribe(OnWork, this);
-            CHECK_RETURN_CODE(rc);
-        }
-
         auto flags = Convert(direction);
         int err = gpio_pin_configure_dt(&_spec, flags);
         auto rc = ErrorConverter::Convert(err);
@@ -66,22 +43,6 @@ public:
         _configured = true;
 
         return ReturnCode::Success;
-    }
-
-    ReturnCode ConfigureInterrupt(GpioInterruptMode mode = GpioInterruptMode::OnActive)
-    {
-        if(!_configured)
-        {
-            return ReturnCode::InvalidState;
-        }
-
-        int err = gpio_pin_interrupt_configure_dt(&_spec, (int) mode);
-        auto rc = ErrorConverter::Convert(err);
-        CHECK_RETURN_CODE(rc);
-        
-        gpio_init_callback(&_container.CallbackContext, OnInterrupt, BIT(_spec.pin));
-        err = gpio_add_callback(_spec.port, &_container.CallbackContext);
-        return ErrorConverter::Convert(err);
     }
 
     ReturnCode Set(bool value) override
@@ -112,7 +73,7 @@ public:
 
     // From a single read of the port, so that all the pins are as they were at the same moment. InvalidArgument if they
     // aren't all on one port.
-    template<std::same_as<Gpio>... Others>
+    template<std::derived_from<Gpio>... Others>
     static ReturnCode AreSet(FixedSpan<bool, 1 + sizeof...(Others)> set, Gpio& first, Others&... others)
     {
         auto port = first._spec.port;
@@ -136,15 +97,21 @@ public:
         return read.AsFixedSpan().CopyTo(set);
     }
 
-    EventHandler<> Interrupt;
+protected:
+    constexpr const gpio_dt_spec& GetSpec() const
+    {
+        return _spec;
+    }
+
+    constexpr bool IsConfigured() const
+    {
+        return _configured;
+    }
 
 private:
-    const struct gpio_dt_spec _spec;
-    bool _scheduled;
-    CallbackContainer<gpio_callback> _container;
-    Work _work;
-    bool _configured;
-    
+    const gpio_dt_spec _spec;
+    bool _configured = false;
+
     ReturnCode ConfigureToRead()
     {
         return _configured ? ReturnCode::Success : Configure(GpioDirection::In);
@@ -153,31 +120,6 @@ private:
     constexpr bool IsSetIn(gpio_port_value_t levels) const
     {
         return (levels & BIT(_spec.pin)) != 0;
-    }
-
-    ReturnCode OnWork()
-    {
-        return Interrupt.Invoke();
-    }
-
-    ReturnCode OnInterrupt()
-    {
-        return _scheduled ? _work.Run() : Interrupt.Invoke();
-    }
-
-    static ReturnCode OnWork(void* context)
-    {
-        return (static_cast<Gpio*>(context))->OnWork();
-    }
-    
-    static void OnInterrupt(const struct device *device, struct gpio_callback *cb, uint32_t pin)
-    {
-        // this is crappy but we don't have a choice b/c linux bros think they're super clever
-        auto* container = CONTAINER_OF(cb, CallbackContainer<gpio_callback>, CallbackContext);
-        auto* gpio = static_cast<Gpio*>(container->Context);
-
-        // The driver takes no result.
-        (void) gpio->OnInterrupt();
     }
 
     static gpio_flags_t Convert(GpioDirection direction)

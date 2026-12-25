@@ -4,6 +4,7 @@
 #include "CriticalSection.h"
 #include "Event.h"
 #include "Gpio.h"
+#include "GpioInterrupt.h"
 #include "InterruptLock.h"
 #include "Lock.h"
 #include "Mutex.h"
@@ -35,6 +36,9 @@ namespace
     static_assert(StaysInPlace<Lock>);
 
     static_assert(StaysInPlace<Button>);
-    static_assert(StaysInPlace<Gpio>);
+    static_assert(StaysInPlace<GpioInterrupt>);
     static_assert(StaysInPlace<Uart>);
+
+    // A copy would configure the pin again.
+    static_assert(StaysInPlace<Gpio>);
 }
