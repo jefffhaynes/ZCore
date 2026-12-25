@@ -51,7 +51,7 @@ fi
 
 # The Zephyr modules that tests use. Mbed TLS keeps its crypto in a module of its own
 # from Zephyr 4.4. West fetches only what isn't there already.
-modules=$(cd "$WORK" && west list -f '{name}' | grep -xE 'littlefs|mbedtls|tf-psa-crypto')
+modules=$(cd "$WORK" && west list -f '{name}' | grep -xE 'fatfs|littlefs|mbedtls|tf-psa-crypto')
 if ! (cd "$WORK" && west update --narrow -o=--depth=1 $modules) > "$WORK/modules.log" 2>&1; then
     tail -20 "$WORK/modules.log"
     echo "Couldn't fetch Zephyr's modules" >&2
