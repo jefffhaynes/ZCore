@@ -113,4 +113,31 @@ namespace ArrayTests
 
         return true;
     }(), "Add/Remove/GetCount/Contains method failed");
+
+    // initialization tests
+    static_assert([]{
+        Array<uint8_t, 3> full = {1, 2, 255};
+        Array<uint8_t, 3> partial = {1};
+        Array<uint8_t, 3> empty;
+
+        return full.TryCompare(0, 1) && full.TryCompare(1, 2) && full.TryCompare(2, 255)
+            && partial.TryCompare(0, 1) && partial.TryCompare(1, 0) && partial.TryCompare(2, 0)
+            && empty.TryCompare(0, 0) && empty.TryCompare(2, 0);
+    }(), "Initializing from a list failed");
+
+    template<typename T, auto... Values>
+    concept Holds = requires { T{Values...}; };
+
+    static_assert(Holds<Array<uint8_t, 2>, 0, 255> && Holds<Array<float, 1>, 1>, "Array refused values that fit");
+    static_assert(!Holds<Array<uint8_t, 2>, 0, 256> && !Holds<Array<uint8_t, 1>, -1>, "Array accepted a value that doesn't fit");
+    static_assert(!Holds<Array<int, 2>, 1, 2, 3>, "Array accepted too many values");
+
+    static_assert([]{
+        Array<int, 2> original = {1, 2};
+        Array<int, 2> copy = original;
+        Array<int, 2> braced{original};
+        original.Fill(0);
+
+        return copy.TryCompare(1, 2) && braced.TryCompare(1, 2);
+    }(), "Copying failed");
 }

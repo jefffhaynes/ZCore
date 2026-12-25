@@ -42,7 +42,7 @@ public:
         for(uint8_t counter = 1; !okm.IsEmpty() && rc == ReturnCode::Success; counter++)
         {
             Hmac hmac(_hash);
-            Array<uint8_t, 1> count(counter);
+            Array<uint8_t, 1> count = {counter};
 
             rc = hmac.Begin(prk);
 
