@@ -57,7 +57,7 @@ public:
             // FatFs keeps its pointer to _data even so, and would write there at the next mount or
             // format, when this may be gone. Zephyr has no call for letting go of it, as there's
             // nothing mounted for it to unmount. The error is for a volume FatFs doesn't have.
-            static_cast<void>(f_mount(nullptr, GetVolume(), 0));
+            static_cast<void>(f_mount(nullptr, GetVolume().GetData(), 0));
 
             TurnDiskOff();
         }
@@ -93,7 +93,7 @@ public:
         CHECK_RETURN_CODE(rc);
 
         // Zephyr passes on the address of the volume's name as a number.
-        auto err = fs_mkfs(FS_FATFS, reinterpret_cast<uintptr_t>(GetVolume()), nullptr, 0);
+        auto err = fs_mkfs(FS_FATFS, reinterpret_cast<uintptr_t>(GetVolume().GetData()), nullptr, 0);
 
         TurnDiskOff();
 
@@ -124,11 +124,11 @@ private:
         return ErrorConverter::Convert(err);
     }
 
-    // What FatFs calls the volume: the mount point without its '/'. The text is a literal's, so it
-    // ends in a null.
-    const char* GetVolume() const
+    // What FatFs calls the volume: the mount point without its '/'. It's the end of a literal, so
+    // there's a null after it, and its data can be given to a C API.
+    String GetVolume() const
     {
-        return GetMountPoint().Skip(1).GetData();
+        return GetMountPoint().Skip(1);
     }
 
     // Whether Zephyr has a file system mounted here, whichever object it was mounted through.
@@ -188,10 +188,10 @@ private:
         Debug::WriteIfError(ErrorConverter::Convert(err));
     }
 
-    // The disk's name is what the mount point has between its '/' and ':'.
+    // The disk's name is the volume's without its ':'.
     ReturnCode GetDisk(FilePath& disk) const
     {
-        auto volume = GetMountPoint().Skip(1);
+        auto volume = GetVolume();
         auto end = volume.IndexOf(':');
 
         if(end < 0)
