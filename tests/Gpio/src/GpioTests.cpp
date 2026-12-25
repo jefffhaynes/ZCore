@@ -288,7 +288,7 @@ ZTEST(gpio, test_pins_read_together_can_fill_part_of_something_longer)
 {
     Gpio first(OnPort(1));
     Gpio second(OnPort(4));
-    Array<bool, 3> set(false, true, true);
+    Array<bool, 3> set = { false, true, true };
 
     port.Set(1, true);
     zassert_equal(Gpio::AreSet(set.AsFixedSpan().Take<2>(), first, second), ReturnCode::Success);
@@ -354,7 +354,7 @@ ZTEST(gpio, test_pins_of_two_ports_are_not_read_together)
 {
     Gpio here(OnPort(1));
     Gpio there(OnOtherPort(4));
-    Array<bool, 2> set(true, false);
+    Array<bool, 2> set = { true, false };
 
     zassert_equal(Gpio::AreSet(set, here, there), ReturnCode::InvalidArgument);
     zassert_equal(Gpio::AreSet(set, there, here), ReturnCode::InvalidArgument);
@@ -369,7 +369,7 @@ ZTEST(gpio, test_a_read_together_that_fails_is_an_error_and_leaves_the_values)
 {
     Gpio first(OnPort(1));
     Gpio second(OnPort(4));
-    Array<bool, 2> set(true, false);
+    Array<bool, 2> set = { true, false };
 
     port.Error = -EIO;
     zassert_equal(Gpio::AreSet(set, first, second), ReturnCode::IoError);
