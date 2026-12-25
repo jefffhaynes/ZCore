@@ -20,4 +20,5 @@ target_sources(app PRIVATE
     src/TcpClientTests.cpp
     src/UdpClientTests.cpp
     src/WebSocketClientTests.cpp
+    src/WireDevice.c
     )
