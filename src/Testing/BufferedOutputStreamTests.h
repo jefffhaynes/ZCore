@@ -22,3 +22,56 @@ static_assert([]{
     uint8_t bytes[] = { 1, 2, 3 };
     return stream.Write(Span<const uint8_t>(bytes)) == ReturnCode::Success && data[0] == 1 && data[2] == 3;
 }(), "BufferedOutputStream failed with no buffer");
+
+namespace BufferedOutputStreamTests
+{
+    // Counts what reaches it.
+    class CountingStream : public OutputStream
+    {
+    public:
+        uint32_t Writes = 0;
+        uint32_t Flushes = 0;
+
+        constexpr ReturnCode Write(Span<const uint8_t> data) override
+        {
+            Writes++;
+            return ReturnCode::Success;
+        }
+
+        constexpr ReturnCode Flush() override
+        {
+            Flushes++;
+            return ReturnCode::Success;
+        }
+    };
+
+    static_assert([]{
+        CountingStream target;
+        Array<uint8_t, 4> buffer;
+        BufferedOutputStream stream(target, buffer);
+        StreamWriter writer(stream);
+
+        return writer.Write(uint16_t{1}) == ReturnCode::Success && target.Writes == 0
+            && stream.Flush() == ReturnCode::Success && target.Writes == 1 && target.Flushes == 1;
+    }(), "BufferedOutputStream didn't pass on a flush");
+
+    static_assert([]{
+        CountingStream target;
+        Array<uint8_t, 4> buffer;
+        BufferedOutputStream stream(target, buffer);
+        StreamWriter writer(stream);
+
+        return writer.Write(uint32_t{1}) == ReturnCode::Success && target.Writes == 1 && target.Flushes == 0;
+    }(), "BufferedOutputStream flushed its target when only its buffer was full");
+
+    static_assert([]{
+        CountingStream target;
+
+        {
+            Array<uint8_t, 4> buffer;
+            BufferedOutputStream stream(target, buffer);
+        }
+
+        return target.Writes == 0;
+    }(), "BufferedOutputStream wrote with nothing buffered");
+}

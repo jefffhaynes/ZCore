@@ -1,0 +1,6 @@
+/ {
+    chosen {
+        /* Settings keep storage_partition, their default, so the files need another. */
+        zcore,file-partition = &scratch_partition;
+    };
+};

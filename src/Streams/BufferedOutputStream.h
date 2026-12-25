@@ -39,7 +39,7 @@ public:
 
             if (_writer.IsFull())
             {
-                rc = Flush();
+                rc = WriteBuffer();
                 CHECK_RETURN_CODE(rc);
             }
         }
@@ -49,7 +49,27 @@ public:
 
     constexpr ReturnCode Flush() override
     {
+        auto rc = WriteBuffer();
+        CHECK_RETURN_CODE(rc);
+
+        return _stream.Flush();
+    }
+
+private:
+    OutputStream& _stream;
+    Span<uint8_t> _buffer;
+    SpanWriter<uint8_t> _writer;
+
+    constexpr ReturnCode WriteBuffer()
+    {
         auto span = _writer.GetWrittenSpan();
+
+        // Even an empty write opens a file, which starts one over that was created and closed.
+        if (span.IsEmpty())
+        {
+            return ReturnCode::Success;
+        }
+
         auto rc = _stream.Write(span);
         CHECK_RETURN_CODE(rc);
 
@@ -57,9 +77,4 @@ public:
 
         return ReturnCode::Success;
     }
-
-private:
-    OutputStream& _stream;
-    Span<uint8_t> _buffer;
-    SpanWriter<uint8_t> _writer;
 };

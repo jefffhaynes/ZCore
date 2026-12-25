@@ -2,6 +2,8 @@
 
 #include "Crc.h"
 #include "Streams/CrcOutputStream.h"
+#include "Streams/BufferedOutputStream.h"
+#include "Streams/MemoryStream.h"
 #include "Streams/NullOutputStream.h"
 #include "Array.h"
 
@@ -13,3 +15,16 @@ static_assert([]{
     auto rc = stream.Write(data);
     return rc == ReturnCode::Success && crc.GetValue() == 0xBC;
 }(), "CrcOutputStream failed");
+
+static_assert([]{
+    Array<uint8_t, 2> written;
+    MemoryStream target(written.AsSpan());
+    Array<uint8_t, 4> buffer;
+    BufferedOutputStream buffered(target, buffer);
+    Crc8<> crc;
+    CrcOutputStream stream(buffered, crc);
+    uint8_t bytes[] = { 1, 2 };
+
+    return stream.Write(Span<const uint8_t>(bytes)) == ReturnCode::Success && written.TryCompare(1, 0)
+        && stream.Flush() == ReturnCode::Success && written.TryCompare(1, 2);
+}(), "CrcOutputStream didn't pass on a flush");
