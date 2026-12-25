@@ -39,8 +39,7 @@ public:
         return *this;
     }
 
-    // Compares with a StringLiteral and with quoted text as well. An overload for StringLiteral
-    // would make quoted text ambiguous, since it converts to either.
+    // An overload for StringLiteral would make quoted text ambiguous.
     constexpr bool operator==(const String& other) const
     {
         return other.SequenceEquals(*this);

@@ -100,7 +100,6 @@ public:
         return _offset;
     }
 
-    // How many more it has room for.
     constexpr uint32_t GetRemaining() const
     {
         return _span.GetLength() - _offset;

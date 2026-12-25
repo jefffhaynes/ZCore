@@ -11,7 +11,6 @@ namespace StringTests
     // Inequality
     static_assert(String("Hello") != String("World"), "Inequality operator failed");
 
-    // Quoted text on either side
     static_assert(String("Hello") == "Hello" && "Hello" == String("Hello"), "Equality operator failed for quoted text");
     static_assert(String("Hello") != "World" && "World" != String("Hello"), "Inequality operator failed for quoted text");
     static_assert(String("Hello") != "Hell" && String("Hell") != "Hello" && String() == "",
@@ -45,7 +44,7 @@ namespace StringLiteralTests
     // constructors
     static_assert(StringLiteral("Hello") == String("Hello"), "Equality operator failed");
 
-    // Quoted text and other strings, on either side
+    // Equality
     static_assert(StringLiteral("Hello") == "Hello" && "Hello" == StringLiteral("Hello"),
         "Equality operator failed for quoted text");
     static_assert(StringLiteral("Hello") != "World" && "World" != StringLiteral("Hello"),

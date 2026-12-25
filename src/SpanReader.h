@@ -102,13 +102,11 @@ public:
         return ReturnCode::Success;
     }
 
-    // What hasn't been read yet, which stays unread.
     constexpr Span<T> GetRemainingSpan()
     {
         return _span.Skip(_offset);
     }
 
-    // How many are left to read.
     constexpr uint32_t GetRemaining() const
     {
         return _span.GetLength() - _offset;
