@@ -4,7 +4,7 @@
 #include "ReturnCode.h"
 #include "Span.h"
 
-// An instance holds one computation at a time: Begin, Update for each part, Finish.
+// An instance holds one computation at a time: Begin, Update for each part, Finish. Begin drops one left open.
 class IHash
 {
 public:
@@ -21,7 +21,7 @@ public:
     // `digest` must be exactly GetDigestLength() long.
     virtual constexpr ReturnCode Finish(Span<uint8_t> digest) = 0;
 
-    constexpr ReturnCode Compute(Span<const uint8_t> data, Span<uint8_t> digest)
+    virtual constexpr ReturnCode Compute(Span<const uint8_t> data, Span<uint8_t> digest)
     {
         if(digest.GetLength() != GetDigestLength())
         {

@@ -2,6 +2,7 @@
 
 #include <stdint.h>
 #include "Array.h"
+#include "CryptographicOperations.h"
 #include "IHash.h"
 #include "ReturnCode.h"
 #include "Span.h"
@@ -22,7 +23,7 @@ public:
 
     constexpr ~Hmac()
     {
-        _outerPad.Fill(0);
+        CryptographicOperations::ZeroMemory(_outerPad);
     }
 
     constexpr uint32_t GetDigestLength() const
@@ -45,7 +46,6 @@ public:
         auto rc = key.GetLength() > blockLength
             ? _hash.Compute(key, block.Take(_hash.GetDigestLength()))
             : key.CopyTo(block.AsSpan());
-        CHECK_RETURN_CODE(rc);
 
         auto innerPad = block.Take(blockLength);
         auto outerPad = _outerPad.Take(blockLength);
@@ -58,14 +58,17 @@ public:
             outerPad.TrySet(i, static_cast<uint8_t>(byte ^ 0x5c));
         }
 
-        rc = _hash.Begin();
+        if(rc == ReturnCode::Success)
+        {
+            rc = _hash.Begin();
+        }
 
         if(rc == ReturnCode::Success)
         {
             rc = _hash.Update(innerPad);
         }
 
-        block.Fill(0);
+        CryptographicOperations::ZeroMemory(block);
         return rc;
     }
 
@@ -108,13 +111,18 @@ public:
             rc = _hash.Finish(mac);
         }
 
-        innerDigest.Fill(0);
-        _outerPad.Fill(0);
+        CryptographicOperations::ZeroMemory(innerDigest);
+        CryptographicOperations::ZeroMemory(_outerPad);
         return rc;
     }
 
     constexpr ReturnCode Compute(Span<const uint8_t> key, Span<const uint8_t> data, Span<uint8_t> mac)
     {
+        if(mac.GetLength() != _hash.GetDigestLength())
+        {
+            return ReturnCode::InvalidLength;
+        }
+
         auto rc = Begin(key);
         CHECK_RETURN_CODE(rc);
 
