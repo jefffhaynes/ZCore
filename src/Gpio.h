@@ -143,7 +143,7 @@ public:
         rc = ErrorConverter::Convert(err);
         CHECK_RETURN_CODE(rc);
 
-        const Array<bool, 1 + sizeof...(Others)> read(first.IsSetIn(levels), others.IsSetIn(levels)...);
+        const Array<bool, 1 + sizeof...(Others)> read = { first.IsSetIn(levels), others.IsSetIn(levels)... };
 
         return read.AsFixedSpan().CopyTo(set);
     }
