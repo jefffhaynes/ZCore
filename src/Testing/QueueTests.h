@@ -125,4 +125,19 @@ namespace QueueTests
             && queue.Dequeue(rest) == ReturnCode::Success
             && rest.SequenceEquals(Array<int, 2>{6, 7});
     }());
+
+    // the room left goes down as items are queued and back up as they leave
+    static_assert([] {
+        Array<int, 4> buffer;
+        Queue<int> queue(buffer);
+
+        return queue.GetRoom() == 4
+            && queue.Enqueue(Array<int, 3>{1, 2, 3}) == ReturnCode::Success
+            && queue.GetRoom() == 1
+            && queue.Discard(2) == ReturnCode::Success
+            && queue.GetRoom() == 3
+            && queue.Enqueue(Array<int, 3>{4, 5, 6}) == ReturnCode::Success
+            && queue.GetRoom() == 0
+            && queue.IsFull();
+    }());
 }

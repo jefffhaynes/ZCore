@@ -8,6 +8,8 @@
 #include <EventHandler.h>
 #include <Work.h>
 #include <CriticalSection.h>
+#include <Mutex.h>
+#include <Semaphore.h>
 
 #include <zephyr/drivers/uart.h>
 
@@ -115,7 +117,10 @@ public:
         CHECK_RETURN_CODE(rc);
 
         CriticalSection cs;
-        rc = _txQueue.Enqueue(data);
+
+        // Room that appears while a write is waiting for it is that write's. Anything else queued then would
+        // go out in the middle of its data.
+        rc = _roomWanted > 0 ? ReturnCode::OutOfMemory : _txQueue.Enqueue(data);
 
         // Even when there was no room for this: after a driver error the interrupt is off with data still
         // queued, and this is what sends it.
@@ -125,6 +130,44 @@ public:
         }
 
         return rc;
+    }
+
+    // Waits for room in the queue rather than refusing what doesn't fit, so `data` can be longer than the
+    // queue. `written` is how much of it was queued, and that much is sent even when the write fails.
+    //
+    // Timeout when the UART takes nothing for the whole of `timeout`, so a slow UART can take longer than
+    // that over all of it, or when another write that waits is still going after that long. With
+    // TimeSpan::PositiveInfinity() it waits as long as it takes. A driver error ends it with that error.
+    //
+    // Nothing else lands in the middle of `data`: another write that waits goes after it, and one that
+    // doesn't is refused until the last of it is queued. It sleeps, so it can't be called from an interrupt.
+    ReturnCode Write(Span<const uint8_t> data, TimeSpan timeout, uint32_t& written)
+    {
+        written = 0;
+
+        auto rc = Initialize();
+        CHECK_RETURN_CODE(rc);
+
+        rc = _waitingWrite.Lock(timeout);
+        CHECK_RETURN_CODE(rc);
+
+        rc = QueueAsRoomAppears(data, timeout, written);
+
+        {
+            // However that ended, nothing is waiting for room now.
+            CriticalSection cs;
+            _roomWanted = 0;
+        }
+
+        (void) _waitingWrite.Unlock();
+
+        return rc;
+    }
+
+    ReturnCode Write(Span<const uint8_t> data, TimeSpan timeout)
+    {
+        uint32_t written = 0;
+        return Write(data, timeout, written);
     }
 
     constexpr uint32_t GetAvailable() override
@@ -145,6 +188,16 @@ private:
     Queue<uint8_t> _rxQueue;
     Queue<uint8_t> _txQueue;
     Work _work;
+
+    // Held by the write that's waiting for room, so that the next one waits its turn.
+    Mutex _waitingWrite;
+
+    // How much room that write is to be woken for, which is 0 when none is waiting.
+    uint32_t _roomWanted = 0;
+    Semaphore _room;
+
+    // The driver's error, for the write it wakes.
+    ReturnCode _transmitError = ReturnCode::Success;
 
 
     void OnInterrupt()
@@ -191,7 +244,17 @@ private:
         {
             // Left on, the interrupt would fire forever. The next Write turns it back on.
             uart_irq_tx_disable(GetDevice());
-            return ErrorConverter::Convert(sent);
+
+            auto rc = ErrorConverter::Convert(sent);
+
+            // No room is coming, so a write waiting for it would wait out its timeout, or for good.
+            if (_roomWanted > 0)
+            {
+                _transmitError = rc;
+                _room.Release();
+            }
+
+            return rc;
         }
 
         auto rc = _txQueue.Discard(sent);
@@ -201,7 +264,68 @@ private:
             uart_irq_tx_disable(GetDevice());
         }
 
+        if (_roomWanted > 0 && _txQueue.GetRoom() >= _roomWanted)
+        {
+            _room.Release();
+        }
+
         return rc;
+    }
+
+    // Queues `data` a piece at a time, each as soon as there's room for it. Called with _waitingWrite held.
+    ReturnCode QueueAsRoomAppears(Span<const uint8_t> data, TimeSpan timeout, uint32_t& written)
+    {
+        while (true)
+        {
+            uint32_t queued = 0;
+
+            {
+                CriticalSection cs;
+
+                auto piece = data.Skip(written).Take(_txQueue.GetRoom());
+                auto rc = _txQueue.Enqueue(piece);
+                CHECK_RETURN_CODE(rc);
+
+                written += piece.GetLength();
+                queued = _txQueue.GetCount();
+
+                _roomWanted = GetRoomWanted(data.GetLength() - written);
+                _transmitError = ReturnCode::Success;
+
+                if (!_txQueue.IsEmpty())
+                {
+                    uart_irq_tx_enable(GetDevice());
+                }
+            }
+
+            if (written == data.GetLength())
+            {
+                return ReturnCode::Success;
+            }
+
+            auto rc = _room.Wait(timeout);
+
+            CriticalSection cs;
+
+            if (_transmitError != ReturnCode::Success)
+            {
+                return _transmitError;
+            }
+
+            // A slow UART isn't a stuck one: only a wait in which it took nothing ends the write.
+            if (rc != ReturnCode::Success && _txQueue.GetCount() == queued)
+            {
+                return rc;
+            }
+        }
+    }
+
+    // How much room to wake a write for when it has `left` still to queue. Waking it for each byte the UART
+    // takes would cost a context switch a byte, and this leaves the UART half a queue to send meanwhile.
+    constexpr uint32_t GetRoomWanted(uint32_t left) const
+    {
+        auto half = _txBuffer.GetLength() / 2;
+        return left < half ? left : half;
     }
 
     ReturnCode OnWork()
