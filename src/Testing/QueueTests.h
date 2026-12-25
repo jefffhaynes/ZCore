@@ -66,4 +66,63 @@ namespace QueueTests
             return true;
         });
     }());
+
+    // peek at and discard items, including ones that wrap around the end of the buffer
+    static_assert([] {
+        Array<int, 4> buffer;
+        Queue<int> queue(buffer);
+
+        return queue.Peek().IsEmpty()
+            && queue.Discard(1) == ReturnCode::InvalidLength
+            && queue.Discard(0) == ReturnCode::Success;
+    }());
+
+    static_assert([] {
+        Array<int, 4> buffer;
+        Queue<int> queue(buffer);
+
+        if(queue.Enqueue(Array<int, 3>(1, 2, 3)) != ReturnCode::Success
+            || !queue.Peek().SequenceEquals(Array<int, 3>(1, 2, 3))
+            || queue.GetCount() != 3)
+        {
+            return false;
+        }
+
+        if(queue.Discard(2) != ReturnCode::Success || !queue.Peek().SequenceEquals(Array<int, 1>(3)))
+        {
+            return false;
+        }
+
+        // 3 and 4 are at the end of the buffer, and 5 and 6 at the start.
+        if(queue.Enqueue(Array<int, 3>(4, 5, 6)) != ReturnCode::Success
+            || !queue.Peek().SequenceEquals(Array<int, 2>(3, 4)))
+        {
+            return false;
+        }
+
+        // Up to the end of the buffer exactly.
+        if(queue.Discard(2) != ReturnCode::Success || !queue.Peek().SequenceEquals(Array<int, 2>(5, 6)))
+        {
+            return false;
+        }
+
+        return queue.Discard(3) == ReturnCode::InvalidLength
+            && queue.Discard(2) == ReturnCode::Success
+            && queue.IsEmpty()
+            && queue.Peek().IsEmpty();
+    }());
+
+    static_assert([] {
+        Array<int, 4> buffer;
+        Queue<int> queue(buffer);
+        Array<int, 2> rest;
+
+        // Discarding past the end of the buffer leaves the queue at the right item.
+        return queue.Enqueue(Array<int, 3>(1, 2, 3)) == ReturnCode::Success
+            && queue.Discard(3) == ReturnCode::Success
+            && queue.Enqueue(Array<int, 4>(4, 5, 6, 7)) == ReturnCode::Success
+            && queue.Discard(2) == ReturnCode::Success
+            && queue.Dequeue(rest) == ReturnCode::Success
+            && rest.SequenceEquals(Array<int, 2>(6, 7));
+    }());
 }

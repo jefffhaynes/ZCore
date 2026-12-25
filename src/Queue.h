@@ -106,6 +106,30 @@ public:
         return rc == ReturnCode::Success;
     }
 
+    // The oldest items, left in the queue. Only as many as are stored in one piece: once those have been
+    // removed, the ones that wrapped around to the start of the buffer come next.
+    constexpr Span<const T> Peek() const
+    {
+        auto tail = _buffer.Skip(_read);
+        auto front = tail.IsEmpty() ? _buffer : tail;
+        return front.Take(GetCount());
+    }
+
+    // Removes the oldest items without copying them out.
+    constexpr ReturnCode Discard(uint32_t count)
+    {
+        if (count > GetCount())
+        {
+            return ReturnCode::InvalidLength;
+        }
+
+        auto tailLength = _buffer.Skip(_read).GetLength();
+        _read = count > tailLength ? count - tailLength : _read + count;
+        _count -= count;
+
+        return ReturnCode::Success;
+    }
+
     constexpr ReturnCode Enqueue(T item)
     {
         return Enqueue(Span<T>(&item, 1));

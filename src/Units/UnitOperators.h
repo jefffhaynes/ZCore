@@ -95,7 +95,7 @@
 
 [[nodiscard]] constexpr Power operator*(Current i, Voltage v)
 {
-    return i * v; // P = V · I
+    return v * i; // P = V · I
 }
 
 [[nodiscard]] constexpr Current operator/(Power p, Voltage v)
