@@ -149,6 +149,12 @@ public:
     {
         return GetCount() == _buffer.GetLength();
     }
+
+    // How many more items fit.
+    constexpr uint32_t GetRoom() const
+    {
+        return _buffer.GetLength() - GetCount();
+    }
     
 
 private:
