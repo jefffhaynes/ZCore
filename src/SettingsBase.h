@@ -7,52 +7,54 @@
 class SettingsBase
 {
 public:
+    // Resets every setting it can, and returns the first error.
     static ReturnCode ResetAll()
     {
+        auto result = ReturnCode::Success;
+
         for (auto* setting : _settings)
         {
             auto rc = setting->Reset();
-            CHECK_RETURN_CODE(rc);
+            result = result == ReturnCode::Success ? rc : result;
         }
 
-        return ReturnCode::Success;
+        return result;
     }
-    
+
+    // Saves the throttled values still waiting for the auto-save, as before a deliberate reset.
+    // Saves every one it can, and returns the first error.
+    static ReturnCode FlushAll()
+    {
+        auto result = ReturnCode::Success;
+
+        for (auto* setting : _settings)
+        {
+            auto rc = setting->Flush();
+            result = result == ReturnCode::Success ? rc : result;
+        }
+
+        return result;
+    }
+
+    // The app's handler for its settings. Zephyr gives only what follows the handler's own name in
+    // the key, and not which handler it's for, so two that use this can't have keys that differ
+    // only in the handler's name.
     static int OnSet(const char* name, size_t len, 
         settings_read_cb read_cb, void *cb_arg)
     {
         for (auto* setting : _settings)
         {
-            auto nameValue = String::FromNullTerminated(name);
-            auto keyValue = setting->GetKey();
+            const char* settingName = nullptr;
+            auto* handler = settings_parse_and_lookup(setting->GetKey().GetData(), &settingName);
 
-            auto index = keyValue.LastIndexOf('/');
-
-            if(index == -1)
+            if(handler != nullptr && IsSameName(settingName, name))
             {
-                continue;
-            }
-
-            auto nameSpan = keyValue.Substring(index + 1);
-
-            if(nameSpan == nameValue)
-            {
-                // A stored value of a different size (the setting's type changed
-                // between firmware versions, or the entry is damaged) would only
-                // partially overwrite the default. Leave the default in place.
-                if(len != setting->GetValueLength())
-                {
-                    return 0;
-                }
-
-                // Zephyr takes anything but 0 as a failure, and logs it.
-                return setting->Load(read_cb, cb_arg);
+                return LoadSetting(*setting, len, read_cb, cb_arg);
             }
         }
 
         return 0;
     }
-
 
 protected:
     constexpr SettingsBase()
@@ -63,6 +65,7 @@ protected:
     // that subtree is loaded, which lets the application's values be read early
     // in boot, before subsystems whose own settings can't be loaded yet (the
     // Bluetooth subtree must wait for bt_enable()). With nullptr, everything.
+    // It can be called again, and leaves alone a value that's waiting to be saved.
     static ReturnCode Load(Span<SettingBase*> settings, const char* subtree = nullptr)
     {
         auto rc = Initialize();
@@ -70,14 +73,11 @@ protected:
 
         _settings = settings;
 
-        rc = _autoSaveTimer.Expired.Subscribe(AutoSave);
-        CHECK_RETURN_CODE(rc);
-
-        rc = _autoSaveTimer.Start(TimeSpan::FromSeconds(3), TimerMode::Repeating);
-        CHECK_RETURN_CODE(rc);
-
         auto err = subtree != nullptr ? settings_load_subtree(subtree) : settings_load();
-        return ErrorConverter::Convert(err);
+        rc = ErrorConverter::Convert(err);
+        CHECK_RETURN_CODE(rc);
+
+        return LoadUnhandled();
     }
 
 private:
@@ -96,6 +96,12 @@ private:
         auto rc = ErrorConverter::Convert(err);
         CHECK_RETURN_CODE(rc);
 
+        rc = _autoSaveTimer.Expired.Subscribe(AutoSave);
+        CHECK_RETURN_CODE(rc);
+
+        rc = _autoSaveTimer.Start(TimeSpan::FromSeconds(3), TimerMode::Repeating);
+        CHECK_RETURN_CODE(rc);
+
         _initialized = true;
 
         return ReturnCode::Success;
@@ -103,13 +109,64 @@ private:
 
     static ReturnCode AutoSave(void* context)
     {
+        return FlushAll();
+    }
+
+    // Loads the settings that no handler covers, such as one whose key has no '/'.
+    static ReturnCode LoadUnhandled()
+    {
         for (auto* setting : _settings)
         {
-            auto rc = setting->Flush();
+            auto key = setting->GetKey();
+
+            if(settings_parse_and_lookup(key.GetData(), nullptr) != nullptr)
+            {
+                continue;
+            }
+
+            auto err = settings_load_subtree_direct(key.GetData(), OnLoadUnhandled, setting);
+            auto rc = ErrorConverter::Convert(err);
             CHECK_RETURN_CODE(rc);
         }
 
         return ReturnCode::Success;
+    }
+
+    static int OnLoadUnhandled(const char* name, size_t length, settings_read_cb read, void* argument,
+        void* context)
+    {
+        // Anything with a name is stored below the key rather than at it.
+        if(name != nullptr)
+        {
+            return 0;
+        }
+
+        return LoadSetting(*static_cast<SettingBase*>(context), length, read, argument);
+    }
+
+    // What to return to Zephyr, which takes anything but 0 as a failure and logs it.
+    static int LoadSetting(SettingBase& setting, size_t length, settings_read_cb read, void* argument)
+    {
+        // A stored value of a different size (the setting's type changed
+        // between firmware versions, or the entry is damaged) would only
+        // partially overwrite the default. Leave the default in place.
+        if(length != setting.GetValueLength())
+        {
+            return 0;
+        }
+
+        return setting.Load(read, argument);
+    }
+
+    // Zephyr gives null for the key that is the whole of a handler's name.
+    static bool IsSameName(const char* name, const char* other)
+    {
+        if(name == nullptr || other == nullptr)
+        {
+            return name == other;
+        }
+
+        return String::FromNullTerminated(name) == String::FromNullTerminated(other);
     }
 };
 

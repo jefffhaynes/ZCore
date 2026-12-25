@@ -1,0 +1,365 @@
+#include <zephyr/kernel.h>
+#include <zephyr/settings/settings.h>
+#include <zephyr/ztest.h>
+#include "Clock.h"
+#include "Setting.h"
+#include "SettingsBase.h"
+
+namespace
+{
+    // Long enough for the auto-save to have come round.
+    constexpr TimeSpan AutoSavePeriod = TimeSpan::FromSeconds(4);
+
+    struct Entry
+    {
+        String Key;
+        Array<uint8_t, 8> Value;
+        uint32_t Length = 0;
+    };
+
+    // Settings storage in memory. It can be made to fail, or to take its time as flash does.
+    class Storage
+    {
+    public:
+        static inline StringLiteral Failing;
+        static inline TimeSpan WriteTime = TimeSpan::Zero();
+        static inline uint32_t Writes = 0;
+
+        static void Register()
+        {
+            _interface.csi_load = Load;
+            _interface.csi_save = Save;
+            _store.cs_itf = &_interface;
+
+            settings_src_register(&_store);
+            settings_dst_register(&_store);
+        }
+
+        static void Clear()
+        {
+            Failing = StringLiteral();
+            WriteTime = TimeSpan::Zero();
+            Writes = 0;
+
+            for(auto& entry : _entries)
+            {
+                entry = Entry();
+            }
+        }
+
+        static void Put(StringLiteral key, int32_t value)
+        {
+            zassert_ok(Write(key, MemoryMarshal::AsConstBytes(value)));
+        }
+
+        static Nullable<int32_t> Get(StringLiteral key)
+        {
+            for(auto& entry : _entries)
+            {
+                int32_t value = 0;
+
+                if(entry.Key == key && entry.Length == sizeof(value))
+                {
+                    zassert_equal(entry.Value.Take(entry.Length).CopyTo(MemoryMarshal::AsBytes(value)), ReturnCode::Success);
+                    return value;
+                }
+            }
+
+            return Nullable<int32_t>();
+        }
+
+    private:
+        static inline Array<Entry, 8> _entries;
+        static inline struct settings_store_itf _interface = {};
+        static inline struct settings_store _store = {};
+
+        // The keys given all outlive the test, so the entries only point to them.
+        static int Write(String key, Span<const uint8_t> value)
+        {
+            for(auto& entry : _entries)
+            {
+                if(entry.Key == key || entry.Key.IsEmpty())
+                {
+                    entry.Key = value.IsEmpty() ? String() : key;
+                    entry.Length = value.GetLength();
+                    return value.CopyTo(entry.Value.AsSpan()) == ReturnCode::Success ? 0 : -EINVAL;
+                }
+            }
+
+            return -ENOSPC;
+        }
+
+        static int Save(struct settings_store*, const char* name, const char* value, size_t length)
+        {
+            auto key = String::FromNullTerminated(name);
+
+            if(!Failing.IsEmpty() && key == String(Failing))
+            {
+                return -ENOSPC;
+            }
+
+            auto err = Write(key, Span<const char>(value, length).AsConstBytes());
+            Writes++;
+
+            if(WriteTime > TimeSpan::Zero())
+            {
+                Clock::Sleep(WriteTime);
+            }
+
+            return err;
+        }
+
+        static int Load(struct settings_store*, const struct settings_load_arg* argument)
+        {
+            for(auto& entry : _entries)
+            {
+                if(!entry.Key.IsEmpty())
+                {
+                    settings_call_set_handler(entry.Key.GetData(), entry.Length, Read, &entry, argument);
+                }
+            }
+
+            return 0;
+        }
+
+        static ssize_t Read(void* context, void* data, size_t length)
+        {
+            auto* entry = static_cast<Entry*>(context);
+            Span<uint8_t> destination(static_cast<uint8_t*>(data), length);
+            auto value = entry->Value.Take(entry->Length).Take(length);
+            return value.CopyTo(destination) == ReturnCode::Success ? static_cast<ssize_t>(value.GetLength()) : -EINVAL;
+        }
+    };
+
+    constexpr int32_t Default = -1;
+
+    Setting<int32_t> gain("app/gain", Default);
+    Setting<int32_t> leftGain("app/left/gain", Default);
+    Setting<int32_t> rightGain("app/right/gain", Default);
+    Setting<int32_t> mode("mode", Default);
+    Setting<int32_t> bare("bare", Default);
+    Setting<int32_t> level("app/level", Default, true);
+    Setting<int32_t> balance("app/balance", Default, true);
+
+    // The nested settings come before the one whose key ends the same, so that a match on the key's
+    // last part alone would find them first.
+    SettingBase* all[] = { &leftGain, &rightGain, &gain, &mode, &bare, &level, &balance };
+
+    class AppSettings : public SettingsBase
+    {
+    public:
+        static ReturnCode Load(const char* subtree = nullptr)
+        {
+            return SettingsBase::Load(all, subtree);
+        }
+    };
+
+    K_THREAD_STACK_DEFINE(flushStack, 2048);
+    K_WORK_DEFINE(slowSave, [](struct k_work*) { gain.Set(1); });
+
+    void WaitForAutoSave()
+    {
+        Clock::Sleep(AutoSavePeriod);
+    }
+
+    void* Setup()
+    {
+        zassert_equal(AppSettings::Load(), ReturnCode::Success);
+        return nullptr;
+    }
+
+    void Before(void*)
+    {
+        Storage::Clear();
+        zassert_equal(SettingsBase::ResetAll(), ReturnCode::Success);
+        Storage::Clear();
+    }
+}
+
+extern "C" int settings_backend_init()
+{
+    Storage::Register();
+    return 0;
+}
+
+SETTINGS_STATIC_HANDLER_DEFINE(app, "app", nullptr, SettingsBase::OnSet, nullptr, nullptr);
+
+// Its one setting's key is the whole of its name. Nothing handles "bare".
+SETTINGS_STATIC_HANDLER_DEFINE(mode, "mode", nullptr, SettingsBase::OnSet, nullptr, nullptr);
+
+ZTEST_SUITE(settings, nullptr, Setup, Before, nullptr, nullptr);
+
+ZTEST(settings, test_every_key_loads_its_own_value)
+{
+    Storage::Put("app/gain", 1);
+    Storage::Put("app/left/gain", 2);
+    Storage::Put("app/right/gain", 3);
+    Storage::Put("mode", 4);
+    Storage::Put("bare", 5);
+
+    zassert_equal(AppSettings::Load(), ReturnCode::Success);
+
+    zassert_equal(gain.Get(), 1);
+    zassert_equal(leftGain.Get(), 2);
+    zassert_equal(rightGain.Get(), 3);
+    zassert_equal(mode.Get(), 4);
+    zassert_equal(bare.Get(), 5);
+    zassert_true(bare.IsStored());
+    zassert_equal(level.Get(), Default);
+    zassert_false(level.IsStored());
+}
+
+ZTEST(settings, test_a_key_with_nothing_to_match_is_ignored)
+{
+    Storage::Put("app/other", 1);
+    Storage::Put("app/left", 2);
+    Storage::Put("bare/gain", 3);
+
+    zassert_equal(AppSettings::Load(), ReturnCode::Success);
+
+    for(auto* setting : Span<SettingBase*>(all))
+    {
+        zassert_false(setting->IsStored());
+    }
+
+    zassert_equal(gain.Get(), Default);
+}
+
+ZTEST(settings, test_a_subtree_loads)
+{
+    Storage::Put("app/gain", 1);
+    Storage::Put("app/left/gain", 2);
+    Storage::Put("mode", 3);
+
+    zassert_equal(AppSettings::Load("app"), ReturnCode::Success);
+
+    zassert_equal(gain.Get(), 1);
+    zassert_equal(leftGain.Get(), 2);
+    zassert_equal(mode.Get(), Default);
+}
+
+ZTEST(settings, test_settings_can_be_loaded_many_times)
+{
+    Storage::Put("app/gain", 1);
+
+    for(uint32_t i = 0; i < 10; i++)
+    {
+        zassert_equal(AppSettings::Load(), ReturnCode::Success);
+    }
+
+    zassert_equal(gain.Get(), 1);
+
+    // The auto-save still runs, and once at a time.
+    zassert_equal(level.Set(2), ReturnCode::Success);
+    WaitForAutoSave();
+    zassert_true(Storage::Get("app/level") == 2);
+    zassert_equal(Storage::Writes, 1);
+}
+
+ZTEST(settings, test_loading_keeps_a_value_waiting_to_be_saved)
+{
+    Storage::Put("app/level", 1);
+    zassert_equal(level.Set(2), ReturnCode::Success);
+
+    zassert_equal(AppSettings::Load(), ReturnCode::Success);
+    zassert_equal(level.Get(), 2);
+
+    zassert_equal(SettingsBase::FlushAll(), ReturnCode::Success);
+    zassert_true(Storage::Get("app/level") == 2);
+
+    // Saved now, so what's in storage counts again.
+    Storage::Put("app/level", 3);
+    zassert_equal(AppSettings::Load(), ReturnCode::Success);
+    zassert_equal(level.Get(), 3);
+}
+
+ZTEST(settings, test_a_value_set_during_its_save_is_saved_next)
+{
+    Storage::WriteTime = TimeSpan::FromMilliseconds(100);
+    zassert_equal(level.Set(1), ReturnCode::Success);
+
+    while(Storage::Writes == 0)
+    {
+        Clock::Sleep(TimeSpan::FromMilliseconds(10));
+    }
+
+    zassert_equal(level.Set(2), ReturnCode::Success);
+    WaitForAutoSave();
+
+    zassert_true(Storage::Get("app/level") == 2);
+    zassert_equal(Storage::Writes, 2);
+
+    // Nothing's waiting now.
+    zassert_equal(SettingsBase::FlushAll(), ReturnCode::Success);
+    zassert_equal(Storage::Writes, 2);
+}
+
+ZTEST(settings, test_a_reset_during_a_flush_takes_effect)
+{
+    constexpr TimeSpan Moment = TimeSpan::FromMilliseconds(10);
+
+    zassert_equal(level.Set(1), ReturnCode::Success);
+
+    // One save keeps storage busy, and a flush waits behind it with the value it's about to save.
+    Storage::WriteTime = TimeSpan::FromMilliseconds(100);
+    k_work_submit(&slowSave);
+    Clock::Sleep(Moment);
+
+    struct k_thread thread;
+    k_thread_create(&thread, flushStack, K_THREAD_STACK_SIZEOF(flushStack),
+        [](void*, void*, void*) { SettingsBase::FlushAll(); },
+        nullptr, nullptr, nullptr, K_LOWEST_APPLICATION_THREAD_PRIO, 0, K_NO_WAIT);
+    Clock::Sleep(Moment);
+
+    // This thread's priority is the higher, so it would get to storage first.
+    zassert_equal(level.Reset(), ReturnCode::Success);
+    zassert_ok(k_thread_join(&thread, K_SECONDS(1)));
+
+    zassert_equal(level.Get(), Default);
+    zassert_false(level.IsStored());
+    zassert_false(Storage::Get("app/level").HasValue());
+}
+
+ZTEST(settings, test_a_setting_that_cant_be_saved_doesnt_hold_up_the_rest)
+{
+    Storage::Failing = "app/level";
+    zassert_equal(level.Set(1), ReturnCode::Success);
+    zassert_equal(balance.Set(2), ReturnCode::Success);
+
+    WaitForAutoSave();
+    zassert_true(Storage::Get("app/balance") == 2);
+    zassert_false(Storage::Get("app/level").HasValue());
+
+    // It's still waiting, and saved once it can be.
+    Storage::Failing = StringLiteral();
+    zassert_equal(SettingsBase::FlushAll(), ReturnCode::Success);
+    zassert_true(Storage::Get("app/level") == 1);
+}
+
+ZTEST(settings, test_flushing_saves_at_once)
+{
+    zassert_equal(level.Set(1), ReturnCode::Success);
+    zassert_equal(balance.Set(2), ReturnCode::Success);
+    zassert_false(Storage::Get("app/level").HasValue());
+
+    Storage::Failing = "app/level";
+    zassert_not_equal(SettingsBase::FlushAll(), ReturnCode::Success);
+    zassert_true(Storage::Get("app/balance") == 2);
+
+    Storage::Failing = StringLiteral();
+    zassert_equal(SettingsBase::FlushAll(), ReturnCode::Success);
+    zassert_true(Storage::Get("app/level") == 1);
+}
+
+ZTEST(settings, test_resetting_goes_on_past_a_failure)
+{
+    zassert_equal(leftGain.Set(1), ReturnCode::Success);
+    zassert_equal(gain.Set(2), ReturnCode::Success);
+
+    Storage::Failing = "app/left/gain";
+    zassert_not_equal(SettingsBase::ResetAll(), ReturnCode::Success);
+
+    zassert_equal(leftGain.Get(), 1);
+    zassert_equal(gain.Get(), Default);
+    zassert_false(Storage::Get("app/gain").HasValue());
+}
