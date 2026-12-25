@@ -63,7 +63,8 @@ public:
         return ReturnCode::Success;
     }
 
-    // InvalidState if the timer is scheduled on a queue that hasn't been started, as it could never expire.
+    // InvalidState if the timer is scheduled on a queue that hasn't been started yet, which would drop its
+    // expiries. Start the queue first.
     ReturnCode Start(TimeSpan period, TimerMode mode = TimerMode::Single)
     {
         auto rc = Initialize();

@@ -28,7 +28,7 @@ public:
     Thread& operator=(Thread&&) = delete;
 
     // Ends the thread where it is if it's still running, as its stack is about to go. Join first if it may be
-    // holding a lock, or has work to finish.
+    // holding a lock, or has work to finish. A Thread that's a local of main() goes when main() returns.
     ~Thread()
     {
         if(_started)
