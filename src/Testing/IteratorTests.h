@@ -85,7 +85,8 @@ static_assert([]() constexpr
 
     return *found == 4 && *(found - 1) == 3 && copy.SequenceEquals(expected)
         && values.Get<0>() == 9 && values.Get<1>() == 9 && values.Get<2>() == 3
-        && std::ranges::find(values, 7) == values.end();
+        && std::ranges::find(values, 7) == values.end()
+        && std::ranges::find(values.AsSpan().Skip(1), 7) == values.end();
 }(), "The standard's algorithms failed on a temporary Span");
 
 static_assert([]() constexpr

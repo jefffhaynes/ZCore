@@ -13,6 +13,10 @@
 // An iterator over a run of elements, which it never leaves: a step past either end stops
 // at that end. It's a contiguous iterator, so the standard's algorithms and ranges take a
 // Span, a FixedSpan or an Array as they take a std::span.
+//
+// The end it stops at is that of the span it came from. An iterator from `data.Take(3)`
+// never gets to `data.end()`, so a loop or an algorithm given those two doesn't finish.
+// One from `data.Skip(3)` does get there, as the two spans end in the same place.
 template<typename T>
 class Iterator
 {
