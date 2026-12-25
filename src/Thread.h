@@ -21,8 +21,33 @@ public:
     {
     }
 
+    // Its thread runs on the stack in this object.
+    Thread(const Thread&) = delete;
+    Thread& operator=(const Thread&) = delete;
+    Thread(Thread&&) = delete;
+    Thread& operator=(Thread&&) = delete;
+
+    // Ends the thread where it is if it's still running, as its stack is about to go. Join first if it may be
+    // holding a lock, or has work to finish.
+    ~Thread()
+    {
+        if(_started)
+        {
+            k_thread_abort(&_thread);
+        }
+    }
+
+    // InvalidState if the thread is still running. It can be started again once it has finished.
     ReturnCode Start(Args... args)
     {
+        if(_started && k_thread_join(&_thread, TimeHelper::NoWait()) != 0)
+        {
+            return ReturnCode::InvalidState;
+        }
+
+        // Before it's created, since it can run, and be joined, before that returns.
+        _started = true;
+        _result = ReturnCode::Success;
         _args = std::forward_as_tuple(args...);
 
         auto id = k_thread_create(&_thread, 
@@ -33,6 +58,8 @@ public:
         return id == nullptr ? ReturnCode::InvalidOperation : ReturnCode::Success;
     }
 
+    // Waits for the thread to finish and gives what its entry point returned. InvalidState if it was never
+    // started.
     ReturnCode Join()
     {
         return Join(TimeHelper::Forever());
@@ -56,6 +83,8 @@ private:
     std::tuple<Args...> _args;
 
     struct k_thread _thread;
+    bool _started = false;
+    ReturnCode _result = ReturnCode::Success;
 
     static_assert(sizeof...(Args) < 3);
 
@@ -63,15 +92,15 @@ private:
     {
         if constexpr (sizeof...(Args) == 0)
         {
-            _entryPoint();
+            _result = _entryPoint();
         }
         else if constexpr (sizeof...(Args) == 1)
         {
-            _entryPoint(std::get<0>(_args));
+            _result = _entryPoint(std::get<0>(_args));
         }
         else if constexpr (sizeof...(Args) == 2)
         {
-            _entryPoint(std::get<0>(_args), std::get<1>(_args));
+            _result = _entryPoint(std::get<0>(_args), std::get<1>(_args));
         }
     }
 
@@ -83,7 +112,12 @@ private:
 
     ReturnCode Join(k_timeout_t timeout)
     {
+        if(!_started)
+        {
+            return ReturnCode::InvalidState;
+        }
+
         auto err = k_thread_join(&_thread, timeout);
-        return ErrorConverter::Convert(err);
+        return err == 0 ? _result : ErrorConverter::Convert(err);
     }
 };
