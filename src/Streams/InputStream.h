@@ -16,6 +16,12 @@ public:
         return false;
     }
 
+    // What a timed read returns when the stream ends before filling it.
+    virtual constexpr ReturnCode GetEndOfStreamError()
+    {
+        return ReturnCode::InvalidLength;
+    }
+
     // From a live source this always returns Timeout, once nothing has arrived for that long.
     ReturnCode CopyTo(OutputStream& stream, TimeSpan timeout = DefaultTimeout)
     {
@@ -94,7 +100,7 @@ public:
             {
                 if (IsEndOfStream())
                 {
-                    return ReturnCode::InvalidLength;
+                    return GetEndOfStreamError();
                 }
 
                 // The clock is read only when waiting, so reads that don't wait stay constexpr.

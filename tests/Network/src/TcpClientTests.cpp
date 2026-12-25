@@ -2,8 +2,12 @@
 #include <zephyr/net/net_pkt.h>
 #include <zephyr/ztest.h>
 #include "Clock.h"
+#include "Crc.h"
 #include "NetworkInterface.h"
 #include "Peer.h"
+#include "Streams/BoundedInputStream.h"
+#include "Streams/CrcInputStream.h"
+#include "Streams/StreamReader.h"
 #include "TcpListener.h"
 
 namespace
@@ -91,6 +95,38 @@ ZTEST(tcp_client, test_data_arrives_until_the_peer_closes)
     zassert_equal(client.Read(received.Take(1), Patience), ReturnCode::Disconnected);
     zassert_true(client.IsEndOfStream());
     zassert_equal(peer.Join(), ReturnCode::Success);
+}
+
+ZTEST(tcp_client, test_the_peer_closing_is_the_same_error_through_a_stream)
+{
+    TcpListener listener(Port);
+    zassert_equal(listener.Start(), ReturnCode::Success);
+
+    TcpClient client;
+    TcpClient connection;
+    zassert_equal(client.Connect(Server), ReturnCode::Success);
+    zassert_equal(listener.Accept(connection, Patience), ReturnCode::Success);
+
+    zassert_equal(connection.Write(sent.Take(3)), ReturnCode::Success);
+    zassert_equal(connection.Close(), ReturnCode::Success);
+
+    InputStream& stream = client;
+    zassert_equal(stream.Read(received.Take(4), Patience), ReturnCode::Disconnected);
+
+    StreamReader reader(stream);
+    uint32_t value = 0;
+    zassert_equal(reader.Read(value, Patience), ReturnCode::Disconnected);
+    zassert_equal(reader.Advance(1, Patience), ReturnCode::Disconnected);
+
+    Crc8<> crc;
+    CrcInputStream checked(stream, crc);
+    zassert_equal(checked.Read(received.Take(1), Patience), ReturnCode::Disconnected);
+
+    BoundedInputStream bounded(stream, 1);
+    zassert_equal(bounded.Read(received.Take(1), Patience), ReturnCode::Disconnected);
+
+    BoundedInputStream finished(stream, 0);
+    zassert_equal(finished.Read(received.Take(1), Patience), ReturnCode::InvalidLength, "its own end, not the peer's");
 }
 
 ZTEST(tcp_client, test_a_quiet_peer_times_out)

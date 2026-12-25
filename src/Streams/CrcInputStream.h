@@ -27,6 +27,11 @@ public:
         return _stream.IsEndOfStream();
     }
 
+    constexpr ReturnCode GetEndOfStreamError() override
+    {
+        return _stream.GetEndOfStreamError();
+    }
+
 private:
     InputStream& _stream;
     ICrc& _crc;

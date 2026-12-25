@@ -140,7 +140,7 @@ public:
 
             if(_isEndOfStream)
             {
-                return ReturnCode::Disconnected;
+                return GetEndOfStreamError();
             }
 
             rc = WaitForData(timeout - (Clock::GetUptime() - start));
@@ -153,6 +153,11 @@ public:
     bool IsEndOfStream() override
     {
         return _isEndOfStream;
+    }
+
+    ReturnCode GetEndOfStreamError() override
+    {
+        return ReturnCode::Disconnected;
     }
 
     ReturnCode Write(Span<const uint8_t> data) override
