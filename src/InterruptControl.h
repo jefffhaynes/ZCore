@@ -25,6 +25,11 @@ public:
         irq_enable(irq);
     }
 
+    static bool IsEnabled(int irq)
+    {
+        return irq_is_enabled(irq);
+    }
+
     static bool IsIsr()
     {
         return k_is_in_isr();

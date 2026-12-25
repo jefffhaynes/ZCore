@@ -1,5 +1,7 @@
 #pragma once
 
+#include <atomic>
+#include <type_traits>
 #include "ReturnCode.h"
 #include "Array.h"
 
@@ -22,8 +24,16 @@ public:
         {
             if(entry.callback == nullptr)
             {
-                entry.callback = callback;
+                // An interrupt can invoke the handler at any point here, and takes the entry as ready once
+                // it has a callback.
                 entry.context = context;
+
+                if(!std::is_constant_evaluated())
+                {
+                    std::atomic_thread_fence(std::memory_order_release);
+                }
+
+                entry.callback = callback;
                 return ReturnCode::Success;
             }
         }

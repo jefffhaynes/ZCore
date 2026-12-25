@@ -31,6 +31,12 @@ public:
     {
     }
 
+    // The driver's list of callbacks points at this object.
+    Gpio(const Gpio&) = delete;
+    Gpio& operator=(const Gpio&) = delete;
+    Gpio(Gpio&&) = delete;
+    Gpio& operator=(Gpio&&) = delete;
+
     ReturnCode Configure(GpioDirection direction)
     {
         if(_configured)

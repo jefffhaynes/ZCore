@@ -7,7 +7,8 @@
 #include "TimeSpan.h"
 
 // A hardware watchdog, through Zephyr's watchdog API: resets the SoC unless
-// Feed() comes within the timeout. A core halted by the debugger pauses it.
+// Feed() comes within the timeout. A core halted by the debugger pauses it,
+// except on SoCs whose driver can't, such as the STM32WB0.
 // On some SoCs (nRF, for one) it can't be stopped or reconfigured once
 // started, and it keeps counting through a soft reset, so whatever runs next
 // has to feed it too: MCUboot, while it swaps, with CONFIG_BOOT_WATCHDOG_FEED,
@@ -39,6 +40,12 @@ public:
         CHECK_RETURN_CODE(rc);
 
         auto err = wdt_setup(GetDevice(), WDT_OPT_PAUSE_HALTED_BY_DBG);
+
+        if(err == -ENOTSUP)
+        {
+            err = wdt_setup(GetDevice(), 0);
+        }
+
         rc = ErrorConverter::Convert(err);
         CHECK_RETURN_CODE(rc);
 

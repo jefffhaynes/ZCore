@@ -10,6 +10,12 @@ public:
         mutex.Lock();
     }
 
+    // A copy would unlock the mutex twice.
+    Lock(const Lock&) = delete;
+    Lock& operator=(const Lock&) = delete;
+    Lock(Lock&&) = delete;
+    Lock& operator=(Lock&&) = delete;
+
     ~Lock()
     {
         _mutex.Unlock();

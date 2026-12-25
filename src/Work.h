@@ -19,6 +19,12 @@ public:
     {
     }
 
+    // The kernel's queue points at this object while it waits there, and a copy would run the original's handler.
+    Work(const Work&) = delete;
+    Work& operator=(const Work&) = delete;
+    Work(Work&&) = delete;
+    Work& operator=(Work&&) = delete;
+
     ~Work()
     {
         auto rc = CancelSync();
@@ -51,6 +57,12 @@ public:
 
         auto err = k_work_submit(&_container.CallbackContext);
         return ErrorConverter::Convert(err);
+    }
+
+    // False until its own queue has been started. The system work queue always has been.
+    bool IsQueueStarted() const
+    {
+        return _queue == nullptr || _queue->IsStarted();
     }
 
     // Takes the work off the queue if it's waiting there. Unlike CancelSync it doesn't wait for a
