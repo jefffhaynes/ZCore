@@ -104,9 +104,6 @@ public:
 #endif
     }
 
-    // Nothing more is taken from the UART while the receive queue is full. Over USB, and with hardware flow
-    // control, the other end then waits until there's been a read. Without flow control it goes on sending,
-    // and what the UART has no room for itself is lost.
     ReturnCode Read(Span<uint8_t> data, uint32_t& read) override
     {
         auto rc = Initialize();
@@ -267,7 +264,6 @@ private:
         }
     }
 
-    // Takes no more from the driver than there's room for. The rest stays with it.
     ReturnCode Receive()
     {
         Array<uint8_t, 64> buffer;
@@ -295,14 +291,13 @@ private:
         return _work.Run();
     }
 
-    // With no room it also turns the receive interrupt off, which would otherwise fire until there was some.
-    // The next Read turns it back on. The transmit interrupt can still find data to read meanwhile.
     uint32_t GetReceiveRoom()
     {
         CriticalSection cs;
 
         if (_rxQueue.IsFull())
         {
+            // Left on, the interrupt would fire until there was room. The next Read turns it back on.
             uart_irq_rx_disable(GetDevice());
             _isReceivePaused = true;
         }

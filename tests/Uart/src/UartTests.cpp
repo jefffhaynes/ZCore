@@ -88,7 +88,7 @@ namespace
             (void) _arrived.Discard(_arrived.GetCount());
         }
 
-        // What the other end sends. It waits here until it's read, as with flow control.
+        // Data from the other end, which waits here until it's read.
         void Arrive(Span<const uint8_t> data)
         {
             zassert_equal(_arrived.Enqueue(data), ReturnCode::Success);
@@ -101,7 +101,6 @@ namespace
 
         int Read(Span<uint8_t> data)
         {
-            // Zephyr doesn't say what a driver does then.
             zassert_false(data.IsEmpty(), "asked for nothing");
 
             uint32_t read = 0;
@@ -243,7 +242,7 @@ namespace
         wire.IsReceiveInterruptOn = false;
     }
 
-    // Whether or not the receive interrupt is on, as the nRF and STM32 drivers have it.
+    // True even with the receive interrupt off, as on nRF and STM32.
     int IsReceiveReady(const struct device*)
     {
         return wire.HasArrived();
@@ -370,7 +369,6 @@ namespace
         k_yield();
     }
 
-    // Reads all there is each time it's told that data was received.
     struct Receiver
     {
         Uart& Port;
@@ -897,7 +895,7 @@ ZTEST(uart, test_nothing_received_is_lost_while_the_queue_is_full)
     zassert_equal(uart.Initialize(), ReturnCode::Success);
     wire.Arrive(data);
 
-    // Read in pieces that leave the queue with less and with more room than the UART has to give at a time.
+    // Both less and more than the UART gives at a time.
     for(uint32_t piece : { 1, 5, 16, 63, 64, 65, 300, 512, 512, 512 })
     {
         zassert_true(wire.Run() < 10000, "interrupted forever");
@@ -952,7 +950,6 @@ ZTEST(uart, test_a_handler_gets_everything_however_fast_it_arrives)
     zassert_true(receiver.Data.SequenceEquals(data), "received something else");
 }
 
-// The transmit interrupt goes on with the receive one off, and finds that there's data to read.
 ZTEST(uart, test_sending_goes_on_while_the_receive_queue_is_full)
 {
     Uart uart(DEVICE_GET(wire));
