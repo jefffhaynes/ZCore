@@ -8,6 +8,7 @@ class DirectoryEntry
 {
 public:
     // Points into the entry, so reading another into it changes this too.
+    // In an app with FAT but not CONFIG_FS_FATFS_LFN, a littlefs name is cut to 12 characters.
     constexpr String GetName() const
     {
         return String::FromNullTerminated(_entry.name);
