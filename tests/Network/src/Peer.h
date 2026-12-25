@@ -16,7 +16,7 @@ public:
     ~Peer()
     {
         // Only so the work has finished. A test that minds how it went has asked already.
-        static_cast<void>(Join());
+        (void) Join();
     }
 
     // What the work came to, once it has finished. InvalidState if the Peer before is still at its own.
