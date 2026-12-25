@@ -12,8 +12,14 @@ public:
         return ErrorConverter::Convert(err);
     }
 
+    bool IsStarted() const
+    {
+        return _started;
+    }
+
 protected:
     k_work_q _queue = {};
+    bool _started = false;
 };
 
 // A work queue on its own thread, for work that can't wait behind the system work queue. Pass it
@@ -58,5 +64,4 @@ private:
     K_KERNEL_STACK_MEMBER(_stack, StackSize);
     int _priority;
     const char* _name;
-    bool _started = false;
 };
