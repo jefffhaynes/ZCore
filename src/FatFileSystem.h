@@ -16,9 +16,8 @@
 // '/' and ':'. A card whose devicetree node has disk-name = "SD" is mounted at "/SD:", and a file
 // on it is "/SD:/log.txt".
 //
-// The disk is turned off whenever this isn't mounted, so a card can be changed then, and the next
-// mount starts the one that's there. After a card was changed while this was mounted, unmount it
-// and mount it again. Nothing else can be using the disk.
+// The disk is on only while this is mounted, so a card can be changed when it isn't. After one was
+// changed while this was mounted, unmount and mount again. Nothing else can be using the disk.
 //
 // File names are 8.3 unless CONFIG_FS_FATFS_LFN is set. Cards over 32 GB are sold formatted as
 // exFAT, which needs CONFIG_FS_FATFS_EXFAT.
@@ -39,15 +38,27 @@ public:
 
     // Never formats: a disk with no FAT file system on it may hold something else, and gets
     // NotFound. So does a mount point that names no disk. IoError if the disk can't be read, as
-    // when there's no card, and Busy if the disk is mounted already.
+    // when there's no card, and Busy if it's mounted already, by this or another object.
     ReturnCode Mount()
     {
+        if(IsMountPointUsed())
+        {
+            return ReturnCode::Busy;
+        }
+
+        auto rc = TurnDiskOn();
+        CHECK_RETURN_CODE(rc);
+
         // FatFs finds the disk by the mount point, so there's no storage to name.
         auto err = FileSystemBase::Mount(&_data, nullptr, FS_MOUNT_FLAG_NO_FORMAT);
 
-        // Busy means the disk is mounted, and has to stay on.
-        if(err < 0 && err != -EBUSY)
+        if(err < 0)
         {
+            // FatFs keeps its pointer to _data even so, and would write there at the next mount or
+            // format, when this may be gone. Zephyr has no call for letting go of it, as there's
+            // nothing mounted for it to unmount. The error is for a volume FatFs doesn't have.
+            static_cast<void>(f_mount(nullptr, GetVolume(), 0));
+
             TurnDiskOff();
         }
 
@@ -55,7 +66,7 @@ public:
     }
 
     // Close the files on it first: one left open can't be used again, even once this is mounted
-    // again.
+    // again. This works without the card too.
     ReturnCode Unmount()
     {
         auto err = FileSystemBase::Unmount();
@@ -70,18 +81,19 @@ public:
 
 #if defined(CONFIG_FILE_SYSTEM_MKFS)
     // Erases the disk and puts an empty FAT file system on it, with no partition table.
-    // InvalidState while it's mounted.
+    // InvalidState while it's mounted, by this or another object.
     ReturnCode Format()
     {
-        if(IsMounted())
+        if(IsMountPointUsed())
         {
             return ReturnCode::InvalidState;
         }
 
-        // FatFs takes the volume as the mount point is without its '/', and Zephyr passes on the
-        // address of that text as a number. The text is a literal's, so it ends in a null.
-        auto volume = GetMountPoint().Skip(1);
-        auto err = fs_mkfs(FS_FATFS, reinterpret_cast<uintptr_t>(volume.GetData()), nullptr, 0);
+        auto rc = TurnDiskOn();
+        CHECK_RETURN_CODE(rc);
+
+        // Zephyr passes on the address of the volume's name as a number.
+        auto err = fs_mkfs(FS_FATFS, reinterpret_cast<uintptr_t>(GetVolume()), nullptr, 0);
 
         TurnDiskOff();
 
@@ -112,35 +124,81 @@ private:
         return ErrorConverter::Convert(err);
     }
 
-    // Zephyr counts those using a disk, and turns it off when the last one is done. FatFs is
-    // still counted after a mount that failed, and after formatting, so the disk would stay on and
-    // a card put in later would never be started. This turns it off whatever the count.
+    // What FatFs calls the volume: the mount point without its '/'. The text is a literal's, so it
+    // ends in a null.
+    const char* GetVolume() const
+    {
+        return GetMountPoint().Skip(1).GetData();
+    }
+
+    // Whether Zephyr has a file system mounted here, whichever object it was mounted through.
+    bool IsMountPointUsed() const
+    {
+        int index = 0;
+        const char* used = nullptr;
+
+        // Steps the index each time, and fails after the last.
+        while(fs_readmount(&index, &used) == 0)
+        {
+            if(GetMountPoint().SequenceEquals(String::FromNullTerminated(used)))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // Zephyr counts those using a disk, starts it for the first and stops it after the last. FatFs
+    // can't be left to do that alone. It counts itself again each time it finds the card gone, but
+    // is discounted once, when it's unmounted. After a mount that failed, or after formatting, it
+    // isn't discounted at all. The count then never gets back to 0, and the next card put in is
+    // never started.
+    //
+    // So this starts the disk before FatFs uses it, and stops it afterwards whatever the count.
+    ReturnCode TurnDiskOn()
+    {
+        FilePath disk;
+        auto rc = GetDisk(disk);
+        CHECK_RETURN_CODE(rc);
+
+        // Some drivers give a positive status rather than an error when there's no card.
+        if(disk_access_ioctl(disk.GetData(), DISK_IOCTL_CTRL_INIT, nullptr) == 0)
+        {
+            return ReturnCode::Success;
+        }
+
+        // Every disk has a status, on or off, so it's an error only if there's no such disk.
+        return disk_access_status(disk.GetData()) < 0 ? ReturnCode::NotFound : ReturnCode::IoError;
+    }
+
+    // Only after TurnDiskOn succeeded: not every driver can stop a disk that it never started.
     void TurnDiskOff()
     {
-        // The disk's name is the mount point without its '/' and ':'.
-        auto volume = GetMountPoint().Skip(1);
-
-        if(volume.IsEmpty())
-        {
-            return;
-        }
-
         FilePath disk;
 
-        if(disk.Set(volume.Take(volume.GetLength() - 1)) != ReturnCode::Success)
+        if(GetDisk(disk) != ReturnCode::Success)
         {
             return;
         }
 
-        // A disk that was never started has nothing to turn off, and not every driver takes
-        // being told to.
-        if(disk_access_status(disk.GetData()) != DISK_STATUS_OK)
-        {
-            return;
-        }
-
+        // Succeeds even if the driver reports a failure, as it may when the card is gone.
         bool force = true;
         auto err = disk_access_ioctl(disk.GetData(), DISK_IOCTL_CTRL_DEINIT, &force);
         Debug::WriteIfError(ErrorConverter::Convert(err));
+    }
+
+    // The disk's name is what the mount point has between its '/' and ':'.
+    ReturnCode GetDisk(FilePath& disk) const
+    {
+        auto volume = GetMountPoint().Skip(1);
+        auto end = volume.IndexOf(':');
+
+        if(end < 0)
+        {
+            return ReturnCode::NotFound;
+        }
+
+        return disk.Set(volume.Take(static_cast<uint32_t>(end)));
     }
 };

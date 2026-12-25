@@ -21,7 +21,7 @@
 
 // A littlefs file system in a flash partition, at a mount point such as "/files". It needs
 // CONFIG_FILE_SYSTEM_LITTLEFS and CONFIG_FLASH_MAP. The partition is given by its id, which is
-// FIXED_PARTITION_ID(files_partition) for the devicetree node labeled files_partition.
+// DT_FIXED_PARTITION_ID(DT_NODELABEL(files_partition)) for the devicetree node labeled files_partition.
 template<uint8_t PartitionId>
 class LittleFileSystem : public FileSystemBase
 {
@@ -40,17 +40,27 @@ public:
 
     // Formats the partition if it holds no file system. That would erase any settings kept there,
     // so an app that mounts the partition its settings are in doesn't compile. Busy if the
-    // partition is mounted already.
+    // partition is mounted already, by this or another object.
     ReturnCode Mount()
     {
         static_assert(PartitionId != ZCORE_SETTINGS_PARTITION_ID,
             "Mounting would erase the settings, which are in the same partition. Use another for the files.");
 
+        if(_isPartitionMounted)
+        {
+            return ReturnCode::Busy;
+        }
+
         // Zephyr's littlefs takes the partition's id in the place of a pointer.
         auto* storage = reinterpret_cast<void*>(static_cast<uintptr_t>(PartitionId));
 
         auto err = FileSystemBase::Mount(&GetData(), storage, 0);
-        return ErrorConverter::Convert(err);
+        auto rc = ErrorConverter::Convert(err);
+        CHECK_RETURN_CODE(rc);
+
+        _isPartitionMounted = true;
+
+        return ReturnCode::Success;
     }
 
     // Close the files on it first: one left open can't be used again, even once this is mounted
@@ -58,13 +68,22 @@ public:
     ReturnCode Unmount()
     {
         auto err = FileSystemBase::Unmount();
-        return ErrorConverter::Convert(err);
+        auto rc = ErrorConverter::Convert(err);
+        CHECK_RETURN_CODE(rc);
+
+        _isPartitionMounted = false;
+
+        return ReturnCode::Success;
     }
 
 private:
+    // Whether any object has this partition mounted. Zephyr can't be left to refuse a second mount:
+    // at another mount point it refuses the first try, but that clears its record that the
+    // partition is in use, and it takes the next. The two would then write over each other.
+    static inline bool _isPartitionMounted = false;
+
     // The buffers littlefs works in, of the sizes set in Kconfig. Zephyr's macro declares them as
-    // statics, which a function can hold and a class can't. There's one set for each partition,
-    // and Zephyr refuses to mount with a set that's in use.
+    // statics, which a function can hold and a class can't. There's one set for each partition.
     static struct fs_littlefs& GetData()
     {
         FS_LITTLEFS_DECLARE_DEFAULT_CONFIG(data);

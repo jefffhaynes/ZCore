@@ -25,7 +25,8 @@ namespace
 
     // A second littlefs, in a partition and at a mount point of its own. Constant-initialized, so
     // it's ready before any constructor has run.
-    constinit LittleFileSystem<FIXED_PARTITION_ID(slot1_partition)> other("/other");
+    using OtherFileSystem = LittleFileSystem<DT_FIXED_PARTITION_ID(DT_NODELABEL(slot1_partition))>;
+    constinit OtherFileSystem other("/other");
 
     constexpr StringLiteral Setting = "files/value";
     constexpr uint32_t SettingValue = 42;
@@ -159,8 +160,8 @@ namespace
     void* Setup()
     {
         Erase(DT_FIXED_PARTITION_ID(ZCORE_FILE_PARTITION));
-        Erase(FIXED_PARTITION_ID(storage_partition));
-        Erase(FIXED_PARTITION_ID(slot1_partition));
+        Erase(DT_FIXED_PARTITION_ID(DT_NODELABEL(storage_partition)));
+        Erase(DT_FIXED_PARTITION_ID(DT_NODELABEL(slot1_partition)));
 
         zassert_ok(settings_subsys_init());
         zassert_ok(settings_save_one(Setting.GetData(), &SettingValue, sizeof(SettingValue)));
@@ -383,8 +384,10 @@ ZTEST(files, test_mounting_twice_is_refused)
     zassert_equal(other.Mount(), ReturnCode::Busy);
     zassert_equal(FileSystem::Mount(), ReturnCode::Busy);
 
-    // The same partition at another mount point.
-    LittleFileSystem<FIXED_PARTITION_ID(slot1_partition)> elsewhere("/elsewhere");
+    // The same partition at another mount point. Zephyr refuses that once, and then forgets that
+    // the partition is in use.
+    OtherFileSystem elsewhere("/elsewhere");
+    zassert_equal(elsewhere.Mount(), ReturnCode::Busy);
     zassert_equal(elsewhere.Mount(), ReturnCode::Busy);
     zassert_false(elsewhere.IsMounted());
 
@@ -394,7 +397,7 @@ ZTEST(files, test_mounting_twice_is_refused)
 ZTEST(files, test_a_file_system_unmounts_when_its_destroyed)
 {
     {
-        LittleFileSystem<FIXED_PARTITION_ID(slot1_partition)> local("/other");
+        OtherFileSystem local("/other");
         zassert_equal(local.Mount(), ReturnCode::Success);
     }
 
