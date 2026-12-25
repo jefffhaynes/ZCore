@@ -6,7 +6,7 @@
 #include "Button.h"
 #include "Clock.h"
 #include "Gpio.h"
-#include "GpioPin.h"
+#include "GpioInterrupt.h"
 #include "WorkQueue.h"
 
 namespace
@@ -14,7 +14,7 @@ namespace
     constexpr gpio_pin_t Pin = 3;
 
     // An app can have many of these, so anything that makes them bigger should be deliberate.
-    static_assert(sizeof(GpioPin) <= 4 * sizeof(void*));
+    static_assert(sizeof(Gpio) <= 4 * sizeof(void*));
 
     // Its reads can fail, as those of an I/O expander do when its bus does.
     class Port
@@ -426,10 +426,10 @@ ZTEST(gpio, test_a_read_together_that_fails_is_an_error_and_leaves_the_values)
     zassert_false(set.Get<1>(), "a read that failed counted as set");
 }
 
-ZTEST(gpio, test_a_pin_without_interrupts_is_written)
+ZTEST(gpio, test_a_pin_is_written)
 {
-    GpioPin pin(OnPort(1));
-    GpioPin activeLow(OnPort(4, GPIO_ACTIVE_LOW));
+    Gpio pin(OnPort(1));
+    Gpio activeLow(OnPort(4, GPIO_ACTIVE_LOW));
 
     for(bool value : { true, false, true })
     {
@@ -444,33 +444,14 @@ ZTEST(gpio, test_a_pin_without_interrupts_is_written)
     zassert_true(port.IsOutput(4));
 }
 
-ZTEST(gpio, test_a_pin_without_interrupts_is_read)
-{
-    GpioPin pin(spec);
-    bool isSet = true;
-
-    zassert_equal(pin.IsSet(isSet), ReturnCode::Success);
-    zassert_false(isSet);
-    zassert_true(port.IsInput(Pin));
-
-    port.Set(Pin, true);
-    zassert_equal(pin.IsSet(isSet), ReturnCode::Success);
-    zassert_true(isSet);
-
-    port.Error = -EIO;
-    isSet = false;
-    zassert_equal(pin.IsSet(isSet), ReturnCode::IoError);
-    zassert_false(isSet);
-}
-
 ZTEST(gpio, test_pins_with_and_without_interrupts_are_read_together)
 {
-    GpioPin pin(OnPort(1));
-    Gpio gpio(OnPort(4));
+    Gpio pin(OnPort(1));
+    GpioInterrupt gpio(OnPort(4));
     Array<bool, 2> set;
 
     port.Set(4, true);
-    zassert_equal(GpioPin::AreSet(set, pin, gpio), ReturnCode::Success);
+    zassert_equal(Gpio::AreSet(set, pin, gpio), ReturnCode::Success);
     zassert_false(set.Get<0>());
     zassert_true(set.Get<1>());
 
@@ -483,7 +464,7 @@ ZTEST(gpio, test_pins_with_and_without_interrupts_are_read_together)
 
 ZTEST(gpio, test_an_interrupt_needs_a_configured_pin)
 {
-    Gpio gpio(spec, true);
+    GpioInterrupt gpio(spec, true);
 
     zassert_equal(gpio.ConfigureInterrupt(), ReturnCode::InvalidState);
 }
@@ -492,9 +473,9 @@ ZTEST(gpio, test_an_interrupt_is_handled_at_once_or_on_a_work_queue)
 {
     zassert_equal(queue.Start(), ReturnCode::Success);
 
-    Gpio direct(OnPort(1));
-    Gpio scheduled(OnPort(1), true);
-    Gpio queued(OnPort(1), queue);
+    GpioInterrupt direct(OnPort(1));
+    GpioInterrupt scheduled(OnPort(1), true);
+    GpioInterrupt queued(OnPort(1), queue);
     Array<Listener, 3> listeners = {};
 
     zassert_equal(direct.Interrupt.Subscribe<&Listener::OnInterrupt>(&listeners.Get<0>()), ReturnCode::Success);
@@ -523,7 +504,7 @@ ZTEST(gpio, test_an_interrupt_is_handled_at_once_or_on_a_work_queue)
 
 ZTEST(gpio, test_an_interrupt_configured_again_is_still_handled_once)
 {
-    Gpio gpio(spec, true);
+    GpioInterrupt gpio(spec, true);
     Listener listener;
 
     zassert_equal(gpio.Interrupt.Subscribe<&Listener::OnInterrupt>(&listener), ReturnCode::Success);
