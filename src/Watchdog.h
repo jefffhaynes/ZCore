@@ -8,7 +8,6 @@
 
 // Resets the SoC unless Feed() comes within the timeout. On some SoCs (nRF, for one) it keeps
 // counting through a soft reset, so the bootloader has to feed it too.
-// ThreadWatchdog watches several threads.
 class Watchdog : public Device
 {
 public:

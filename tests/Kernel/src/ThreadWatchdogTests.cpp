@@ -15,7 +15,6 @@ namespace
     constexpr TimeSpan PastTimeout = TimeSpan::FromMilliseconds(500);
     constexpr TimeSpan NeverInATest = TimeSpan::FromMinutes(10);
 
-    // Notes what the task watchdog did with it.
     struct FakeHardware
     {
         int InstallError;
@@ -69,7 +68,6 @@ namespace
     DEVICE_DEFINE(fake_thread_watchdog, "fake_thread_watchdog", nullptr, nullptr, nullptr, nullptr, POST_KERNEL, 0,
         &hardwareApi);
 
-    // Not ready.
     DEVICE_DEFINE(broken_thread_watchdog, "broken_thread_watchdog", FailToStart, nullptr, nullptr, nullptr,
         POST_KERNEL, 0, &hardwareApi);
 
@@ -94,7 +92,6 @@ namespace
         return ReturnCode::InvalidOperation;
     }
 
-    // Returns, so that the tests go on.
     void CountRestart()
     {
         restarts++;
@@ -210,7 +207,6 @@ ZTEST(thread_watchdog, test_a_feed_that_meets_the_timer_hangs_nothing)
     zassert_true(elapsed > HardwareFeed && elapsed < NearTimeout, "the timer didn't expire during the feed");
     zassert_equal(hangs, 0, "named a thread that still had time");
 
-    // And it's still watched.
     Clock::Sleep(PastTimeout);
     zassert_true(hangs > 0);
     zassert_true(hung == String("near its timeout"));
@@ -239,7 +235,6 @@ ZTEST(thread_watchdog, test_a_stopped_channel_isnt_watched)
     Clock::Sleep(PastTimeout);
     zassert_equal(hangs, 0);
 
-    // Watched again from its next feed.
     zassert_equal(channel.Feed(), ReturnCode::Success);
     Clock::Sleep(PastTimeout);
 
@@ -275,7 +270,6 @@ ZTEST(thread_watchdog, test_a_channel_too_many_is_refused)
     zassert_equal(five.Feed(), ReturnCode::OutOfMemory);
     zassert_equal(five.Feed(), ReturnCode::OutOfMemory, "asked again");
 
-    // A stop makes room.
     one.Stop();
     zassert_equal(five.Feed(), ReturnCode::Success);
     zassert_equal(one.Feed(), ReturnCode::OutOfMemory);
@@ -291,7 +285,6 @@ ZTEST(thread_watchdog, test_a_timeout_it_cant_keep_is_refused)
         zassert_equal(channel.Feed(), ReturnCode::InvalidArgument);
     }
 
-    // Under a millisecond becomes a whole one.
     for(auto timeout : { TimeSpan::FromDays(49), TimeSpan::FromMicroseconds(1) })
     {
         ThreadWatchdog::Channel channel("kept", timeout);

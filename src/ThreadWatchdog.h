@@ -15,18 +15,17 @@
 #error "ThreadWatchdog needs CONFIG_TASK_WDT"
 #endif
 
-// Restarts the SoC when a watched thread stops feeding its Channel, through Zephyr's task watchdog.
-// Zephyr 4.3 doesn't check that the hardware watchdog started, and it doesn't where the driver can't
-// pause under a debugger, as on the STM32WB0.
+// Restarts the SoC when a watched thread stops feeding its Channel. Zephyr 4.3 doesn't report hardware
+// that fails to start, as an STM32WB0's does because it can't pause under a debugger.
 class ThreadWatchdog
 {
 public:
     typedef void (*RestartHandler)();
 
-    // The hung thread's channel name. Raised in an interrupt, just before the restart.
+    // Gives the channel's name, in an interrupt, just before the restart.
     static inline EventHandler<StringLiteral> Hung;
 
-    // `hardware` can be null. It can't be a Watchdog's as well.
+    // `hardware` can be null, and can't be a Watchdog's as well.
     static ReturnCode Start(const struct device* hardware = nullptr, RestartHandler restart = Restart)
     {
         if(restart == nullptr)
@@ -44,8 +43,8 @@ public:
             return ReturnCode::NotSupported;
         }
 
-        // Zephyr would install a second timeout. It also keeps hardware that refused its timeout, and a
-        // start without hardware would then run it with none set, which can reset the SoC at once.
+        // Zephyr keeps hardware that refused its timeout. Starting without any would then run that with no
+        // timeout set, which can reset the SoC at once.
         if(!atomic_cas(&_state, NotStarted, Starting) &&
             (hardware == nullptr || !atomic_cas(&_state, Refused, Starting)))
         {
@@ -74,7 +73,6 @@ public:
         {
         }
 
-        // The task watchdog points at this one.
         Channel(const Channel&) = delete;
         Channel& operator=(const Channel&) = delete;
         Channel(Channel&&) = delete;
@@ -85,7 +83,7 @@ public:
             Stop();
         }
 
-        // A no-op until Start(). OutOfMemory if CONFIG_TASK_WDT_CHANNELS are all taken.
+        // A no-op until Start().
         ReturnCode Feed()
         {
             // Before Zephyr notes its own, so that OnHang can't take a real hang for a wrong one.
@@ -110,7 +108,6 @@ public:
             return ReturnCode::Success;
         }
 
-        // Unwatched until the next Feed().
         void Stop()
         {
             if(_id >= 0)
@@ -154,7 +151,6 @@ public:
                 return;
             }
 
-            // It restarts whatever the subscribers return.
             (void) Hung.Invoke(channel->_name);
             _restart();
         }

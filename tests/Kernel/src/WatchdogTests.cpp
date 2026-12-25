@@ -5,7 +5,6 @@
 
 namespace
 {
-    // Notes how it was set up.
     struct FakeWatchdog
     {
         bool CanPause;
