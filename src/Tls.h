@@ -55,7 +55,8 @@ struct TlsOptions
     int Tag = None;
 
     // Checked against the server's certificate, and sent so a shared address serves the right one.
-    // Empty leaves the name unchecked.
+    // Empty leaves the name unchecked: any server with a certificate from a trusted authority will do. The
+    // text isn't copied, so it must outlive whatever these options are given to.
     String HostName;
 
     constexpr TlsOptions()
@@ -83,6 +84,13 @@ struct TlsOptions
 
         if(HostName.IsEmpty())
         {
+            // Said outright, because a client that never sets a name has its server's checked against "". A
+            // stack built without certificates, for pre-shared keys alone, has no such option or check.
+            if(zsock_setsockopt(descriptor, SOL_TLS, TLS_HOSTNAME, nullptr, 0) < 0 && errno != ENOPROTOOPT)
+            {
+                return ErrorConverter::Convert(-errno);
+            }
+
             return ReturnCode::Success;
         }
 
