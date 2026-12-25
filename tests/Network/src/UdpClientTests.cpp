@@ -47,6 +47,7 @@ namespace
 
     constexpr int64_t Departure = Arrival + 1000;
     constexpr int64_t StrayDeparture = Arrival + 2000;
+    constexpr int64_t LateDeparture = Arrival + 3000;
 
     // The driver of a second network interface, which takes the time a packet left if the packet asks, as an
     // Ethernet driver with a PTP clock does. What's sent through it arrives nowhere.
@@ -58,6 +59,11 @@ namespace
         // Around the time of a packet that asked, the driver gives those of packets no socket sent, as it does for
         // PTP's.
         bool HasStrays = false;
+
+        // How long after sending a packet the driver gives its time, which is LateDeparture then.
+        TimeSpan Delay = TimeSpan::Zero();
+
+        struct net_pkt* Delayed = nullptr;
 
         static NetworkInterface GetInterface()
         {
@@ -84,6 +90,14 @@ namespace
     };
 
     Wire wire;
+
+    void StampDelayed(struct k_work*)
+    {
+        Wire::Stamp(wire.Delayed, LateDeparture);
+        net_pkt_unref(wire.Delayed);
+    }
+
+    K_WORK_DELAYABLE_DEFINE(stampDelayed, StampDelayed);
 
     // A test that failed may have left the interface in its groups.
     void DropGroups()
@@ -202,6 +216,13 @@ int wire_send(const struct device*, struct net_pkt* packet)
     }
 
     wire.Asked++;
+
+    if(wire.Delay > TimeSpan::Zero())
+    {
+        wire.Delayed = net_pkt_ref(packet);
+        k_work_schedule(&stampDelayed, TimeHelper::ToTimeout(wire.Delay));
+        return 0;
+    }
 
     if(wire.HasStrays)
     {
@@ -489,6 +510,45 @@ ZTEST(udp_client, test_another_packet_s_time_isnt_taken)
 
     zassert_equal(sender.Send(Sent, Beyond, timestamp, Patience), ReturnCode::Success);
     zassert_true(timestamp == Departure, "the time was %lld", static_cast<long long>(timestamp.GetValueOrDefault()));
+}
+
+ZTEST(udp_client, test_a_send_waits_for_the_time)
+{
+    UdpClient sender;
+    Nullable<int64_t> timestamp;
+
+    wire.Delay = Patience / 2;
+
+    zassert_equal(Wire::GetInterface().SetAddress(WireAddress, WireMask), ReturnCode::Success);
+    zassert_equal(sender.Open(), ReturnCode::Success);
+
+    auto start = Clock::GetUptime();
+
+    zassert_equal(sender.Send(Sent, Beyond, timestamp, Patience), ReturnCode::Success);
+    zassert_true(timestamp == LateDeparture);
+
+    auto waited = Clock::GetUptime() - start;
+    zassert_true(waited >= wire.Delay && waited < Patience);
+}
+
+ZTEST(udp_client, test_a_time_that_comes_too_late_is_dropped)
+{
+    UdpClient sender;
+    Nullable<int64_t> timestamp;
+
+    wire.Delay = Patience * 2;
+
+    zassert_equal(Wire::GetInterface().SetAddress(WireAddress, WireMask), ReturnCode::Success);
+    zassert_equal(sender.Open(), ReturnCode::Success);
+
+    zassert_equal(sender.Send(Sent, Beyond, timestamp, Patience), ReturnCode::Success);
+    zassert_false(timestamp.HasValue());
+
+    Clock::Sleep(wire.Delay);
+
+    // The loopback interface gives no time, so one here would be the late one.
+    zassert_equal(sender.Send(Sent, IPEndPoint(IPAddress::Loopback(), Port), timestamp, Patience), ReturnCode::Success);
+    zassert_false(timestamp.HasValue());
 }
 
 ZTEST(udp_client, test_a_driver_that_takes_no_time_gives_none)

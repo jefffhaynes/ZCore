@@ -103,7 +103,7 @@ public:
 
 #if defined(CONFIG_NET_CONTEXT_TIMESTAMPING) && defined(CONFIG_NET_PKT_TIMESTAMP_THREAD)
     // `timestamp` is when the packet left, by the clock Receive's is by. It's empty if the driver doesn't say within
-    // `timeout`. One of these runs at a time, and nothing else may send on this socket meanwhile.
+    // `timeout`. One of these runs at a time on all sockets, and nothing else may send on this one meanwhile.
     ReturnCode Send(Span<const uint8_t> datagram, IPEndPoint remoteEndPoint, Nullable<int64_t>& timestamp,
         TimeSpan timeout) const
     {
