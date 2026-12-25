@@ -6,10 +6,15 @@
 #include "Button.h"
 #include "Clock.h"
 #include "Gpio.h"
+#include "GpioInterrupt.h"
+#include "WorkQueue.h"
 
 namespace
 {
     constexpr gpio_pin_t Pin = 3;
+
+    // An app can have many of these, so anything that makes them bigger should be deliberate.
+    static_assert(sizeof(Gpio) <= 4 * sizeof(void*));
 
     // Its reads can fail, as those of an I/O expander do when its bus does.
     class Port
@@ -29,6 +34,7 @@ namespace
             Reads = 0;
             _levels = 0;
             _inputs = 0;
+            _outputs = 0;
             _trigger = 0;
             sys_slist_init(&_callbacks);
         }
@@ -50,6 +56,27 @@ namespace
         void Configure(gpio_pin_t pin, gpio_flags_t flags)
         {
             WRITE_BIT(_inputs, pin, (flags & GPIO_INPUT) != 0);
+            WRITE_BIT(_outputs, pin, (flags & GPIO_OUTPUT) != 0);
+
+            if((flags & (GPIO_OUTPUT_INIT_LOW | GPIO_OUTPUT_INIT_HIGH)) != 0)
+            {
+                WRITE_BIT(_levels, pin, (flags & GPIO_OUTPUT_INIT_HIGH) != 0);
+            }
+        }
+
+        void Write(gpio_port_pins_t pins, bool level)
+        {
+            _levels = level ? _levels | pins : _levels & ~pins;
+        }
+
+        bool IsHigh(gpio_pin_t pin) const
+        {
+            return (_levels & BIT(pin)) != 0;
+        }
+
+        bool IsOutput(gpio_pin_t pin) const
+        {
+            return (_outputs & BIT(pin)) != 0;
         }
 
         bool IsInput(gpio_pin_t pin) const
@@ -70,7 +97,7 @@ namespace
 
         void Set(gpio_pin_t pin, bool level)
         {
-            if(level == ((_levels & BIT(pin)) != 0))
+            if(level == IsHigh(pin))
             {
                 return;
             }
@@ -86,6 +113,7 @@ namespace
     private:
         gpio_port_value_t _levels = 0;
         gpio_port_pins_t _inputs = 0;
+        gpio_port_pins_t _outputs = 0;
         uint32_t _trigger = 0;
         sys_slist_t _callbacks = {};
 
@@ -116,6 +144,18 @@ namespace
         return GetPort(device).Read(*levels);
     }
 
+    int WriteHigh(const struct device* device, gpio_port_pins_t pins)
+    {
+        GetPort(device).Write(pins, true);
+        return 0;
+    }
+
+    int WriteLow(const struct device* device, gpio_port_pins_t pins)
+    {
+        GetPort(device).Write(pins, false);
+        return 0;
+    }
+
     int ConfigureInterrupt(const struct device* device, gpio_pin_t, enum gpio_int_mode, enum gpio_int_trig trigger)
     {
         GetPort(device).SetTrigger(trigger);
@@ -131,6 +171,8 @@ namespace
     {
         .pin_configure = Configure,
         .port_get_raw = Read,
+        .port_set_bits_raw = WriteHigh,
+        .port_clear_bits_raw = WriteLow,
         .pin_interrupt_configure = ConfigureInterrupt,
         .manage_callback = ManageCallback,
     };
@@ -212,6 +254,21 @@ namespace
             return Pressed + SingleClicked + DoubleClicked + Held;
         }
     };
+
+    struct Listener
+    {
+        uint32_t Count = 0;
+        k_tid_t Thread = nullptr;
+
+        ReturnCode OnInterrupt()
+        {
+            Count++;
+            Thread = k_current_get();
+            return ReturnCode::Success;
+        }
+    };
+
+    WorkQueue<2048> queue;
 
     void Reset(void*)
     {
@@ -367,6 +424,104 @@ ZTEST(gpio, test_a_read_together_that_fails_is_an_error_and_leaves_the_values)
     zassert_equal(Gpio::AreSet(set, first, second), ReturnCode::IoError);
     zassert_true(set.Get<0>(), "a read that failed counted as clear");
     zassert_false(set.Get<1>(), "a read that failed counted as set");
+}
+
+ZTEST(gpio, test_a_pin_is_written)
+{
+    Gpio pin(OnPort(1));
+    Gpio activeLow(OnPort(4, GPIO_ACTIVE_LOW));
+
+    for(bool value : { true, false, true })
+    {
+        zassert_equal(pin.Set(value), ReturnCode::Success);
+        zassert_equal(port.IsHigh(1), value);
+
+        zassert_equal(activeLow.Set(value), ReturnCode::Success);
+        zassert_equal(port.IsHigh(4), !value);
+    }
+
+    zassert_true(port.IsOutput(1));
+    zassert_true(port.IsOutput(4));
+}
+
+ZTEST(gpio, test_pins_with_and_without_interrupts_are_read_together)
+{
+    Gpio pin(OnPort(1));
+    GpioInterrupt gpio(OnPort(4));
+    Array<bool, 2> set;
+
+    port.Set(4, true);
+    zassert_equal(Gpio::AreSet(set, pin, gpio), ReturnCode::Success);
+    zassert_false(set.Get<0>());
+    zassert_true(set.Get<1>());
+
+    zassert_equal(Gpio::AreSet(set, gpio, pin), ReturnCode::Success);
+    zassert_true(set.Get<0>());
+    zassert_false(set.Get<1>());
+
+    zassert_equal(port.Reads, 2);
+}
+
+ZTEST(gpio, test_an_interrupt_needs_a_configured_pin)
+{
+    GpioInterrupt gpio(spec, true);
+
+    zassert_equal(gpio.ConfigureInterrupt(), ReturnCode::InvalidState);
+}
+
+ZTEST(gpio, test_an_interrupt_is_handled_at_once_or_on_a_work_queue)
+{
+    zassert_equal(queue.Start(), ReturnCode::Success);
+
+    GpioInterrupt direct(OnPort(1));
+    GpioInterrupt scheduled(OnPort(1), true);
+    GpioInterrupt queued(OnPort(1), queue);
+    Array<Listener, 3> listeners = {};
+
+    zassert_equal(direct.Interrupt.Subscribe<&Listener::OnInterrupt>(&listeners.Get<0>()), ReturnCode::Success);
+    zassert_equal(scheduled.Interrupt.Subscribe<&Listener::OnInterrupt>(&listeners.Get<1>()), ReturnCode::Success);
+    zassert_equal(queued.Interrupt.Subscribe<&Listener::OnInterrupt>(&listeners.Get<2>()), ReturnCode::Success);
+
+    // The first read configures the pin, as Configure does.
+    bool isSet = false;
+    for(auto* gpio : { &direct, &scheduled, &queued })
+    {
+        zassert_equal(gpio->IsSet(isSet), ReturnCode::Success);
+        zassert_equal(gpio->ConfigureInterrupt(), ReturnCode::Success);
+    }
+
+    port.Set(1, true);
+    zassert_equal(listeners.Get<0>().Count, 1);
+    zassert_equal(listeners.Get<0>().Thread, k_current_get());
+
+    Clock::Sleep(Debounce);
+    zassert_equal(listeners.Get<1>().Count, 1);
+    zassert_equal(listeners.Get<1>().Thread, k_work_queue_thread_get(&k_sys_work_q));
+    zassert_equal(listeners.Get<2>().Count, 1);
+    zassert_not_equal(listeners.Get<2>().Thread, k_current_get());
+    zassert_not_equal(listeners.Get<2>().Thread, k_work_queue_thread_get(&k_sys_work_q));
+}
+
+ZTEST(gpio, test_an_interrupt_configured_again_is_still_handled_once)
+{
+    GpioInterrupt gpio(spec, true);
+    Listener listener;
+
+    zassert_equal(gpio.Interrupt.Subscribe<&Listener::OnInterrupt>(&listener), ReturnCode::Success);
+    zassert_equal(gpio.Configure(GpioDirection::In), ReturnCode::Success);
+
+    for(auto mode : { GpioInterruptMode::OnActive, GpioInterruptMode::OnInactive, GpioInterruptMode::Both })
+    {
+        zassert_equal(gpio.ConfigureInterrupt(mode), ReturnCode::Success);
+    }
+
+    port.Set(Pin, true);
+    Clock::Sleep(Debounce);
+    zassert_equal(listener.Count, 1);
+
+    port.Set(Pin, false);
+    Clock::Sleep(Debounce);
+    zassert_equal(listener.Count, 2);
 }
 
 ZTEST_SUITE(button, nullptr, nullptr, Reset, nullptr, nullptr);
