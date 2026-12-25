@@ -2,14 +2,15 @@
 
 #include "Array.h"
 #include "Clock.h"
+#include "DateTime.h"
 #include "IPEndPoint.h"
 #include "SntpPacket.h"
 #include "UdpClient.h"
 
-// Time is in microseconds since 1970 UTC, as it was at Uptime.
+// Time is as it was at Uptime.
 struct SntpTime
 {
-    int64_t Time = 0;
+    DateTime Time;
     TimeSpan Uptime = TimeSpan::Zero();
     TimeSpan Uncertainty = TimeSpan::Zero();
 };
@@ -73,10 +74,12 @@ public:
             rc = SntpPacket::ReadAnswer(packet.Take(received), stamp, answer);
             CHECK_RETURN_CODE(rc);
 
+            int64_t unixTime = 0;
             int64_t uncertainty = 0;
-            SntpPacket::Resolve(answer, static_cast<int64_t>(stamp), static_cast<int64_t>(answeredAt.ToMicroseconds()), time.Time,
+            SntpPacket::Resolve(answer, static_cast<int64_t>(stamp), static_cast<int64_t>(answeredAt.ToMicroseconds()), unixTime,
                 uncertainty);
 
+            time.Time = DateTime::FromUnixTimeMicroseconds(unixTime);
             time.Uptime = answeredAt;
             time.Uncertainty = TimeSpan::FromMicroseconds(uncertainty);
 
