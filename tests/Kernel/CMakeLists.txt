@@ -16,4 +16,8 @@ include_directories(
 
 target_sources(app PRIVATE
     src/MessageQueueTests.cpp
+    src/TimerTests.cpp
     )
+
+# TimerTests.cpp puts a delay in front of its return.
+zephyr_ld_options(-Wl,--wrap=z_impl_k_timer_start)

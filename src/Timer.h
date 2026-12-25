@@ -2,6 +2,7 @@
 
 #include <zephyr/kernel.h>
 #include "Work.h"
+#include "CriticalSection.h"
 #include "TimerOptions.h"
 #include "TimerMode.h"
 #include "TimeSpan.h"
@@ -21,15 +22,28 @@ public:
     {
     }
 
+    // The kernel's list of timeouts points at this object while it runs.
+    Timer(const Timer&) = delete;
+    Timer& operator=(const Timer&) = delete;
+    Timer(Timer&&) = delete;
+    Timer& operator=(Timer&&) = delete;
+
+    // Waits for a handler that's running on a work queue, so a handler can't destroy its own timer. If the
+    // handler restarts the timer in the meantime, that Start is refused.
     ~Timer()
     {
+        _closing = true;
+
         auto rc = Stop();
+        Debug::WriteIfError(rc);
+
+        rc = _work.CancelSync();
         Debug::WriteIfError(rc);
     }
 
     constexpr ReturnCode Initialize()
     {
-        if(_timer.expiry_fn != nullptr)
+        if(IsInitialized())
         {
             return ReturnCode::Success;
         }
@@ -49,15 +63,29 @@ public:
         return ReturnCode::Success;
     }
 
-    constexpr ReturnCode Start(TimeSpan period, TimerMode mode = TimerMode::Single)
+    // InvalidState if the timer is scheduled on a queue that hasn't been started, as it could never expire.
+    ReturnCode Start(TimeSpan period, TimerMode mode = TimerMode::Single)
     {
-        auto rc = Stop();
+        auto rc = Initialize();
         CHECK_RETURN_CODE(rc);
 
-        rc = Initialize();
-        CHECK_RETURN_CODE(rc);
+        if(IsScheduled() && !_work.IsQueueStarted())
+        {
+            return ReturnCode::InvalidState;
+        }
 
         auto timeout = TimeHelper::ToTimeout(period);
+
+        // The kernel's timer and the state here change together, or an expiry could come between them and be
+        // taken for one from the wrong run.
+        CriticalSection criticalSection;
+
+        if(_closing)
+        {
+            return ReturnCode::InvalidState;
+        }
+
+        StopTimer();
 
         if(mode == TimerMode::Single)
         {
@@ -73,24 +101,15 @@ public:
         return ReturnCode::Success;
     }
 
-    constexpr ReturnCode Stop()
+    ReturnCode Stop()
     {
-        if(!_running)
+        if(!IsInitialized())
         {
             return ReturnCode::Success;
         }
-        
-        auto rc = Initialize();
-        CHECK_RETURN_CODE(rc);
 
-        k_timer_stop(&_timer);
-
-        // A scheduled timer's ISR may already have queued an expiry, which would still run after
-        // the stop, and a handler that restarts the timer (a blinker) would keep it going. It's
-        // left to run and do nothing: cancelling it from inside its own handler would make the
-        // kernel refuse every submit, and so the next expiry, until the handler returned.
-        _generation++;
-        _running = false;
+        CriticalSection criticalSection;
+        StopTimer();
 
         return ReturnCode::Success;
     }
@@ -109,43 +128,70 @@ private:
     Work _work;
     uint32_t _generation = 0;
     uint32_t _expiredGeneration = 0;
+    bool _closing = false;
 
-    constexpr bool IsScheduled()
+    constexpr bool IsInitialized() const
+    {
+        return _timer.expiry_fn != nullptr;
+    }
+
+    constexpr bool IsScheduled() const
     {
         return Flags::HasFlag(_options, TimerOptions::Scheduled);
     }
 
-    constexpr ReturnCode OnExpiration()
+    // Called with interrupts locked.
+    void StopTimer()
+    {
+        k_timer_stop(&_timer);
+
+        // A scheduled timer's ISR may already have queued an expiry, which would still run after
+        // the stop, and a handler that restarts the timer (a blinker) would keep it going. It's
+        // left to run and do nothing: cancelling it from inside its own handler would make the
+        // kernel refuse every submit, and so the next expiry, until the handler returned.
+        _generation++;
+        _running = false;
+    }
+
+    ReturnCode OnExpiration()
     {
         if(!IsScheduled())
         {
-            return Expire();
+            return Expire(_generation);
         }
 
         _expiredGeneration = _generation;
         return _work.Run();
     }
 
-    constexpr ReturnCode OnWork()
+    ReturnCode OnWork()
     {
-        // Stopped or restarted since this expiry was queued.
-        if(_expiredGeneration != _generation)
-        {
-            return ReturnCode::Success;
-        }
-
-        return Expire();
+        return Expire(_expiredGeneration);
     }
 
-    constexpr ReturnCode Expire()
+    ReturnCode Expire(uint32_t generation)
     {
+        return TryClaim(generation) ? Expired.Invoke() : ReturnCode::Success;
+    }
+
+    // False if the timer has been stopped or restarted since the expiry.
+    bool TryClaim(uint32_t generation)
+    {
+        // A restart in the middle of this would have its own run marked as over.
+        CriticalSection criticalSection;
+
+        if(!_running || generation != _generation)
+        {
+            return false;
+        }
+
         if(_timer.period.ticks == 0)
         {
             // single shot
             _running = false;
         }
 
-        return Expired.Invoke();
+        return true;
     }
 
     static void OnExpiration(k_timer* timer)
