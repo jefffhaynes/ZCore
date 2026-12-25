@@ -32,7 +32,6 @@ public:
     }
 
 protected:
-    // The longest value that's read whole before it's taken, and the longest that can be throttled.
     static constexpr uint32_t MaxValueLength = 64;
 
     constexpr SettingBase(StringLiteral key, bool throttle) : _key(key), _throttle(throttle)
@@ -80,7 +79,6 @@ protected:
         return SaveImpl(value);
     }
 
-    // Takes a value that was loaded from storage, all of it. It's of GetValueLength().
     virtual ReturnCode TakeLoaded(Span<const uint8_t> loaded)
     {
         Span<uint8_t> value(static_cast<uint8_t*>(GetValuePointer()), GetValueLength());

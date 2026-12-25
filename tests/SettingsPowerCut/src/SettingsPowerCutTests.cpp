@@ -7,7 +7,6 @@
 
 namespace
 {
-    // One of the numbers that the simulated flash keeps, or that it's told to stop at.
     class FlashNumber
     {
     public:
@@ -39,7 +38,7 @@ namespace
 
             if(String::FromNullTerminated(name) == String(self->_name))
             {
-                // Zephyr gives where a number is only as an offset from its group's header.
+                // Zephyr gives only an offset from the group's header.
                 self->_number = reinterpret_cast<uint32_t*>(reinterpret_cast<uint8_t*>(header) + offset);
             }
 
@@ -47,8 +46,7 @@ namespace
         }
     };
 
-    // Where in a save the power goes: at one of its writes to flash, with some of that write's bytes
-    // written. No write after it does anything.
+    // The flash write that the power goes at, and how many of its bytes are written.
     struct Cut
     {
         uint32_t Write;
@@ -68,8 +66,7 @@ namespace
             lastLength.Set(cut.Length);
         }
 
-        // Starts again with what flash holds, as after a reset. Returns the number of writes that
-        // were tried since the cut was set.
+        // Returns the number of writes that were tried since CutAt.
         static uint32_t Restore()
         {
             auto writes = FlashNumber("flash_sim_stats", "flash_write_calls").Get() - _start;
@@ -113,12 +110,11 @@ namespace
     constexpr Calibration Old = { 2, 3, {4, 5, 6, 7, 8} };
     constexpr Calibration New = { -20, -30, {-40, -50, -60, -70, -80} };
 
-    // The settings that are set, and those that the same keys are loaded into after the power is back,
-    // which have only their defaults until then.
     Setting<Calibration> calibration("app/calibration", Default);
     Setting<float> gain("app/gain", Default.Gain);
     Setting<float> offset("app/offset", Default.Offset);
 
+    // Loaded after the power is back, so what's found in them came from storage.
     Setting<Calibration> loadedCalibration("app/calibration", Default);
     Setting<float> loadedGain("app/gain", Default.Gain);
     Setting<float> loadedOffset("app/offset", Default.Offset);
@@ -140,12 +136,10 @@ namespace
         return nullptr;
     }
 
-    // Saves once for every place the power can go in the save, and once with none lost. Each time,
-    // `prepare` first puts in storage what was there before, and `check` is given what's loaded after.
+    // Saves once for every place the power can go, and then without losing it.
     template <typename TPrepare, typename TSave, typename TCheck>
     void CutEverywhere(TPrepare prepare, TSave save, TCheck check)
     {
-        // Longer than any one write that a save here makes.
         constexpr uint32_t LongestWrite = 40;
 
         uint32_t writes = 0;
@@ -220,7 +214,7 @@ ZTEST(settings_power_cut, test_values_saved_for_the_first_time_are_all_default_o
     zassert_true(defaultCount > 0);
 }
 
-// What one setting for several values is for. It also shows that these tests do cut a save short.
+// Shows that these tests do cut a save short.
 ZTEST(settings_power_cut, test_values_in_a_setting_each_can_be_left_mixed)
 {
     uint32_t mixedCount = 0;

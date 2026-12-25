@@ -55,7 +55,6 @@ namespace
             zassert_ok(Write(key, MemoryMarshal::AsConstBytesUnsafe(value)));
         }
 
-        // Empty if nothing's stored.
         static Span<const uint8_t> GetBytes(StringLiteral key)
         {
             for(auto& entry : _entries)
@@ -171,7 +170,7 @@ namespace
         Square
     };
 
-    // Of all the kinds of value there can be, with room left between them.
+    // Has padding between its values.
     struct Calibration
     {
         Curve Shape;
@@ -196,7 +195,6 @@ namespace
         int32_t High;
     };
 
-    // Each is kept in range, and the two in order.
     Limits Constrain(Limits limits)
     {
         Range<int32_t> range(0, 100);
@@ -522,7 +520,7 @@ ZTEST(settings, test_several_values_are_kept_if_they_cant_be_loaded)
     zassert_true(calibration.Get() == DefaultCalibration);
     zassert_false(calibration.IsStored());
 
-    // As when the struct had fewer values.
+    // A value of another size.
     Storage::Unreadable = StringLiteral();
     Storage::Put("app/calibration", 1.0f);
 
@@ -574,7 +572,6 @@ ZTEST(settings, test_padding_between_the_values_isnt_saved)
 
 ZTEST(settings, test_values_saved_apart_can_be_gathered_into_one)
 {
-    // Saved by firmware that had a setting for each.
     Storage::Put("app/left/gain", 30);
     Storage::Put("app/right/gain", 60);
     zassert_equal(AppSettings::Load(), ReturnCode::Success);
@@ -582,7 +579,6 @@ ZTEST(settings, test_values_saved_apart_can_be_gathered_into_one)
 
     zassert_equal(limits.Set({ leftGain.Get(), rightGain.Get() }), ReturnCode::Success);
 
-    // From the next start they load as one.
     zassert_equal(AppSettings::Load(), ReturnCode::Success);
     zassert_true(limits.IsStored());
     zassert_equal(limits.Get().Low, 30);
