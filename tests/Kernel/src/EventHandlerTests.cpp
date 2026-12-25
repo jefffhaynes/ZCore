@@ -2,8 +2,7 @@
 
 #include "EventHandler.h"
 
-// Subscribing a method goes through a void*, which the compiler can't evaluate, so these run rather
-// than being static_asserts like the tests in src/Testing/EventHandlerTests.h.
+// Subscribing a method goes through a void*, which can't be constant-evaluated, so these aren't static_asserts.
 
 namespace
 {
@@ -23,8 +22,7 @@ namespace
         }
     };
 
-    // Second isn't at the start of this, so a call that took the subscriber for a Second would write
-    // over First.
+    // Second isn't at the start of this, so taking the subscriber for a Second would write over First.
     struct Subscriber : First, Second
     {
         int Doubled = 0;

@@ -17,7 +17,6 @@ namespace
         uint32_t Length = 0;
     };
 
-    // Settings storage in memory. It can be made to fail, or to take its time as flash does.
     class Storage
     {
     public:
@@ -75,7 +74,6 @@ namespace
         static inline struct settings_store_itf _interface = {};
         static inline struct settings_store _store = {};
 
-        // The keys given all outlive the test, so the entries only point to them.
         static int Write(String key, Span<const uint8_t> value)
         {
             for(auto& entry : _entries)
@@ -287,7 +285,6 @@ ZTEST(settings, test_settings_can_be_loaded_many_times)
 
     zassert_equal(gain.Get(), 1);
 
-    // The auto-save still runs, and once at a time.
     zassert_equal(level.Set(2), ReturnCode::Success);
     WaitForAutoSave();
     zassert_true(Storage::Get("app/level") == 2);
@@ -327,7 +324,6 @@ ZTEST(settings, test_a_value_set_during_its_save_is_saved_next)
     zassert_true(Storage::Get("app/level") == 2);
     zassert_equal(Storage::Writes, 2);
 
-    // Nothing's waiting now.
     zassert_equal(SettingsBase::FlushAll(), ReturnCode::Success);
     zassert_equal(Storage::Writes, 2);
 }

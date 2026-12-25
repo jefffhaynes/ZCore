@@ -16,24 +16,20 @@
 class TcpClient : public Socket, public InputStream, public OutputStream
 {
 public:
-    // A write fails with Timeout once nothing more could be sent for writeTimeout, whether the peer isn't
-    // reading or the stack has no buffers free. The latter lasts for good if one connection's data can fill
-    // them all, so CONFIG_NET_TCP_MAX_SEND_WINDOW_SIZE is best left at its default, a third of them.
+    // Leave CONFIG_NET_TCP_MAX_SEND_WINDOW_SIZE at its default: with more, one connection's data can fill all of the
+    // stack's buffers, and its writes then time out for good.
     constexpr explicit TcpClient(TimeSpan writeTimeout = TimeSpan::FromSeconds(10)) : _writeTimeout(writeTimeout)
     {
     }
 
 #if defined(CONFIG_NET_SOCKETS_SOCKOPT_TLS)
-    // Over TLS 1.2 where `tls` names credentials: Connect then fails unless the server proves itself
-    // against them.
     constexpr explicit TcpClient(TlsOptions tls, TimeSpan writeTimeout = TimeSpan::FromSeconds(10))
         : _writeTimeout(writeTimeout), _tls(tls)
     {
     }
 #endif
 
-    // Gives up after the stack's CONFIG_NET_SOCKETS_CONNECT_TIMEOUT. Over TLS it also makes the
-    // handshake, which has as long again, or CONFIG_NET_SOCKETS_TLS_CONNECT_TIMEOUT from Zephyr 4.4.
+    // The stack's CONFIG_NET_SOCKETS_CONNECT_TIMEOUT bounds this.
     ReturnCode Connect(IPEndPoint remoteEndPoint)
     {
         auto rc = Open(SOCK_STREAM, GetProtocol());
@@ -76,8 +72,7 @@ public:
         return ReturnCode::Success;
     }
 
-    // With delay, the stack holds a short write back until everything before it is acknowledged, which a
-    // peer may put off for tens of milliseconds.
+    // With delay, the stack holds a short write back until everything before it is acknowledged.
     ReturnCode SetNoDelay(bool noDelay)
     {
         int value = noDelay ? 1 : 0;
@@ -87,15 +82,12 @@ public:
         return err == -1 ? GetLastError() : ErrorConverter::Convert(err);
     }
 
-    // Timeout if nothing arrives in time. The peer closing counts as arriving, and so does the connection
-    // failing: Read then says which it was.
+    // The peer closing counts as arriving, and so does the connection failing. Read then says which it was.
     ReturnCode WaitForData(TimeSpan timeout) const
     {
         return Wait(ZSOCK_POLLIN, timeout);
     }
 
-    // What has arrived, without waiting. A connection that has failed, or that the stack has given up on, is
-    // Disconnected. One the peer has closed reads nothing, and is at the end of its stream.
     ReturnCode Read(Span<uint8_t> data, uint32_t& read) override
     {
         read = 0;
@@ -128,8 +120,7 @@ public:
         return ReturnCode::Success;
     }
 
-    // As InputStream's, but it sleeps in poll until data arrives rather than retrying, and gives Disconnected
-    // where the peer closes before it has sent enough.
+    // Sleeps in poll until data arrives, where InputStream's retries.
     ReturnCode Read(Span<uint8_t> data, TimeSpan timeout = TimeSpan::FromSeconds(1))
     {
         auto start = Clock::GetUptime();
@@ -159,13 +150,11 @@ public:
         return ReturnCode::Success;
     }
 
-    // True once the peer has closed and everything it sent has been read.
     bool IsEndOfStream() override
     {
         return _isEndOfStream;
     }
 
-    // Disconnected if the connection has failed. See the constructor for Timeout.
     ReturnCode Write(Span<const uint8_t> data) override
     {
         if(!IsOpen())
@@ -187,8 +176,7 @@ public:
                 continue;
             }
 
-            // EAGAIN is the peer not reading, and ENOBUFS the stack out of buffers. Over TLS the stack ends
-            // the connection when it's out of buffers, which isn't ENOBUFS.
+            // EAGAIN is the peer not reading, and ENOBUFS the stack out of buffers.
             auto isOutOfBuffers = errno == ENOBUFS;
 
             if(errno != EAGAIN && !isOutOfBuffers)
@@ -258,7 +246,6 @@ private:
     }
 #endif
 
-    // What a read or write failed with, on a connection that was made.
     static ReturnCode GetConnectionError()
     {
         switch(errno)

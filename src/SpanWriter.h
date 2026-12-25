@@ -72,8 +72,7 @@ public:
         return Write(span);
     }
 
-    // Several values, one after another, as one step: all of them are written, or none
-    // is. Each is written as it would be by itself, at the width of its own type.
+    // All of them are written, or none is.
     template<typename... TValues>
         requires (sizeof...(TValues) >= 2)
     constexpr ReturnCode Write(const TValues&... values)

@@ -8,9 +8,7 @@
 #include "CoreString.h"
 #include "FilePath.h"
 
-// The default file system is littlefs, mounted at "/logging". It lives in the partition that the
-// devicetree chooses as zcore,file-partition, or in storage_partition if it chooses none. An app
-// without littlefs, or without that partition, has no default.
+// The default file system is littlefs, mounted at "/logging".
 #if DT_HAS_CHOSEN(zcore_file_partition)
 #define ZCORE_FILE_PARTITION DT_CHOSEN(zcore_file_partition)
 #else
@@ -22,16 +20,11 @@
 #define ZCORE_HAS_DEFAULT_FILE_SYSTEM 1
 #endif
 
-// Files by their paths, on whatever file system is mounted there, and the default file system. An
-// app mounts others, or one somewhere other than "/logging", with FatFileSystem and
-// LittleFileSystem.
 class FileSystem
 {
 public:
 #if defined(ZCORE_HAS_DEFAULT_FILE_SYSTEM)
-    // Mounts the default file system. This formats the partition if it holds no file system, which
-    // would erase any settings kept there, so an app that mounts this and has its settings in the
-    // same partition doesn't compile.
+    // Formats the partition if it holds no file system.
     template<uint8_t PartitionId = DT_FIXED_PARTITION_ID(ZCORE_FILE_PARTITION)>
     static ReturnCode Mount()
     {
@@ -97,9 +90,7 @@ public:
 
 private:
 #if defined(ZCORE_HAS_DEFAULT_FILE_SYSTEM)
-    // A template, as Mount and Unmount are, so that the default file system takes no memory in an
-    // app that never mounts it, and so that only an app that mounts it is checked for settings in
-    // its partition.
+    // A template, so that only an app that mounts it pays for it, and is checked for settings in its partition.
     template<uint8_t PartitionId>
     static inline constinit LittleFileSystem<PartitionId> _default{"/logging"};
 #endif

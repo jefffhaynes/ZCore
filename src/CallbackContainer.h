@@ -7,7 +7,6 @@ struct CallbackContainer
     {
     }
 
-    // A copy would call back into the original's context.
     CallbackContainer(const CallbackContainer&) = delete;
     CallbackContainer& operator=(const CallbackContainer&) = delete;
     CallbackContainer(CallbackContainer&&) = delete;

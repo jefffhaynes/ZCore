@@ -5,7 +5,6 @@
 
 namespace
 {
-    // A crypto device whose sessions all fail to begin.
     int beginResult;
 
     int QueryCapabilities(const struct device*)

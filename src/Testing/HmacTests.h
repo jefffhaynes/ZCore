@@ -5,7 +5,6 @@
 #include "Hmac.h"
 #include "Sha1.h"
 
-// HMAC-SHA1 against RFC 2202, and Sha1 in parts, at compile time.
 namespace HmacTests
 {
     template<size_t N>

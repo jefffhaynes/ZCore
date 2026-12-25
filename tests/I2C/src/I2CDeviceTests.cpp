@@ -20,12 +20,10 @@ namespace
 
     using Data = Array<uint8_t, 4>;
 
-    // A bus with one device on it. Each of the device's registers holds its own address, a write's first byte
-    // is the register the next read starts from, and a read moves on a register with every byte.
+    // Each of the device's registers holds its own address, and a read moves on a register with every byte.
     class Bus
     {
     public:
-        // What a transfer gives instead of taking place, when that's not 0.
         int Error = 0;
 
         uint32_t Transfers = 0;
@@ -101,7 +99,6 @@ namespace
 
     DEVICE_DEFINE(bus, "bus", nullptr, nullptr, nullptr, nullptr, POST_KERNEL, CONFIG_I2C_INIT_PRIORITY, &api);
 
-    // What a read of `data` that starts at `first` gives.
     bool StartsAt(const Data& data, uint8_t first)
     {
         for(auto value : data)
@@ -136,7 +133,7 @@ namespace
         bus.Reset();
     }
 
-    // So that a test that stops early doesn't leave the other thread on the bus for the tests after it.
+    // A test that stops early would leave the other thread on the bus.
     void StopMeddling(void*)
     {
         isMeddling = false;
@@ -187,7 +184,6 @@ ZTEST(i2c_device, test_nothing_gets_between_a_register_and_its_data)
     zassert_true(bus.Transfers > 50, "nothing else used the bus");
 }
 
-// What a device that wants a stop before it's read needs, as a register read gives it a repeated start.
 ZTEST(i2c_device, test_a_write_then_a_read_stops_in_between)
 {
     I2CDevice device(DEVICE_GET(bus), Address);

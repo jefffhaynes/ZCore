@@ -14,11 +14,7 @@
 #error "WebSocketClient needs a secure random generator: CONFIG_ENTROPY_GENERATOR, and a driver for it"
 #endif
 
-// A WebSocket client (RFC 6455) over TcpClient, for messages sent and received whole.
-//
-// Why not Zephyr's (CONFIG_WEBSOCKET_CLIENT): that one copies every message into heap memory to mask
-// it, and pulls in mbedTLS for the handshake's SHA-1. This one masks through a segment-sized buffer on
-// its way to the socket, allocates nothing, and turns the socket's send delay off.
+// Zephyr's own WebSocket client copies every message into heap memory to mask it, and needs mbedTLS for SHA-1.
 //
 // One thread may send while another receives. Call Connect and Close with neither under way.
 class WebSocketClient
@@ -26,17 +22,15 @@ class WebSocketClient
 public:
     static constexpr uint16_t SwitchingProtocols = 101;
 
-    // The longest request Connect can make, with the path, the host and every header in it. What the
-    // protocol itself needs is about 140 bytes.
+    // With the path, the host and every header. What the protocol itself needs is about 140 bytes.
     static constexpr uint32_t MaxRequestLength = 512;
 
-    // `timeout` bounds the handshake, and each frame once it has started to arrive or to leave.
+    // `timeout` bounds the handshake, and each frame once it has started.
     explicit WebSocketClient(TimeSpan timeout = TimeSpan::FromSeconds(10)) : _tcp(timeout), _timeout(timeout)
     {
     }
 
 #if defined(CONFIG_NET_SOCKETS_SOCKOPT_TLS)
-    // Over TLS (wss) where `tls` names credentials.
     explicit WebSocketClient(TlsOptions tls, TimeSpan timeout = TimeSpan::FromSeconds(10))
         : _tcp(tls, timeout), _timeout(timeout),
           _segmentLength(tls.IsEnabled() ? SegmentLength - TlsRecordOverhead : SegmentLength)
@@ -44,22 +38,18 @@ public:
     }
 #endif
 
-    // False once the connection has failed or the server has closed it, until the next Connect.
     bool IsOpen() const
     {
         return _tcp.IsOpen() && !_isBroken;
     }
 
-    // The server's HTTP status from the last Connect, or 0 if it didn't answer.
+    // 0 if the server didn't answer the last Connect.
     uint16_t GetStatus() const
     {
         return _status;
     }
 
-    // `headers` are further request lines, each ending in CRLF. InvalidOperation if the server answers
-    // with anything but 101, InvalidData if what it answers isn't a WebSocket handshake, Disconnected if it
-    // closes the connection instead of answering, and InvalidLength if the request would be over
-    // MaxRequestLength.
+    // `headers` are further request lines, each ending in CRLF.
     ReturnCode Connect(IPEndPoint endPoint, String host, String path, String headers = String())
     {
         (void) Close();
@@ -78,7 +68,6 @@ public:
         return rc;
     }
 
-    // Says goodbye and drops the connection, without waiting for the server's own goodbye.
     ReturnCode Close()
     {
         if(IsOpen())
@@ -97,7 +86,6 @@ public:
         return Send(message, Span<const uint8_t>(), opcode);
     }
 
-    // One message from two parts, such as a header and what it describes.
     ReturnCode Send(Span<const uint8_t> head, Span<const uint8_t> body, WebSocketOpcode opcode = WebSocketOpcode::Binary)
     {
         Lock lock(_sendMutex);
@@ -113,11 +101,8 @@ public:
         return rc == ReturnCode::Success ? rc : Break(rc);
     }
 
-    // The next message. Pings are answered and pongs skipped on the way.
-    // - Timeout if none starts to arrive in time. A ping doesn't start that time again.
-    // - InvalidLength, with the message skipped, if `buffer` can't hold it.
-    // - Disconnected if the connection is lost.
-    // - A Close comes back as a message, and is the last.
+    // Pings are answered and pongs skipped on the way, but a Close comes back as a message. InvalidLength if `buffer`
+    // can't hold the message, which is then skipped.
     ReturnCode Receive(Span<uint8_t> buffer, uint32_t& length, WebSocketOpcode& opcode, TimeSpan timeout)
     {
         length = 0;
@@ -158,7 +143,7 @@ public:
 
                 if(opcode == WebSocketOpcode::Close)
                 {
-                    // Echoing the status code completes the closing handshake. The server may not wait for it.
+                    // The server may not wait for this echo, which completes the closing handshake.
                     (void) Send(payload.Take(sizeof(uint16_t)), WebSocketOpcode::Close);
                     _isBroken = true;
 
@@ -195,16 +180,13 @@ public:
     }
 
 private:
-    // An Ethernet segment's worth of TCP payload, so each write to the socket leaves as one packet. Over TLS
-    // each write is a record, and leaves room for what AES-GCM adds to it: a 5-byte header, 8 bytes of nonce
-    // and a 16-byte tag.
-    //
-    // Zephyr's own TLS holds a record to the largest of 512, 1024, 2048 and 4096 bytes that fits Mbed TLS's
-    // buffers. At their default of 1500 that's 1024, and each write leaves as two packets: it takes
-    // CONFIG_MBEDTLS_SSL_MAX_CONTENT_LEN of 2048 or more for one, or from Zephyr 4.5 the same of
-    // CONFIG_MBEDTLS_SSL_IN_CONTENT_LEN and CONFIG_MBEDTLS_SSL_OUT_CONTENT_LEN.
+    // An Ethernet segment's worth of TCP payload, so each write leaves as one packet. Over TLS that takes Mbed TLS
+    // content buffers of 2048 bytes or more: at their default of 1500, Zephyr splits the record in two.
     static constexpr uint32_t SegmentLength = 1460;
+
+    // AES-GCM's 5-byte header, 8 bytes of nonce and 16-byte tag.
     static constexpr uint32_t TlsRecordOverhead = 29;
+
     static constexpr uint32_t MaxLineLength = 128;
     static constexpr uint32_t MaxResponseLength = 4096;
     static constexpr uint32_t StatusLength = 3;
@@ -250,7 +232,6 @@ private:
                     used = 0;
                 }
 
-                // Masked on its way into the segment, so the message is read once and never written.
                 auto chunk = part.Take(segment.GetLength() - used);
 
                 rc = WebSocketFrame::ApplyMask(chunk, segment.Skip(used), mask, offset);
@@ -386,8 +367,7 @@ private:
         return isAccepted ? ReturnCode::Success : ReturnCode::InvalidData;
     }
 
-    // A byte at a time, so nothing of the first frame is taken with the response. A line longer than
-    // `buffer` loses its end, which no line read here has.
+    // A byte at a time, so nothing of the first frame is taken with the response.
     ReturnCode ReadLine(Span<char> buffer, String& line, TimeSpan deadline, uint32_t& remaining)
     {
         SpanWriter<char> writer(buffer);
@@ -423,7 +403,7 @@ private:
         return ReturnCode::Success;
     }
 
-    // `name` in lower case. HTTP header names match in any case.
+    // `name` must be in lower case.
     static bool TryGetHeader(String line, String name, String& value)
     {
         auto colon = line.IndexOf(':');

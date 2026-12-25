@@ -16,7 +16,6 @@ namespace
 
     using Datagram = Array<uint8_t, 200>;
 
-    // A server's answer to `question`, received and sent at the times given.
     ReturnCode WriteAnswer(Span<const uint8_t> question, uint64_t received, uint64_t sent, Span<uint8_t> answer)
     {
         constexpr uint32_t StampOffset = 40;
@@ -39,7 +38,7 @@ namespace
         return writer.Write(sent);
     }
 
-    // Asks a server that answers with `length` bytes, once `stray` has sent the client something if there is one.
+    // `stray` first sends the client something, if there is one.
     ReturnCode Query(SntpTime& time, uint64_t received, uint32_t length, UdpClient* stray = nullptr)
     {
         UdpClient server(SntpClient::Port);

@@ -8,9 +8,7 @@
 #include "ReturnCode.h"
 #include "Span.h"
 
-// A hash over Zephyr's crypto API, on whatever device implements it: mbedTLS behind Zephyr's shim on
-// native_sim, or the STM32N6's HASH behind the driver in the app that needed it. An instance holds one
-// computation at a time, as a session of the driver's; give each thread its own.
+// An instance holds one computation at a time, as a session of the driver's, so give each thread its own.
 class Hash : public Device, public IHash
 {
 public:
@@ -68,8 +66,6 @@ public:
         return algorithm == Algorithm::Sha224 || algorithm == Algorithm::Sha256 ? 64 : 128;
     }
 
-    // InvalidState if the device isn't ready or a computation is open, and Busy if all the driver's sessions
-    // are in use; otherwise as the driver says.
     ReturnCode Begin() override
     {
         if(_begun)

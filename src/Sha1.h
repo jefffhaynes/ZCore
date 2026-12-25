@@ -9,8 +9,7 @@
 #include "SpanReader.h"
 #include "SpanWriter.h"
 
-// SHA-1 (RFC 3174), in software and constexpr. Too weak to sign with, but the WebSocket handshake is
-// built on it. An instance is a computation in parts; Compute(data) is the whole in one call.
+// Too weak to sign with, but the WebSocket handshake is built on it.
 class Sha1 : public IHash
 {
 public:
@@ -22,16 +21,14 @@ public:
         Reset();
     }
 
-    // User-provided: GCC synthesizes a defaulted virtual destructor too late for Compute's constant
-    // expression to use it.
+    // User-provided: GCC synthesizes a defaulted virtual destructor too late for Compute's constant expression.
     constexpr ~Sha1() override
     {
     }
 
     using IHash::Compute;
 
-    // The whole of data in one call. Defined below the class: in a constant expression it destroys a
-    // Sha1, which the class has to be complete for.
+    // Defined below the class, which has to be complete for a constant expression to destroy one.
     static constexpr Array<uint8_t, HashLength> Compute(Span<const uint8_t> data);
 
     constexpr uint32_t GetDigestLength() const override
@@ -61,7 +58,6 @@ public:
 
         _length += data.GetLength();
 
-        // Fill the block that was left part way, if one was.
         if(_pendingLength > 0)
         {
             auto filling = data.Take(BlockLength - _pendingLength);

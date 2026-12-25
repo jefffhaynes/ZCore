@@ -27,16 +27,13 @@ class Debug
     }
 
 public:
-    // An app that defines ZCORE_DEBUG_SILENT (a shipping build, say) gets no
-    // debug output at all: every write returns before any formatting. RTT
-    // itself is untouched, so RealTimeTransfer keeps working.
+    // ZCORE_DEBUG_SILENT turns off all debug output, but not RTT itself, which RealTimeTransfer still uses.
 #if defined(ZCORE_DEBUG_SILENT)
     static constexpr bool IsSilent = true;
 #else
     static constexpr bool IsSilent = false;
 #endif
 
-    // With arguments, the text can be up to 256 characters, and StringFormatter's failures are returned.
     template<typename... Args>
     static constexpr IgnorableReturnCode Write(String message, Args... args)
     {
@@ -66,7 +63,7 @@ public:
 
                 rc = std::apply([&](auto&&... args){ return Write(message, args...); }, allExceptLast);
 
-                // Whatever became of the message, so its color doesn't run on into what follows.
+                // Even if the message failed, so its color doesn't run on into what follows.
                 return GetFirstFailure(rc, ResetColor());
             }
             else // (constexpr)
@@ -82,7 +79,6 @@ public:
         }
     }
 
-    // Ends the line even if its text can't be formatted.
     template<typename... Args>
     static constexpr IgnorableReturnCode WriteLine(String line, Args... args)
     {
@@ -106,7 +102,6 @@ public:
         return WriteLine("Error: %s", GetErrorMessage(code).GetData(), DebugColor::BrightRed);
     }
 
-    // Leaves out a value that can't be formatted, such as NaN, and returns why after the rest.
     template<typename T>
     static constexpr IgnorableReturnCode WriteData(Span<T> data)
     {

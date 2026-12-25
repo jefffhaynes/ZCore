@@ -27,13 +27,11 @@ public:
     {
     }
 
-    // Scheduled on the given queue instead of the system work queue.
     Gpio(const gpio_dt_spec& spec, WorkQueueBase& queue) : _spec(spec),
         _scheduled(true), _container(this), _work(&queue), _configured(false)
     {
     }
 
-    // The driver's list of callbacks points at this object.
     Gpio(const Gpio&) = delete;
     Gpio& operator=(const Gpio&) = delete;
     Gpio(Gpio&&) = delete;
@@ -98,14 +96,11 @@ public:
         return ErrorConverter::Convert(err);
     }
 
-    // Leaves `set` as it was if the pin can't be read. The read of a pin on an I/O expander goes over a bus,
-    // and can fail.
     ReturnCode IsSet(bool& set)
     {
         auto rc = ConfigureToRead();
         CHECK_RETURN_CODE(rc);
 
-        // 1 or 0, or an error.
         auto value = gpio_pin_get_dt(&_spec);
         rc = ErrorConverter::Convert(value);
         CHECK_RETURN_CODE(rc);
@@ -115,14 +110,8 @@ public:
         return ReturnCode::Success;
     }
 
-    // Whether each of several pins of one port is set, from a single read of the port, so that all of them
-    // are as they were at the same moment. Read one at a time, a pin can change between one read and the
-    // next. `set` takes them in the order the pins are given, and is left as it was if they can't be read. It
-    // has to be as long as there are pins, or the call doesn't compile. InvalidArgument if the pins aren't
-    // all on one port.
-    //
-    //     Array<bool, 2> set;
-    //     auto rc = Gpio::AreSet(set, phaseA, phaseB);
+    // From a single read of the port, so that all the pins are as they were at the same moment. InvalidArgument if they
+    // aren't all on one port.
     template<std::same_as<Gpio>... Others>
     static ReturnCode AreSet(FixedSpan<bool, 1 + sizeof...(Others)> set, Gpio& first, Others&... others)
     {
@@ -133,7 +122,6 @@ public:
             return ReturnCode::InvalidArgument;
         }
 
-        // Each in turn, as far as the first that can't be configured.
         auto rc = first.ConfigureToRead();
         ((rc = rc == ReturnCode::Success ? others.ConfigureToRead() : rc), ...);
         CHECK_RETURN_CODE(rc);
@@ -157,13 +145,11 @@ private:
     Work _work;
     bool _configured;
     
-    // A pin that hasn't been configured becomes an input when it's first read.
     ReturnCode ConfigureToRead()
     {
         return _configured ? ReturnCode::Success : Configure(GpioDirection::In);
     }
 
-    // Whether this pin is set in what a read of its port gave.
     constexpr bool IsSetIn(gpio_port_value_t levels) const
     {
         return (levels & BIT(_spec.pin)) != 0;

@@ -11,7 +11,6 @@ namespace StringParserTests
         return StringParser::Parse(text, value) == ReturnCode::Success && value == expected;
     }
 
-    // A failure leaves the value as it was.
     template<typename T>
     constexpr bool Fails(String text, ReturnCode expected)
     {

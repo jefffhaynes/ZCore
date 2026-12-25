@@ -3,7 +3,6 @@
 #include "Debug.h"
 #include "IGpio.h"
 
-// A pin that couldn't be set is only reported in the debug output, as there's no one to return it to.
 class GpioResetter
 {
 public:

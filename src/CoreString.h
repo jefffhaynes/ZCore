@@ -111,7 +111,7 @@ public:
     }
 };
 
-// As for a Span: neither kind of string owns its characters.
+// Neither kind of string owns its characters.
 template<>
 inline constexpr bool std::ranges::enable_borrowed_range<String> = true;
 

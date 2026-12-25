@@ -21,7 +21,6 @@ enum class WebSocketOpcode : uint8_t
     Pong = 0xA
 };
 
-// RFC 6455's framing and handshake key, apart from any connection.
 class WebSocketFrame
 {
 public:
@@ -48,7 +47,6 @@ public:
         return (static_cast<uint8_t>(opcode) & ControlBit) != 0;
     }
 
-    // The header of a whole message as a client sends it: final and masked.
     static constexpr ReturnCode WriteHeader(Span<uint8_t> destination, WebSocketOpcode opcode, uint64_t length, Mask mask,
         uint32_t& written)
     {
@@ -89,7 +87,6 @@ public:
         return ReturnCode::Success;
     }
 
-    // How much header follows a frame's first two bytes.
     static constexpr ReturnCode GetExtensionLength(Span<const uint8_t> start, uint32_t& length)
     {
         uint8_t second = 0;
@@ -104,7 +101,7 @@ public:
         return ReturnCode::Success;
     }
 
-    // `header` is a frame's first two bytes and their extension. InvalidData for one this protocol forbids.
+    // `header` is a frame's first two bytes and their extension.
     static constexpr ReturnCode ReadHeader(Span<const uint8_t> header, Header& result)
     {
         SpanReader<const uint8_t> reader(header, Endianness::BigEndian);
@@ -142,7 +139,7 @@ public:
         return isValid ? ReturnCode::Success : ReturnCode::InvalidData;
     }
 
-    // Masks or unmasks, which are the same. `offset` is how far into the frame's payload `source` starts.
+    // Masks or unmasks. `offset` is how far into the frame's payload `source` starts.
     static constexpr ReturnCode ApplyMask(Span<const uint8_t> source, Span<uint8_t> destination, Mask mask, uint64_t offset)
     {
         SpanWriter<uint8_t> writer(destination);
@@ -163,7 +160,6 @@ public:
         return ReturnCode::Success;
     }
 
-    // The Sec-WebSocket-Key a client sends, from 16 random bytes.
     static constexpr Array<char, KeyLength> GetKey(FixedSpan<const uint8_t, NonceLength> nonce)
     {
         Array<char, KeyLength> key;
@@ -175,7 +171,6 @@ public:
         return key;
     }
 
-    // The Sec-WebSocket-Accept a server proves itself with, in answer to `key`.
     static constexpr Array<char, AcceptLength> GetAccept(FixedSpan<const char, KeyLength> key)
     {
         constexpr String Guid("258EAFA5-E914-47DA-95CA-C5AB0DC85B11");
@@ -207,7 +202,6 @@ private:
     static constexpr uint8_t Length64 = 127;
     static constexpr uint32_t GuidLength = 36;
 
-    // The rest are kept for later versions of the protocol.
     static constexpr bool IsDefined(WebSocketOpcode opcode)
     {
         switch(opcode)

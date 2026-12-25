@@ -13,18 +13,15 @@
 #error "Tls needs CONFIG_NET_SOCKETS_SOCKOPT_TLS"
 #endif
 
-// The certificates and keys the stack holds for TLS, each kept under a tag that connections name.
-// They're DER, and the stack keeps the pointer, so they must outlive every connection.
+// The stack keeps pointers to these DER credentials, so they must outlive every connection.
 class TlsCredentials
 {
 public:
-    // A certificate authority that connections under `tag` trust.
     static ReturnCode AddAuthority(int tag, Span<const uint8_t> certificate)
     {
         return Add(tag, TLS_CREDENTIAL_CA_CERTIFICATE, certificate);
     }
 
-    // What a server under `tag` presents: its certificate, and the key that goes with it.
     static ReturnCode AddCertificate(int tag, Span<const uint8_t> certificate)
     {
         return Add(tag, TLS_CREDENTIAL_PUBLIC_CERTIFICATE, certificate);
@@ -43,7 +40,6 @@ private:
     }
 };
 
-// How a connection is secured: the credentials it trusts, and the name its server must prove.
 struct TlsOptions
 {
     static constexpr int None = -1;
@@ -51,12 +47,10 @@ struct TlsOptions
     // The longest a DNS name gets.
     static constexpr uint32_t MaxHostNameLength = 253;
 
-    // The tag of the certificate authorities to trust (see TlsCredentials), or None for no TLS.
+    // The tag that the authorities to trust were added under, or None for no TLS.
     int Tag = None;
 
-    // Checked against the server's certificate, and sent so a shared address serves the right one.
-    // Empty leaves the name unchecked: any server with a certificate from a trusted authority will do. The
-    // text isn't copied, so it must outlive whatever these options are given to.
+    // Empty leaves the server's name unchecked. The text isn't copied, so it must outlive the client that uses it.
     String HostName;
 
     constexpr TlsOptions()
@@ -72,7 +66,6 @@ struct TlsOptions
         return Tag != None;
     }
 
-    // Applies to a TLS socket that hasn't connected yet.
     ReturnCode Apply(int descriptor) const
     {
         sec_tag_t tag = Tag;
@@ -84,9 +77,8 @@ struct TlsOptions
 
         if(HostName.IsEmpty())
         {
-            // Said outright, because a client that never sets a name has its server's checked against "",
-            // which none passes. Where the stack won't hear it the check is at most left on, so that's no
-            // error: one built for pre-shared keys alone has no names to check, and so no such option.
+            // A client that never sets a name has its server's checked against "", which none passes. A stack that
+            // refuses this at most leaves the check on, so that's no error.
             zsock_setsockopt(descriptor, SOL_TLS, TLS_HOSTNAME, nullptr, 0);
 
             return ReturnCode::Success;

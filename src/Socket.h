@@ -13,7 +13,6 @@
 #error "Socket needs CONFIG_NET_SOCKETS and CONFIG_NET_IPV4"
 #endif
 
-// What UdpClient, TcpClient and TcpListener share.
 class Socket
 {
 public:
@@ -25,7 +24,7 @@ public:
         (void) Close();
     }
 
-    // Whether there's a socket to close. It stays open when its peer closes, or its connection fails.
+    // It stays open when its peer closes, or its connection fails.
     constexpr bool IsOpen() const
     {
         return _descriptor >= 0;
@@ -81,7 +80,6 @@ protected:
         return IsOpen() ? ReturnCode::Success : GetLastError();
     }
 
-    // Takes over a socket that's already open, closing its own.
     void Attach(int descriptor)
     {
         (void) Close();
@@ -96,7 +94,7 @@ protected:
         return err < 0 ? GetLastError() : ReturnCode::Success;
     }
 
-    // Timeout if the socket isn't readable (ZSOCK_POLLIN) or writable (ZSOCK_POLLOUT) in time.
+    // `events` is ZSOCK_POLLIN or ZSOCK_POLLOUT.
     ReturnCode Wait(short events, TimeSpan timeout) const
     {
         if(!IsOpen())

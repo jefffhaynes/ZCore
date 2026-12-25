@@ -10,9 +10,7 @@ static_assert([]{
     return value == 5;
 }(), "Averager failed");
 
-// A step from 0 to 1 settles to 1 - e^(-dt/tau). Compare with CoreMath::Abs:
-// an unqualified abs() can resolve to C's int abs(int), which truncates the
-// difference to 0 and passes any value within 1.
+// Compare with CoreMath::Abs: an unqualified abs() can resolve to C's int abs(int), which truncates to 0.
 static_assert([]{
     Averager<float> averager;
     averager.Update(0, TimeSpan::FromMilliseconds(0));

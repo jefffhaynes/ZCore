@@ -25,7 +25,6 @@ static_assert([]{
 
 namespace BufferedOutputStreamTests
 {
-    // Counts what reaches it.
     class CountingStream : public OutputStream
     {
     public:

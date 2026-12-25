@@ -6,9 +6,7 @@
 #include "ReturnCode.h"
 #include "Span.h"
 
-// HMAC (RFC 2104) over any IHash: a keyed digest, in parts (Begin with the key, Update, Finish) or in
-// one call. A key of any length; one longer than the hash's block is hashed first, as the RFC says.
-// Key material is wiped when a computation ends. Constexpr over a constexpr hash, such as Sha1.
+// HMAC (RFC 2104) over any IHash.
 class Hmac
 {
 public:
@@ -32,7 +30,6 @@ public:
         return _hash.GetDigestLength();
     }
 
-    // InvalidLength if the hash's block or digest is longer than this class holds.
     constexpr ReturnCode Begin(Span<const uint8_t> key)
     {
         auto blockLength = _hash.GetBlockLength();
@@ -77,7 +74,6 @@ public:
         return _hash.Update(data);
     }
 
-    // Writes the MAC, which must be exactly GetDigestLength() long, and ends the computation.
     constexpr ReturnCode Finish(Span<uint8_t> mac)
     {
         auto digestLength = _hash.GetDigestLength();
@@ -117,7 +113,6 @@ public:
         return rc;
     }
 
-    // The MAC of data under key, in one call.
     constexpr ReturnCode Compute(Span<const uint8_t> key, Span<const uint8_t> data, Span<uint8_t> mac)
     {
         auto rc = Begin(key);
