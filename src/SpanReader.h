@@ -1,5 +1,6 @@
 #pragma once
 
+#include <utility>
 #include "MemoryMarshal.h"
 #include "BinaryPrimitives.h"
 
@@ -60,6 +61,24 @@ public:
         _offset += length;
 
         return ReturnCode::Success;
+    }
+
+    // Several values, one after another, as one step: all of them are read, or nothing
+    // is consumed. Values before the first that isn't there are assigned even so.
+    template<typename... TValues>
+        requires (sizeof...(TValues) >= 2)
+    constexpr ReturnCode Read(TValues&&... values)
+    {
+        auto start = _offset;
+        auto rc = ReturnCode::Success;
+        (void) (((rc = Read(std::forward<TValues>(values))) == ReturnCode::Success) && ...);
+
+        if (rc != ReturnCode::Success)
+        {
+            _offset = start;
+        }
+
+        return rc;
     }
 
     constexpr ReturnCode ReadString(Span<char> data)
