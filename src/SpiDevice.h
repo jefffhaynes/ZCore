@@ -53,7 +53,9 @@ public:
         return ErrorConverter::Convert(err);
     }
 
-    // The buffers and this device have to last until the transfer completes, even if the task is dropped.
+    // Starts a transfer, first waiting for the bus if it's busy. The buffers have to last until it completes,
+    // even if the task is dropped. So does this device, and a little longer: the driver may still be returning
+    // from completing the transfer when the task is awaited.
     // - OutOfMemory with MaxTransfers in progress, or completed with their tasks still held.
     // - NotSupported without CONFIG_SPI_ASYNC.
     // - Otherwise, what the driver gives.

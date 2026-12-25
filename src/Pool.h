@@ -1,8 +1,7 @@
 #pragma once
 
-#include <atomic>
-#include <stdint.h>
 #include <type_traits>
+#include <zephyr/sys/atomic.h>
 #include "Array.h"
 
 class IPool
@@ -89,7 +88,8 @@ private:
 };
 
 // How many handles there are on a pool's item. They can come and go on any thread or in an interrupt, so the
-// count changes atomically, except in a constant expression, which can't use atomics.
+// count changes atomically, except in a constant expression, which can't use atomics. These are Zephyr's own
+// atomics, since a core without atomic instructions, such as a Cortex-M0, has no std::atomic_ref to link to.
 class PoolItemHandleCount
 {
 public:
@@ -107,8 +107,7 @@ public:
             return true;
         }
 
-        uint32_t none = 0;
-        return std::atomic_ref<uint32_t>(_count).compare_exchange_strong(none, 1);
+        return atomic_cas(&_count, 0, 1);
     }
 
     constexpr void Add()
@@ -119,7 +118,7 @@ public:
             return;
         }
 
-        std::atomic_ref<uint32_t>(_count).fetch_add(1);
+        atomic_inc(&_count);
     }
 
     constexpr void Remove()
@@ -130,11 +129,11 @@ public:
             return;
         }
 
-        std::atomic_ref<uint32_t>(_count).fetch_sub(1);
+        atomic_dec(&_count);
     }
 
 private:
-    uint32_t _count = 0;
+    atomic_t _count = 0;
 };
 
 template<typename T, int Size>

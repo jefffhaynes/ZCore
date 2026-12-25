@@ -5,6 +5,8 @@
 #include "Array.h"
 #include "SpiDevice.h"
 #include "TimeHelper.h"
+#include "Work.h"
+#include "WorkQueue.h"
 
 namespace
 {
@@ -14,20 +16,33 @@ namespace
 
     using Data = Array<uint8_t, Length>;
 
+    enum class Completion
+    {
+        InInterrupt,
+        InThread,
+        BeforeReturning
+    };
+
     // An SPI controller with its output wired to its input. As Zephyr's own drivers do, it runs one transfer
-    // at a time, keeps the descriptors it's given rather than copies of them, and completes in an interrupt.
+    // at a time and keeps the descriptors it's given rather than copies of them.
     class Loopback
     {
     public:
-        // What the next transfers give: from the call that starts them, and from their completion.
+        // How the next transfers go: whether they start, how they end, and where they complete.
         int StartResult = 0;
         int CompletionResult = 0;
+        Completion CompletesIn = Completion::InInterrupt;
 
-        void Initialize()
+        ReturnCode Initialize()
         {
             k_sem_init(&_bus, 1, 1);
             k_timer_init(&_timer, OnTimer, nullptr);
             k_timer_user_data_set(&_timer, this);
+
+            auto rc = _work.Worker.Subscribe<Loopback, &Loopback::Complete>(this);
+            CHECK_RETURN_CODE(rc);
+
+            return _queue.Start();
         }
 
         int Start(const struct device* device, const struct spi_buf_set* tx, const struct spi_buf_set* rx,
@@ -47,12 +62,22 @@ namespace
             _callback = callback;
             _data = data;
 
+            if(CompletesIn == Completion::BeforeReturning)
+            {
+                Complete();
+                return CompletionResult;
+            }
+
             k_timer_start(&_timer, TimeHelper::ToTimeout(Duration), K_NO_WAIT);
 
             return 0;
         }
 
     private:
+        // Lower than the tests' own priority, so a test goes on as soon as its task completes, before the
+        // driver's call to complete it has returned.
+        WorkQueue<4096> _queue;
+        Work _work{ &_queue };
         struct k_sem _bus;
         struct k_timer _timer;
         const struct device* _device;
@@ -63,10 +88,18 @@ namespace
 
         static void OnTimer(struct k_timer* timer)
         {
-            static_cast<Loopback*>(k_timer_user_data_get(timer))->Complete();
+            auto loopback = static_cast<Loopback*>(k_timer_user_data_get(timer));
+
+            if(loopback->CompletesIn == Completion::InThread)
+            {
+                loopback->_work.Run();
+                return;
+            }
+
+            loopback->Complete();
         }
 
-        void Complete()
+        ReturnCode Complete()
         {
             auto tx = _tx->buffers;
             auto rx = _rx->buffers;
@@ -82,6 +115,8 @@ namespace
 
             _callback(_device, CompletionResult, _data);
             k_sem_give(&_bus);
+
+            return ReturnCode::Success;
         }
     };
 
@@ -111,13 +146,7 @@ namespace
         .release = Release,
     };
 
-    int Initialize(const struct device*)
-    {
-        loopback.Initialize();
-        return 0;
-    }
-
-    DEVICE_DEFINE(loopback, "loopback", Initialize, nullptr, nullptr, nullptr, POST_KERNEL,
+    DEVICE_DEFINE(loopback, "loopback", nullptr, nullptr, nullptr, nullptr, POST_KERNEL,
         CONFIG_SPI_INIT_PRIORITY, &api);
 
     SpiDevice CreateDevice()
@@ -125,10 +154,30 @@ namespace
         return SpiDevice(spi_dt_spec{ .bus = DEVICE_GET(loopback), .config = {} });
     }
 
+    // Not when Zephyr initializes the device, which is before `loopback` is constructed.
+    void* SetUp()
+    {
+        zassert_equal(loopback.Initialize(), ReturnCode::Success);
+        return nullptr;
+    }
+
     void Reset(void*)
     {
         loopback.StartResult = 0;
         loopback.CompletionResult = 0;
+        loopback.CompletesIn = Completion::InInterrupt;
+    }
+
+    Data Numbered(uint8_t first)
+    {
+        Data data;
+
+        for(auto& value : data)
+        {
+            value = first++;
+        }
+
+        return data;
     }
 
     // Out of line, so that everything local to the call has gone by the time it returns.
@@ -149,12 +198,12 @@ namespace
     }
 }
 
-ZTEST_SUITE(spi_device, nullptr, nullptr, Reset, nullptr, nullptr);
+ZTEST_SUITE(spi_device, nullptr, SetUp, Reset, nullptr, nullptr);
 
 ZTEST(spi_device, test_a_transfer_completes_its_task)
 {
     auto device = CreateDevice();
-    const Data sent(1, 2, 3, 4);
+    const auto sent = Numbered(1);
     Data received;
 
     auto task = Start(device, sent, received);
@@ -169,7 +218,7 @@ ZTEST(spi_device, test_a_transfer_completes_its_task)
 ZTEST(spi_device, test_a_task_can_be_polled)
 {
     auto device = CreateDevice();
-    const Data sent(1, 2, 3, 4);
+    const auto sent = Numbered(1);
     Data received;
 
     auto task = Start(device, sent, received);
@@ -183,17 +232,66 @@ ZTEST(spi_device, test_a_task_can_be_polled)
 ZTEST(spi_device, test_a_failed_transfer_gives_its_error)
 {
     auto device = CreateDevice();
-    const Data sent(1, 2, 3, 4);
+    const auto sent = Numbered(1);
     Data received;
 
     loopback.CompletionResult = -ENOMEM;
     zassert_equal(Start(device, sent, received).Await(), ReturnCode::OutOfMemory);
 }
 
+ZTEST(spi_device, test_transfers_complete_before_the_call_returns)
+{
+    auto device = CreateDevice();
+    const auto sent = Numbered(1);
+    Data received;
+
+    loopback.CompletesIn = Completion::BeforeReturning;
+
+    for(uint32_t i = 0; i <= SpiDevice::MaxTransfers; i++)
+    {
+        received.Fill(0);
+
+        auto task = Start(device, sent, received);
+        zassert_true(task.IsComplete());
+        zassert_equal(task.Await(), ReturnCode::Success);
+        zassert_true(received.SequenceEquals(sent), "received something else");
+    }
+
+    // Now the driver both completes the transfer and returns the error.
+    loopback.CompletionResult = -ENOMEM;
+
+    for(uint32_t i = 0; i <= SpiDevice::MaxTransfers; i++)
+    {
+        zassert_equal(Start(device, sent, received).Await(), ReturnCode::OutOfMemory);
+    }
+
+    loopback.CompletionResult = 0;
+    zassert_equal(Start(device, sent, received).Await(), ReturnCode::Success);
+}
+
+ZTEST(spi_device, test_transfers_complete_in_a_lower_priority_thread)
+{
+    auto device = CreateDevice();
+
+    loopback.CompletesIn = Completion::InThread;
+
+    for(uint32_t i = 0; i <= SpiDevice::MaxTransfers; i++)
+    {
+        const auto sent = Numbered(i);
+        Data received;
+
+        zassert_equal(Start(device, sent, received).Await(), ReturnCode::Success);
+        zassert_true(received.SequenceEquals(sent), "received something else");
+    }
+
+    // The device has to outlast the driver's last call.
+    k_sleep(TimeHelper::ToTimeout(Patience));
+}
+
 ZTEST(spi_device, test_transfers_the_driver_refuses_dont_use_up_the_device)
 {
     auto device = CreateDevice();
-    const Data sent(1, 2, 3, 4);
+    const auto sent = Numbered(1);
     Data received;
 
     loopback.StartResult = -ENOTSUP;
@@ -211,8 +309,8 @@ ZTEST(spi_device, test_transfers_the_driver_refuses_dont_use_up_the_device)
 ZTEST(spi_device, test_a_transfer_outlasts_its_dropped_task)
 {
     auto device = CreateDevice();
-    const Data first(1, 2, 3, 4);
-    const Data second(5, 6, 7, 8);
+    const auto first = Numbered(1);
+    const auto second = Numbered(5);
     Data firstReceived;
     Data secondReceived;
 
@@ -236,7 +334,7 @@ ZTEST(spi_device, test_a_transfer_outlasts_its_dropped_task)
 ZTEST(spi_device, test_tasks_still_held_limit_the_transfers)
 {
     auto device = CreateDevice();
-    const Data sent(1, 2, 3, 4);
+    const auto sent = Numbered(1);
     Data received;
 
     {
@@ -257,7 +355,7 @@ ZTEST(spi_device, test_tasks_still_held_limit_the_transfers)
 ZTEST(spi_device, test_a_copy_has_transfers_of_its_own)
 {
     auto device = CreateDevice();
-    const Data sent(1, 2, 3, 4);
+    const auto sent = Numbered(1);
     Data received;
     Data copyReceived;
 
