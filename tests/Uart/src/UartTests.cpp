@@ -1,4 +1,5 @@
 #include <type_traits>
+#include <zephyr/arch/posix/posix_soc_if.h>
 #include <zephyr/device.h>
 #include <zephyr/drivers/uart.h>
 #include <zephyr/irq_offload.h>
@@ -52,10 +53,20 @@ namespace
         // How often the transmit interrupt has been turned on, or left on.
         uint32_t Enables = 0;
 
+        // Whether turning the transmit interrupt on interrupts at once, as a real UART with room does. With
+        // interrupts locked, that's when they're unlocked.
+        bool IsEager = false;
+
         Wire()
         {
             k_timer_init(&_timer, OnTick, nullptr);
             k_timer_user_data_set(&_timer, this);
+        }
+
+        static void ConnectInterrupt()
+        {
+            IRQ_CONNECT(InterruptLine, 0, OnLine, nullptr, 0);
+            irq_enable(InterruptLine);
         }
 
         void Reset()
@@ -65,6 +76,7 @@ namespace
             Room = 1;
             Error = 0;
             IsInterruptOn = false;
+            IsEager = false;
             Enables = 0;
             (void) _sent.Discard(_sent.GetCount());
         }
@@ -80,6 +92,18 @@ namespace
             zassert_equal(_sent.Enqueue(taken), ReturnCode::Success, "more was sent than was written");
 
             return taken.GetLength();
+        }
+
+        void EnableTransmit()
+        {
+            IsInterruptOn = true;
+            Enables++;
+
+            if(IsEager)
+            {
+                _limit = 1;
+                posix_sw_set_pending_IRQ(InterruptLine);
+            }
         }
 
         // Interrupts until the transmit interrupt is off, or `limit` times. Gives how many it took.
@@ -135,6 +159,9 @@ namespace
         }
 
     private:
+        // One that native_sim leaves free.
+        static constexpr unsigned int InterruptLine = 5;
+
         Array<uint8_t, MostSent> _buffer;
         Array<uint8_t, MostSent> _taken;
         Queue<uint8_t> _sent{ _buffer };
@@ -145,6 +172,7 @@ namespace
         void Interrupt();
 
         static void OnInterrupt(const void* context);
+        static void OnLine(const void* context);
         static void OnTick(struct k_timer* timer);
     };
 
@@ -162,8 +190,7 @@ namespace
 
     void EnableTransmit(const struct device*)
     {
-        wire.IsInterruptOn = true;
-        wire.Enables++;
+        wire.EnableTransmit();
     }
 
     void DisableTransmit(const struct device*)
@@ -226,6 +253,11 @@ namespace
     void Wire::OnInterrupt(const void* context)
     {
         static_cast<Wire*>(const_cast<void*>(context))->Interrupt();
+    }
+
+    void Wire::OnLine(const void*)
+    {
+        wire.Interrupt();
     }
 
     // The kernel calls this from its clock's interrupt.
@@ -311,6 +343,12 @@ namespace
 
     Thread<2048> driver(Drive);
 
+    void* SetUp()
+    {
+        Wire::ConnectInterrupt();
+        return nullptr;
+    }
+
     void Reset(void*)
     {
         wire.Reset();
@@ -328,7 +366,7 @@ namespace
     }
 }
 
-ZTEST_SUITE(uart, nullptr, nullptr, Reset, CleanUp, nullptr);
+ZTEST_SUITE(uart, nullptr, SetUp, Reset, CleanUp, nullptr);
 
 ZTEST(uart, test_everything_written_is_sent_whatever_the_fifo_takes)
 {
@@ -479,6 +517,24 @@ ZTEST(uart, test_a_write_that_waits_does_not_wait_for_room_it_has)
     zassert_true(wire.Sent(data.Take(500), data.Take(QueueLength - 500)), "sent something else");
 }
 
+// However fast the UART makes room, a write with no time to wait doesn't stay to fill it.
+ZTEST(uart, test_a_write_with_no_time_to_wait_goes_through_the_data_once)
+{
+    Uart uart(DEVICE_GET(wire));
+    const auto& data = Long();
+    uint32_t written = 0;
+
+    wire.IsEager = true;
+
+    zassert_equal(uart.Write(data, TimeSpan::Zero(), written), ReturnCode::Timeout);
+    zassert_equal(written, QueueLength, "wrote %u", written);
+    zassert_equal(wire.Enables, 1, "ran %u times", wire.Enables);
+
+    wire.Room = 1000;
+    wire.Run();
+    zassert_true(wire.Sent(data.Take(written)), "sent something else");
+}
+
 ZTEST(uart, test_a_write_that_waits_gives_up_on_a_uart_that_takes_nothing)
 {
     Uart uart(DEVICE_GET(wire));
@@ -589,6 +645,9 @@ ZTEST(uart, test_a_write_that_does_not_wait_cannot_land_inside_one_that_does)
     wire.Run(2);
     zassert_equal(uart.Write(data.Take(8)), ReturnCode::OutOfMemory);
 
+    // With nothing to land there, an empty write is as good as ever.
+    zassert_equal(uart.Write(Span<const uint8_t>()), ReturnCode::Success);
+
     wire.Start(64);
     zassert_equal(otherThread.Join(), ReturnCode::Success);
     zassert_equal(other.Written, data.GetLength());
@@ -664,4 +723,49 @@ ZTEST(uart, test_a_write_that_waits_is_woken_by_a_driver_that_calls_back_from_a_
     isDriving = false;
     zassert_equal(driver.Join(), ReturnCode::Success);
     zassert_true(wire.Sent(data), "sent something else");
+}
+
+// A UART that sends on the thread `Sender`, as USB CDC ACM can on the system work queue.
+class UartOnThread : public Uart
+{
+public:
+    using Uart::Uart;
+
+    k_tid_t Sender = nullptr;
+
+protected:
+    bool IsTransmitThread() const override
+    {
+        return k_current_get() == Sender;
+    }
+};
+
+ZTEST(uart, test_a_write_does_not_wait_on_the_thread_that_sends)
+{
+    static UartOnThread uart(DEVICE_GET(wire));
+    const auto data = Long().Take(1000);
+    uint32_t written = 0;
+
+    uart.Sender = k_current_get();
+    auto start = k_uptime_get();
+
+    // Not even for good, which is how long it would take.
+    zassert_equal(uart.Write(data.Take(500), TimeSpan::PositiveInfinity(), written), ReturnCode::Success);
+    zassert_equal(uart.Write(data.Skip(500), TimeSpan::PositiveInfinity(), written), ReturnCode::InvalidState);
+    zassert_equal(written, QueueLength - 500);
+    zassert_equal(uart.Write(data, TimeSpan::Zero()), ReturnCode::Timeout);
+
+    // Nor for another thread's write, which is itself waiting for this one to send.
+    StartOther(uart, data, Patience);
+    zassert_equal(uart.Write(data, TimeSpan::PositiveInfinity(), written), ReturnCode::InvalidState);
+    zassert_equal(written, 0);
+
+    zassert_equal(k_uptime_get(), start, "waited");
+
+    // Another thread can wait.
+    wire.Room = 64;
+    wire.Start(64);
+    zassert_equal(otherThread.Join(), ReturnCode::Success);
+    wire.Finish();
+    zassert_true(wire.Sent(data.Take(QueueLength), data), "sent something else");
 }

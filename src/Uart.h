@@ -120,7 +120,8 @@ public:
 
         // Room that appears while a write is waiting for it is that write's. Anything else queued then would
         // go out in the middle of its data.
-        rc = _roomWanted > 0 ? ReturnCode::OutOfMemory : _txQueue.Enqueue(data);
+        auto isRoomTaken = _roomWanted > 0 && !data.IsEmpty();
+        rc = isRoomTaken ? ReturnCode::OutOfMemory : _txQueue.Enqueue(data);
 
         // Even when there was no room for this: after a driver error the interrupt is off with data still
         // queued, and this is what sends it.
@@ -135,12 +136,18 @@ public:
     // Waits for room in the queue rather than refusing what doesn't fit, so `data` can be longer than the
     // queue. `written` is how much of it was queued, and that much is sent even when the write fails.
     //
-    // Timeout when the UART takes nothing for the whole of `timeout`, so a slow UART can take longer than
-    // that over all of it, or when another write that waits is still going after that long. With
-    // TimeSpan::PositiveInfinity() it waits as long as it takes. A driver error ends it with that error.
+    // Timeout when the UART takes nothing for `timeout`, which can go unnoticed for up to twice that. So it
+    // ends a write to a UART that's stuck, but not to a slow one, which can take far longer over all of
+    // `data`. It's also Timeout when another write that waits is still going after that long.
+    // TimeSpan::PositiveInfinity() waits as long as it takes, and TimeSpan::Zero() queues what fits. A driver
+    // error ends the wait with that error.
     //
     // Nothing else lands in the middle of `data`: another write that waits goes after it, and one that
-    // doesn't is refused until the last of it is queued. It sleeps, so it can't be called from an interrupt.
+    // doesn't is refused until the last of it is queued.
+    //
+    // It sleeps, so it can't be called from an interrupt. A DataReceived handler can call it, but holds up
+    // the rest of the system work queue meanwhile. InvalidState where it would have to wait on the thread
+    // that the driver sends from, as nothing would make room: see UsbCdcAcm.
     ReturnCode Write(Span<const uint8_t> data, TimeSpan timeout, uint32_t& written)
     {
         written = 0;
@@ -148,20 +155,13 @@ public:
         auto rc = Initialize();
         CHECK_RETURN_CODE(rc);
 
-        rc = _waitingWrite.Lock(timeout);
-        CHECK_RETURN_CODE(rc);
-
-        rc = QueueAsRoomAppears(data, timeout, written);
-
+        if (timeout > TimeSpan::Zero() && IsTransmitThread())
         {
-            // However that ended, nothing is waiting for room now.
-            CriticalSection cs;
-            _roomWanted = 0;
+            rc = WriteInTurn(data, TimeSpan::Zero(), written);
+            return rc == ReturnCode::Timeout ? ReturnCode::InvalidState : rc;
         }
 
-        (void) _waitingWrite.Unlock();
-
-        return rc;
+        return WriteInTurn(data, timeout, written);
     }
 
     ReturnCode Write(Span<const uint8_t> data, TimeSpan timeout)
@@ -179,6 +179,12 @@ protected:
     virtual ReturnCode OnInitialize()
     {
         return ReturnCode::Success;
+    }
+
+    // Whether the driver sends from the current thread, rather than from an interrupt or another thread.
+    virtual bool IsTransmitThread() const
+    {
+        return false;
     }
 
 private:
@@ -199,6 +205,25 @@ private:
     // The driver's error, for the write it wakes.
     ReturnCode _transmitError = ReturnCode::Success;
 
+
+    // Queues `data` once no other write is waiting for room.
+    ReturnCode WriteInTurn(Span<const uint8_t> data, TimeSpan timeout, uint32_t& written)
+    {
+        auto rc = _waitingWrite.Lock(timeout);
+        CHECK_RETURN_CODE(rc);
+
+        rc = QueueAsRoomAppears(data, timeout, written);
+
+        {
+            // However that ended, nothing is waiting for room now.
+            CriticalSection cs;
+            _roomWanted = 0;
+        }
+
+        (void) _waitingWrite.Unlock();
+
+        return rc;
+    }
 
     void OnInterrupt()
     {
@@ -301,6 +326,13 @@ private:
             if (written == data.GetLength())
             {
                 return ReturnCode::Success;
+            }
+
+            // The UART can have taken some already, and going round again for that would keep a caller with
+            // no time to wait here for as long as it goes on.
+            if (timeout <= TimeSpan::Zero())
+            {
+                return ReturnCode::Timeout;
             }
 
             auto rc = _room.Wait(timeout);
