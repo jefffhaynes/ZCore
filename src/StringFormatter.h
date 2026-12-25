@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <limits>
 #include <ranges>
 #include <stdint.h>
@@ -45,6 +46,9 @@ public:
 private:
     static constexpr uint32_t DefaultPrecision = 6;
 
+    // More digits than any number can have, so using it fails.
+    static constexpr uint32_t NoPrecision = std::numeric_limits<uint32_t>::max();
+
     // What opens a number's specifier: %[+][0][width]
     struct Layout
     {
@@ -73,10 +77,47 @@ private:
             return ReturnCode::Success;
         }
 
-        rc = WriteArgument(writer, format, value);
+        return WriteSpecifiers(writer, format, value, args...);
+    }
+
+    template<typename T, typename... Args>
+    static constexpr ReturnCode WriteSpecifiers(SpanWriter<char>& writer, Span<const char> format,
+        T value, Args... args)
+    {
+        auto rc = WriteArgument(writer, format, value);
         CHECK_RETURN_CODE(rc);
 
         return WriteArguments(writer, format, args...);
+    }
+
+    // An integer before a float may be the precision that %.*f takes.
+    template<typename T, typename TNext, typename... Args>
+        requires std::is_integral_v<T> && std::is_floating_point_v<TNext>
+    static constexpr ReturnCode WriteSpecifiers(SpanWriter<char>& writer, Span<const char> format,
+        T value, TNext next, Args... args)
+    {
+        if (!TakesPrecision(format))
+        {
+            auto rc = WriteArgument(writer, format, value);
+            CHECK_RETURN_CODE(rc);
+
+            return WriteArguments(writer, format, next, args...);
+        }
+
+        // A negative one becomes huge.
+        auto precision = std::min<uint64_t>(static_cast<uint64_t>(value), NoPrecision);
+
+        auto rc = WriteArgument(writer, format, next, static_cast<uint32_t>(precision));
+        CHECK_RETURN_CODE(rc);
+
+        return WriteArguments(writer, format, args...);
+    }
+
+    static constexpr bool TakesPrecision(Span<const char> format)
+    {
+        ReadLayout(format);
+
+        return TrySkip(format, '.') && TrySkip(format, '*');
     }
 
     static constexpr ReturnCode WriteText(SpanWriter<char>& writer, Span<const char>& format)
@@ -104,7 +145,8 @@ private:
     }
 
     template<typename T>
-    static constexpr ReturnCode WriteArgument(SpanWriter<char>& writer, Span<const char>& format, T value)
+    static constexpr ReturnCode WriteArgument(SpanWriter<char>& writer, Span<const char>& format, T value,
+        uint32_t starPrecision = NoPrecision)
     {
         if constexpr (std::is_enum_v<T>)
         {
@@ -122,7 +164,7 @@ private:
         else if constexpr (std::is_floating_point_v<T>)
         {
             using Float = std::conditional_t<std::is_same_v<T, float>, float, double>;
-            return WriteFloat(writer, format, static_cast<Float>(value));
+            return WriteFloat(writer, format, static_cast<Float>(value), starPrecision);
         }
         else if constexpr (std::is_base_of_v<Span<const char>, T>)
         {
@@ -177,12 +219,19 @@ private:
         return ReturnCode::NotSupported;
     }
 
-    // %[+][0][width][.precision]f. The whole part and the fraction each have to fit TBits.
+    // %[+][0][width][.precision]f, or .* for `starPrecision`. The whole part and the fraction each
+    // have to fit TBits.
     template<typename T, typename TBits = std::conditional_t<std::is_same_v<T, float>, uint32_t, uint64_t>>
-    static constexpr ReturnCode WriteFloat(SpanWriter<char>& writer, Span<const char>& format, T value)
+    static constexpr ReturnCode WriteFloat(SpanWriter<char>& writer, Span<const char>& format, T value,
+        uint32_t starPrecision)
     {
         auto layout = ReadLayout(format);
-        auto precision = TrySkip(format, '.') ? ReadNumber(format) : DefaultPrecision;
+        auto precision = DefaultPrecision;
+
+        if (TrySkip(format, '.'))
+        {
+            precision = TrySkip(format, '*') ? starPrecision : ReadNumber(format);
+        }
 
         if (!TrySkip(format, 'f') || precision > std::numeric_limits<TBits>::digits10)
         {

@@ -644,4 +644,16 @@ namespace StringFormatterTests
         && Adds<16>("a0.00", "%.2f", 0.005f), "Format method rounded up a value below half");
     static_assert(Adds<16>("a0.13", "%.2f", 0.125) && Adds<16>("a-3", "%.0f", -2.5) && Adds<16>("a1.000000000", "%.9f", 0.9999999999)
         && Adds<16>("a0.064000003", "%.9f", 0.064000003f), "Format method failed to round");
+
+    // The number of digits as an argument
+    static_assert(Adds<32>("a2.500000001", "%.*f", 9, 2.500000001) && Adds<16>("a1.23", "%.*f", 2u, 1.234f)
+        && Adds<16>("a3", "%.*f", uint8_t(0), 2.5), "Format method failed for a number of digits given as an argument");
+    static_assert(Adds<32>("a1: 1.50 V, +002.5!", "%d: %.*f V, %+06.*f!", 1, 2, 1.5, int64_t(1), 2.5f)
+        && Adds<16>("a4 * 1.5", "%d * %.1f", 4, 1.5f), "Format method took the wrong argument for the number of digits");
+    static_assert(FailsToAdd<32>(ReturnCode::NotSupported, "%.*f", 20, 0.1) && FailsToAdd<32>(ReturnCode::NotSupported, "%.*f", 10, 0.1f)
+        && FailsToAdd<32>(ReturnCode::NotSupported, "%.*f", -1, 0.1) && FailsToAdd<32>(ReturnCode::NotSupported, "%.*f", (1ull << 32) + 1, 0.1),
+        "Format method took too many digits");
+    static_assert(FailsToAdd<16>(ReturnCode::NotSupported, "%.*f", 1.5) && FailsToAdd<16>(ReturnCode::NotSupported, "%.*f", 2)
+        && FailsToAdd<16>(ReturnCode::NotSupported, "%.*f", 2, 1) && FailsToAdd<16>(ReturnCode::InvalidArgument, "%.*f %.*f", 1, 1.5),
+        "Format method took a specifier without both of its arguments");
 }
