@@ -91,6 +91,10 @@ private:
     bool _dirty = false;
     bool _stored = false;
 
+    // Held while a throttled value is saved or any value is cleared, so that a reset can't be undone
+    // by a save that was already under way. Zephyr's own settings lock is taken inside this one, and
+    // a settings handler runs with that lock held. A handler that reset or flushed a setting would
+    // take the two in the other order, and could deadlock with the auto-save.
     static Mutex _storageMutex;
 
     // Takes the stored value, read through Zephyr's callback. It's read aside

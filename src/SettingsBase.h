@@ -7,7 +7,8 @@
 class SettingsBase
 {
 public:
-    // Resets every setting it can, and returns the first error.
+    // Resets every setting it can, and returns the first error. Not to be called from a settings
+    // handler, as SettingBase's storage lock explains.
     static ReturnCode ResetAll()
     {
         auto result = ReturnCode::Success;
@@ -22,7 +23,7 @@ public:
     }
 
     // Saves the throttled values still waiting for the auto-save, as before a deliberate reset.
-    // Saves every one it can, and returns the first error.
+    // Saves every one it can, and returns the first error. Not to be called from a settings handler.
     static ReturnCode FlushAll()
     {
         auto result = ReturnCode::Success;
@@ -77,7 +78,7 @@ protected:
         rc = ErrorConverter::Convert(err);
         CHECK_RETURN_CODE(rc);
 
-        return LoadUnhandled();
+        return LoadUnhandled(subtree);
     }
 
 private:
@@ -112,36 +113,53 @@ private:
         return FlushAll();
     }
 
-    // Loads the settings that no handler covers, such as one whose key has no '/'.
-    static ReturnCode LoadUnhandled()
+    // Loads the settings that no handler covers, such as one whose key has no '/'. Zephyr doesn't
+    // pass those to OnSet, so they take one more pass over storage, which is skipped if every
+    // setting has a handler.
+    static ReturnCode LoadUnhandled(const char* subtree)
     {
         for (auto* setting : _settings)
         {
-            auto key = setting->GetKey();
-
-            if(settings_parse_and_lookup(key.GetData(), nullptr) != nullptr)
+            if(!IsHandled(*setting))
             {
-                continue;
+                auto err = settings_load_subtree_direct(subtree, OnLoadUnhandled, &subtree);
+                return ErrorConverter::Convert(err);
             }
-
-            auto err = settings_load_subtree_direct(key.GetData(), OnLoadUnhandled, setting);
-            auto rc = ErrorConverter::Convert(err);
-            CHECK_RETURN_CODE(rc);
         }
 
         return ReturnCode::Success;
     }
 
+    // Called for each stored value in the subtree being loaded, with what follows the subtree in its
+    // key, or with the whole key if there's no subtree. Zephyr stops loading at anything but 0.
     static int OnLoadUnhandled(const char* name, size_t length, settings_read_cb read, void* argument,
         void* context)
     {
-        // Anything with a name is stored below the key rather than at it.
-        if(name != nullptr)
+        auto* subtree = *static_cast<const char**>(context);
+
+        for (auto* setting : _settings)
         {
-            return 0;
+            auto* key = setting->GetKey().GetData();
+            const char* settingName = key;
+
+            if(subtree != nullptr && !settings_name_steq(key, subtree, &settingName))
+            {
+                continue;
+            }
+
+            if(IsSameName(settingName, name) && !IsHandled(*setting))
+            {
+                LoadSetting(*setting, length, read, argument);
+                return 0;
+            }
         }
 
-        return LoadSetting(*static_cast<SettingBase*>(context), length, read, argument);
+        return 0;
+    }
+
+    static bool IsHandled(SettingBase& setting)
+    {
+        return settings_parse_and_lookup(setting.GetKey().GetData(), nullptr) != nullptr;
     }
 
     // What to return to Zephyr, which takes anything but 0 as a failure and logs it.
@@ -158,7 +176,7 @@ private:
         return setting.Load(read, argument);
     }
 
-    // Zephyr gives null for the key that is the whole of a handler's name.
+    // Zephyr gives null for the key that is the whole of a handler's or a subtree's name.
     static bool IsSameName(const char* name, const char* other)
     {
         if(name == nullptr || other == nullptr)

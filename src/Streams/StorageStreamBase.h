@@ -40,6 +40,7 @@ public:
     }
 
 protected:
+    // The path is kept as a view, not copied, so its characters have to outlast the stream.
     StorageStreamBase(String path, FileMode mode) : _path(path), _mode(mode)
     {
         Initialize();

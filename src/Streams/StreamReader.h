@@ -108,6 +108,7 @@ public:
         return _stream.CopyTo(nullSink, length, timeout);
     }
 
+    // Timeout on a live source, which has no end: see InputStream::CopyTo.
     ReturnCode AdvanceToEnd()
     {
         NullOutputStream nullSink;

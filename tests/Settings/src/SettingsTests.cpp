@@ -22,6 +22,7 @@ namespace
     {
     public:
         static inline StringLiteral Failing;
+        static inline StringLiteral Unreadable;
         static inline TimeSpan WriteTime = TimeSpan::Zero();
         static inline uint32_t Writes = 0;
 
@@ -38,6 +39,7 @@ namespace
         static void Clear()
         {
             Failing = StringLiteral();
+            Unreadable = StringLiteral();
             WriteTime = TimeSpan::Zero();
             Writes = 0;
 
@@ -69,7 +71,7 @@ namespace
         }
 
     private:
-        static inline Array<Entry, 8> _entries;
+        static inline Array<Entry, 12> _entries;
         static inline struct settings_store_itf _interface = {};
         static inline struct settings_store _store = {};
 
@@ -125,6 +127,12 @@ namespace
         static ssize_t Read(void* context, void* data, size_t length)
         {
             auto* entry = static_cast<Entry*>(context);
+
+            if(!Unreadable.IsEmpty() && entry->Key == String(Unreadable))
+            {
+                return -EIO;
+            }
+
             Span<uint8_t> destination(static_cast<uint8_t*>(data), length);
             auto value = entry->Value.Take(entry->Length).Take(length);
             return value.CopyTo(destination) == ReturnCode::Success ? static_cast<ssize_t>(value.GetLength()) : -EINVAL;
@@ -138,12 +146,13 @@ namespace
     Setting<int32_t> rightGain("app/right/gain", Default);
     Setting<int32_t> mode("mode", Default);
     Setting<int32_t> bare("bare", Default);
+    Setting<int32_t> looseTrim("loose/trim", Default);
     Setting<int32_t> level("app/level", Default, true);
     Setting<int32_t> balance("app/balance", Default, true);
 
     // The nested settings come before the one whose key ends the same, so that a match on the key's
     // last part alone would find them first.
-    SettingBase* all[] = { &leftGain, &rightGain, &gain, &mode, &bare, &level, &balance };
+    SettingBase* all[] = { &leftGain, &rightGain, &gain, &mode, &bare, &looseTrim, &level, &balance };
 
     class AppSettings : public SettingsBase
     {
@@ -184,7 +193,7 @@ extern "C" int settings_backend_init()
 
 SETTINGS_STATIC_HANDLER_DEFINE(app, "app", nullptr, SettingsBase::OnSet, nullptr, nullptr);
 
-// Its one setting's key is the whole of its name. Nothing handles "bare".
+// Its one setting's key is the whole of its name. Nothing handles "bare" or "loose".
 SETTINGS_STATIC_HANDLER_DEFINE(mode, "mode", nullptr, SettingsBase::OnSet, nullptr, nullptr);
 
 ZTEST_SUITE(settings, nullptr, Setup, Before, nullptr, nullptr);
@@ -196,6 +205,7 @@ ZTEST(settings, test_every_key_loads_its_own_value)
     Storage::Put("app/right/gain", 3);
     Storage::Put("mode", 4);
     Storage::Put("bare", 5);
+    Storage::Put("loose/trim", 6);
 
     zassert_equal(AppSettings::Load(), ReturnCode::Success);
 
@@ -205,6 +215,7 @@ ZTEST(settings, test_every_key_loads_its_own_value)
     zassert_equal(mode.Get(), 4);
     zassert_equal(bare.Get(), 5);
     zassert_true(bare.IsStored());
+    zassert_equal(looseTrim.Get(), 6);
     zassert_equal(level.Get(), Default);
     zassert_false(level.IsStored());
 }
@@ -214,6 +225,8 @@ ZTEST(settings, test_a_key_with_nothing_to_match_is_ignored)
     Storage::Put("app/other", 1);
     Storage::Put("app/left", 2);
     Storage::Put("bare/gain", 3);
+    Storage::Put("loose", 4);
+    Storage::Put("trim", 5);
 
     zassert_equal(AppSettings::Load(), ReturnCode::Success);
 
@@ -230,12 +243,37 @@ ZTEST(settings, test_a_subtree_loads)
     Storage::Put("app/gain", 1);
     Storage::Put("app/left/gain", 2);
     Storage::Put("mode", 3);
+    Storage::Put("bare", 4);
+    Storage::Put("loose/trim", 5);
 
     zassert_equal(AppSettings::Load("app"), ReturnCode::Success);
 
     zassert_equal(gain.Get(), 1);
     zassert_equal(leftGain.Get(), 2);
     zassert_equal(mode.Get(), Default);
+    zassert_equal(bare.Get(), Default);
+    zassert_equal(looseTrim.Get(), Default);
+
+    // Subtrees that no handler covers.
+    zassert_equal(AppSettings::Load("loose"), ReturnCode::Success);
+    zassert_equal(looseTrim.Get(), 5);
+    zassert_equal(bare.Get(), Default);
+
+    zassert_equal(AppSettings::Load("bare"), ReturnCode::Success);
+    zassert_equal(bare.Get(), 4);
+}
+
+ZTEST(settings, test_a_value_that_cant_be_read_doesnt_stop_the_rest)
+{
+    Storage::Put("bare", 1);
+    Storage::Put("loose/trim", 2);
+    Storage::Unreadable = "bare";
+
+    zassert_equal(AppSettings::Load(), ReturnCode::Success);
+
+    zassert_equal(bare.Get(), Default);
+    zassert_false(bare.IsStored());
+    zassert_equal(looseTrim.Get(), 2);
 }
 
 ZTEST(settings, test_settings_can_be_loaded_many_times)

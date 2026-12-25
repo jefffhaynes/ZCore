@@ -141,18 +141,20 @@ namespace
         return printer.GetWrittenSpan();
     }
 
-    // The simulated flash is a file that outlives the run, and would still hold the last one's log.
-    void EraseFiles()
+    // The simulated flash is a file that outlives the run, and would still hold what the last one
+    // left, or what some other program did.
+    void Erase(uint8_t partitionId)
     {
         const struct flash_area* partition;
-        zassert_ok(flash_area_open(DT_FIXED_PARTITION_ID(ZCORE_FILE_PARTITION), &partition));
+        zassert_ok(flash_area_open(partitionId, &partition));
         zassert_ok(flash_area_flatten(partition, 0, partition->fa_size));
         flash_area_close(partition);
     }
 
     void* Setup()
     {
-        EraseFiles();
+        Erase(DT_FIXED_PARTITION_ID(ZCORE_FILE_PARTITION));
+        Erase(FIXED_PARTITION_ID(storage_partition));
 
         zassert_ok(settings_subsys_init());
         zassert_ok(settings_save_one(Setting.GetData(), &SettingValue, sizeof(SettingValue)));

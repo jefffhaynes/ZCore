@@ -11,9 +11,10 @@ public:
     {
     }
 
+    // Passes on what's buffered, without flushing the stream it goes to.
     constexpr ~BufferedOutputStream()
     {
-        Flush();
+        WriteBuffer();
     }
 
     constexpr ReturnCode Write(Span<const uint8_t> data) override

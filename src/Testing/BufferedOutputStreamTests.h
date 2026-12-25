@@ -74,4 +74,21 @@ namespace BufferedOutputStreamTests
 
         return target.Writes == 0;
     }(), "BufferedOutputStream wrote with nothing buffered");
+
+    static_assert([]{
+        CountingStream target;
+
+        {
+            Array<uint8_t, 4> buffer;
+            BufferedOutputStream stream(target, buffer);
+            StreamWriter writer(stream);
+
+            if (writer.Write(uint16_t{1}) != ReturnCode::Success || target.Writes != 0)
+            {
+                return false;
+            }
+        }
+
+        return target.Writes == 1 && target.Flushes == 0;
+    }(), "BufferedOutputStream didn't pass on what it held when it was destroyed");
 }
