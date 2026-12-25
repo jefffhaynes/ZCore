@@ -1,5 +1,7 @@
 #pragma once
 
+#include <limits>
+
 #include "StringFormatter.h"
 #include "CoreString.h"
 
@@ -567,4 +569,60 @@ namespace StringFormatterTests
         auto formatted = StringFormatter::Format(buffer, "Hello, %s, here's a float: %.3f!", literal.GetData(), 1.234f);
         return formatted == String("Hello, World, here's a float: 1.234!");
     }(), "Format method failed");
+
+    // Format into a SpanWriter, which has "a" in it already
+    template<uint32_t Length, typename... Args>
+    constexpr bool Adds(String expected, String format, Args... args)
+    {
+        Array<char, Length> buffer;
+        SpanWriter<char> writer(buffer);
+        return writer.Write('a') == ReturnCode::Success
+            && StringFormatter::Format(writer, format, args...) == ReturnCode::Success
+            && String(writer.GetWrittenSpan()) == expected;
+    }
+
+    // A failure leaves the writer where it was, even with room for a part of the text.
+    template<uint32_t Length, typename... Args>
+    constexpr bool FailsToAdd(ReturnCode expected, String format, Args... args)
+    {
+        Array<char, Length> buffer;
+        SpanWriter<char> writer(buffer);
+        return writer.Write('a') == ReturnCode::Success
+            && StringFormatter::Format(writer, format, args...) == expected
+            && String(writer.GetWrittenSpan()) == String("a");
+    }
+
+    static_assert(Adds<16>("a1 of 3", "%d of %d", 1, 3) && Adds<16>("a!", "!"), "Format method failed for a writer");
+    static_assert(Adds<16>("a", "") && Adds<16>("a", "%s", ""), "Format method failed for a writer and an empty text");
+    static_assert(Adds<4>("a123", "%d", 123), "Format method failed for a writer and a text that just fits");
+
+    static_assert([]{
+        Array<char, 8> buffer;
+        SpanWriter<char> writer(buffer);
+        return StringFormatter::Format(writer, "%d,", 1) == ReturnCode::Success
+            && StringFormatter::Format(writer, "%d,", 2) == ReturnCode::Success
+            && StringFormatter::Format(writer, "%d", 12345) == ReturnCode::InvalidLength
+            && StringFormatter::Format(writer, "%d", 3) == ReturnCode::Success
+            && String(writer.GetWrittenSpan()) == String("1,2,3");
+    }(), "Format method failed for a writer used several times");
+
+    static_assert([]{
+        SpanWriter<char> writer{Span<char>()};
+        return StringFormatter::Format(writer, "") == ReturnCode::Success
+            && StringFormatter::Format(writer, "!") == ReturnCode::InvalidLength;
+    }(), "Format method failed for a writer without room");
+
+    static_assert(FailsToAdd<4>(ReturnCode::InvalidLength, "%d", 1234)
+        && FailsToAdd<4>(ReturnCode::InvalidLength, "bcde") && FailsToAdd<4>(ReturnCode::InvalidLength, "%4d", 1),
+        "Format method took a text that doesn't fit");
+    static_assert(FailsToAdd<16>(ReturnCode::InvalidArgument, "%d %d", 1)
+        && FailsToAdd<16>(ReturnCode::InvalidArgument, "100%"), "Format method took a specifier without an argument");
+    static_assert(FailsToAdd<16>(ReturnCode::NotSupported, "b %q", 1) && FailsToAdd<16>(ReturnCode::NotSupported, "%8s", "b")
+        && FailsToAdd<16>(ReturnCode::NotSupported, "%.10f", 1.0f) && FailsToAdd<16>(ReturnCode::NotSupported, "%d", 1.0f)
+        && FailsToAdd<16>(ReturnCode::NotSupported, "%f", 1), "Format method took a specifier it doesn't support");
+    static_assert(FailsToAdd<16>(ReturnCode::OutOfRange, "%.1f", 1e10f)
+        && FailsToAdd<16>(ReturnCode::OutOfRange, "%.1f", std::numeric_limits<float>::quiet_NaN()),
+        "Format method took a float it can't write");
+    static_assert(FailsToAdd<16>(ReturnCode::NullArgument, "%s", static_cast<const char*>(nullptr)),
+        "Format method took a null C string");
 }

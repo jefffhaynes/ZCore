@@ -75,4 +75,48 @@ namespace StringParserTests
         "Parse method wrapped around on a long number");
 
     static_assert(Parses<uint32_t>(String("12345").Substring(2), 345), "Parse method read outside the string");
+
+    static_assert(Parses<double>("0", 0) && Parses<double>("7", 7) && Parses<double>("12.5", 12.5)
+        && Parses<double>("-12.5", -12.5) && Parses<float>("12.5", 12.5f) && Parses<float>("-0.25", -0.25f),
+        "Parse method failed for decimal numbers");
+    static_assert(Parses<double>("0.1", 0.1) && Parses<float>("0.1", 0.1f) && Parses<double>("4.095", 4.095)
+        && Parses<float>("4.095", 4.095f) && Parses<double>("3.14159265358979", 3.14159265358979)
+        && Parses<double>("-0.0000012696", -0.0000012696) && Parses<double>("1766689763.123456", 1766689763.123456),
+        "Parse method didn't give the nearest value");
+    static_assert(Parses<double>(".5", 0.5) && Parses<double>("5.", 5) && Parses<double>("-.5", -0.5)
+        && Parses<double>("-5.", -5), "Parse method failed for a point that's first or last");
+    static_assert(Parses<double>("007.500", 7.5) && Parses<double>("0000000000000000000000.5", 0.5),
+        "Parse method failed for zeros that say nothing");
+
+    static_assert([]{
+        float value = 0;
+        return StringParser::TryParse("-1.5", value) && value == -1.5f;
+    }(), "TryParse method failed for a decimal number");
+
+    static_assert(Fails<double>("", ReturnCode::InvalidData) && Fails<double>(".", ReturnCode::InvalidData)
+        && Fails<double>("-", ReturnCode::InvalidData) && Fails<double>("-.", ReturnCode::InvalidData),
+        "Parse method took a decimal number without a digit");
+    static_assert(Fails<double>("1.2.3", ReturnCode::InvalidData) && Fails<double>("1..2", ReturnCode::InvalidData)
+        && Fails<double>("1,5", ReturnCode::InvalidData), "Parse method took a misplaced point, or a comma");
+    static_assert(Fails<double>("+1.5", ReturnCode::InvalidData) && Fails<double>("--1.5", ReturnCode::InvalidData)
+        && Fails<double>("1.-5", ReturnCode::InvalidData) && Fails<double>("1.5-", ReturnCode::InvalidData),
+        "Parse method took a misplaced sign");
+    static_assert(Fails<double>("1e5", ReturnCode::InvalidData) && Fails<double>("1.5e5", ReturnCode::InvalidData)
+        && Fails<double>("nan", ReturnCode::InvalidData) && Fails<double>("inf", ReturnCode::InvalidData)
+        && Fails<double>("0x1.8", ReturnCode::InvalidData) && Fails<double>("1.5f", ReturnCode::InvalidData)
+        && Fails<double>(" 1.5", ReturnCode::InvalidData) && Fails<double>("1.5 ", ReturnCode::InvalidData),
+        "Parse method took something other than a decimal number");
+
+    static_assert(Parses<double>("18446744073709551615", 18446744073709551615.0)
+        && Parses<float>("-18446744073709551615.5", -18446744073709551615.0f)
+        && Fails<double>("18446744073709551616", ReturnCode::OutOfRange)
+        && Fails<float>("-18446744073709551616.5", ReturnCode::OutOfRange),
+        "Parse method failed at a decimal number's range");
+
+    static_assert(Parses<float>("0.33333333333333333333333333333333333333", 1.0f / 3)
+        && Parses<double>("0.10000000000000000000000000000000000000", 0.1)
+        && Parses<double>("18446744073709551615.99999", 18446744073709551615.0)
+        && Parses<double>("0.00000000000000000000004", 0)
+        && Fails<double>("0.3333333333333333333333333333333333333x", ReturnCode::InvalidData),
+        "Parse method failed for more digits than it can use");
 }
