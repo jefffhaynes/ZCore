@@ -35,6 +35,11 @@ public:
         return GetAvailable() == 0 || _stream.IsEndOfStream();
     }
 
+    constexpr ReturnCode GetEndOfStreamError() override
+    {
+        return GetAvailable() == 0 ? InputStream::GetEndOfStreamError() : _stream.GetEndOfStreamError();
+    }
+
 private:
     InputStream& _stream;
     uint32_t _length;
