@@ -83,7 +83,9 @@ for test in "${tests[@]}"; do
         failed+=("$test"); continue
     fi
 
-    "$build/zephyr/zephyr.exe" -stop_at=60 | tee "$build.run.log" || true
+    # A test runs in its build folder, which starts empty. native_sim keeps its flash in
+    # a file in the current folder, where it would find what an earlier run had written.
+    (cd "$build" && zephyr/zephyr.exe -stop_at=60) | tee "$build.run.log" || true
     grep -q "PROJECT EXECUTION SUCCESSFUL" "$build.run.log" || failed+=("$test")
 done
 
