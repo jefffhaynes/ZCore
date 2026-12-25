@@ -1,8 +1,10 @@
 #pragma once
 
+#include <concepts>
 #include <errno.h>
 #include <limits.h>
 #include <zephyr/net/socket.h>
+#include "Array.h"
 #include "NetworkHelper.h"
 #include "ErrorConverter.h"
 #include "ReturnCode.h"
@@ -58,6 +60,44 @@ public:
         return ReturnCode::Success;
     }
 
+    // `ready` gets a bit for each socket with something to receive, bit 0 for the first.
+    template<std::derived_from<Socket>... TSockets>
+    static ReturnCode WaitForAny(uint32_t& ready, TimeSpan timeout, const TSockets&... sockets)
+    {
+        static_assert(sizeof...(sockets) >= 1 && sizeof...(sockets) <= MostWaitedFor,
+            "poll waits for CONFIG_ZVFS_POLL_MAX sockets at most");
+
+        ready = 0;
+
+        if(!(sockets.IsOpen() && ...))
+        {
+            return ReturnCode::InvalidState;
+        }
+
+        Array<struct zsock_pollfd, sizeof...(sockets)> descriptors{ sockets.ToPollDescriptor(ZSOCK_POLLIN)... };
+
+        auto count = zsock_poll(descriptors.GetData(), descriptors.GetLength(), ToPollTimeout(timeout));
+
+        if(count < 0)
+        {
+            return GetLastError();
+        }
+
+        uint32_t bit = 1;
+
+        for(auto& descriptor : descriptors)
+        {
+            if(descriptor.revents != 0)
+            {
+                ready |= bit;
+            }
+
+            bit <<= 1;
+        }
+
+        return count == 0 ? ReturnCode::Timeout : ReturnCode::Success;
+    }
+
 protected:
     constexpr Socket()
     {
@@ -102,10 +142,7 @@ protected:
             return ReturnCode::InvalidState;
         }
 
-        struct zsock_pollfd descriptor = {};
-        descriptor.fd = _descriptor;
-        descriptor.events = events;
-
+        auto descriptor = ToPollDescriptor(events);
         auto ready = zsock_poll(&descriptor, 1, ToPollTimeout(timeout));
 
         if(ready < 0)
@@ -124,7 +161,23 @@ protected:
 private:
     static constexpr int Closed = -1;
 
+    // WaitForAny's `ready` has 32 bits.
+#if defined(CONFIG_ZVFS_POLL_MAX)
+    static constexpr uint32_t MostWaitedFor = CONFIG_ZVFS_POLL_MAX < 32 ? CONFIG_ZVFS_POLL_MAX : 32;
+#else
+    static constexpr uint32_t MostWaitedFor = 32;
+#endif
+
     int _descriptor = Closed;
+
+    constexpr struct zsock_pollfd ToPollDescriptor(short events) const
+    {
+        struct zsock_pollfd descriptor = {};
+        descriptor.fd = _descriptor;
+        descriptor.events = events;
+
+        return descriptor;
+    }
 
     // Rounded up, so a wait shorter than poll's millisecond still waits.
     static constexpr int ToPollTimeout(TimeSpan timeout)

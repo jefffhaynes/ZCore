@@ -1,7 +1,16 @@
 #include <zephyr/ztest.h>
+#include <zephyr/net/dummy.h>
 #include <zephyr/version.h>
 #include "MemoryMarshal.h"
+#include "TcpListener.h"
 #include "UdpClient.h"
+
+extern "C"
+{
+    // In WireDevice.c.
+    struct net_if* wire_get_interface(void);
+    int wire_send(const struct device* device, struct net_pkt* packet);
+}
 
 namespace
 {
@@ -32,8 +41,52 @@ namespace
         return membership != nullptr && net_if_ipv4_maddr_is_joined(membership);
     }
 
+    constexpr IPAddress WireAddress(198, 51, 100, 1);
+    constexpr IPAddress WireMask(255, 255, 255, 0);
+    constexpr IPEndPoint Beyond(IPAddress(198, 51, 100, 2), Port);
+
+    constexpr int64_t Departure = Arrival + 1000;
+    constexpr int64_t StrayDeparture = Arrival + 2000;
+
+    // The driver of a second network interface, which takes the time a packet left if the packet asks, as an
+    // Ethernet driver with a PTP clock does. What's sent through it arrives nowhere.
+    struct Wire
+    {
+        uint32_t Carried = 0;
+        uint32_t Asked = 0;
+
+        // Around the time of a packet that asked, the driver gives those of packets no socket sent, as it does for
+        // PTP's.
+        bool HasStrays = false;
+
+        static NetworkInterface GetInterface()
+        {
+            return NetworkInterface(wire_get_interface());
+        }
+
+        static void Stamp(struct net_pkt* packet, int64_t time)
+        {
+            auto stamp = ns_to_net_ptp_time(time);
+            net_pkt_set_timestamp(packet, &stamp);
+            net_if_add_tx_timestamp(packet);
+        }
+
+        static void StampStray(struct net_if* interface)
+        {
+            auto stray = net_pkt_alloc_on_iface(interface, K_NO_WAIT);
+
+            if(stray != nullptr)
+            {
+                Stamp(stray, StrayDeparture);
+                net_pkt_unref(stray);
+            }
+        }
+    };
+
+    Wire wire;
+
     // A test that failed may have left the interface in its groups.
-    void DropGroups(void*)
+    void DropGroups()
     {
         constexpr uint32_t MostJoins = 2;
         UdpClient socket;
@@ -124,9 +177,48 @@ namespace
             return Buffer.Take(Length).SequenceEquals(Sent.Take(Length)) && From.Address == IPAddress::Loopback();
         }
     };
+
+    void SetUp(void*)
+    {
+        wire = {};
+    }
+
+    void CleanUp(void*)
+    {
+        auto address = NetworkHelper::ToNative(WireAddress);
+
+        DropGroups();
+        net_if_ipv4_addr_rm(Wire::GetInterface().GetInterface(), &address);
+    }
 }
 
-ZTEST_SUITE(udp_client, nullptr, nullptr, nullptr, DropGroups, nullptr);
+int wire_send(const struct device*, struct net_pkt* packet)
+{
+    wire.Carried++;
+
+    if(!net_pkt_is_tx_timestamping(packet))
+    {
+        return 0;
+    }
+
+    wire.Asked++;
+
+    if(wire.HasStrays)
+    {
+        Wire::StampStray(net_pkt_iface(packet));
+    }
+
+    Wire::Stamp(packet, Departure);
+
+    if(wire.HasStrays)
+    {
+        Wire::StampStray(net_pkt_iface(packet));
+    }
+
+    return 0;
+}
+
+ZTEST_SUITE(udp_client, nullptr, nullptr, SetUp, CleanUp, nullptr);
 
 ZTEST(udp_client, test_a_group_is_joined_until_dropped)
 {
@@ -293,4 +385,132 @@ ZTEST(udp_client, test_no_datagram_gives_no_time)
     zassert_equal(reception.ReceiveStamped(), ReturnCode::Timeout);
     zassert_equal(reception.Length, 0);
     zassert_false(reception.Timestamp.HasValue());
+}
+
+ZTEST(udp_client, test_multicast_loopback_can_be_turned_off)
+{
+    Reception reception;
+    UdpClient sender;
+
+    zassert_equal(sender.SetMulticastLoopback(false), ReturnCode::InvalidState);
+
+    zassert_equal(reception.Receiver.Open(), ReturnCode::Success);
+    zassert_equal(reception.Receiver.JoinMulticastGroup(Group), ReturnCode::Success);
+    zassert_equal(sender.Open(), ReturnCode::Success);
+
+    zassert_equal(sender.SetMulticastLoopback(false), ReturnCode::Success);
+    zassert_equal(sender.Send(Sent, IPEndPoint(Group, Port)), ReturnCode::Success);
+    zassert_equal(reception.Receive(), ReturnCode::Timeout, "the datagram came back");
+
+    zassert_equal(sender.SetMulticastLoopback(true), ReturnCode::Success);
+    zassert_equal(sender.Send(Sent, IPEndPoint(Group, Port)), ReturnCode::Success);
+    zassert_equal(reception.Receive(), ReturnCode::Success);
+    zassert_true(reception.IsSent());
+}
+
+ZTEST(udp_client, test_a_wait_for_two_sockets_says_which_has_a_datagram)
+{
+    Reception reception;
+    UdpClient other(Port + 1);
+    UdpClient sender;
+    uint32_t ready = 1;
+
+    zassert_equal(Socket::WaitForAny(ready, Patience, reception.Receiver, other), ReturnCode::InvalidState);
+    zassert_equal(ready, 0);
+
+    zassert_equal(reception.Receiver.Open(), ReturnCode::Success);
+    zassert_equal(other.Open(), ReturnCode::Success);
+    zassert_equal(sender.Open(), ReturnCode::Success);
+
+    auto start = Clock::GetUptime();
+
+    zassert_equal(Socket::WaitForAny(ready, Patience, reception.Receiver, other), ReturnCode::Timeout);
+    zassert_equal(ready, 0);
+    zassert_true(Clock::GetUptime() - start >= Patience);
+
+    zassert_equal(sender.Send(Sent, IPEndPoint(IPAddress::Loopback(), Port + 1)), ReturnCode::Success);
+    zassert_equal(Socket::WaitForAny(ready, Patience, reception.Receiver, other), ReturnCode::Success);
+    zassert_equal(ready, 0b10);
+
+    zassert_equal(sender.Send(Sent, IPEndPoint(IPAddress::Loopback(), Port)), ReturnCode::Success);
+    zassert_equal(Socket::WaitForAny(ready, Patience, reception.Receiver, other), ReturnCode::Success);
+    zassert_equal(ready, 0b11);
+
+    zassert_equal(reception.Receive(), ReturnCode::Success);
+    zassert_equal(Socket::WaitForAny(ready, Patience, other, reception.Receiver), ReturnCode::Success);
+    zassert_equal(ready, 0b01);
+}
+
+ZTEST(udp_client, test_a_wait_takes_sockets_of_any_kind)
+{
+    constexpr uint16_t ListenerPort = Port + 2;
+    UdpClient datagrams(Port);
+    TcpListener listener(ListenerPort);
+    TcpClient client;
+    uint32_t ready = 0;
+
+    zassert_equal(datagrams.Open(), ReturnCode::Success);
+    zassert_equal(listener.Start(), ReturnCode::Success);
+    zassert_equal(Socket::WaitForAny(ready, TimeSpan::Zero(), datagrams, listener), ReturnCode::Timeout);
+
+    zassert_equal(client.Connect(IPEndPoint(IPAddress::Loopback(), ListenerPort)), ReturnCode::Success);
+    zassert_equal(Socket::WaitForAny(ready, Patience, datagrams, listener), ReturnCode::Success);
+    zassert_equal(ready, 0b10);
+}
+
+ZTEST(udp_client, test_a_sent_packet_gives_when_it_left)
+{
+    UdpClient sender;
+    Nullable<int64_t> timestamp;
+
+    zassert_equal(Wire::GetInterface().SetAddress(WireAddress, WireMask), ReturnCode::Success);
+    zassert_equal(sender.Open(), ReturnCode::Success);
+
+    zassert_equal(sender.Send(Sent, Beyond, timestamp, Patience), ReturnCode::Success);
+    zassert_true(timestamp == Departure, "the time was %lld", static_cast<long long>(timestamp.GetValueOrDefault()));
+    zassert_equal(wire.Asked, 1);
+
+    // Only that packet asks.
+    zassert_equal(sender.Send(Sent, Beyond), ReturnCode::Success);
+    Clock::Sleep(Patience);
+    zassert_equal(wire.Carried, 2);
+    zassert_equal(wire.Asked, 1);
+}
+
+ZTEST(udp_client, test_another_packet_s_time_isnt_taken)
+{
+    UdpClient sender;
+    Nullable<int64_t> timestamp;
+
+    wire.HasStrays = true;
+
+    zassert_equal(Wire::GetInterface().SetAddress(WireAddress, WireMask), ReturnCode::Success);
+    zassert_equal(sender.Open(), ReturnCode::Success);
+
+    zassert_equal(sender.Send(Sent, Beyond, timestamp, Patience), ReturnCode::Success);
+    zassert_true(timestamp == Departure, "the time was %lld", static_cast<long long>(timestamp.GetValueOrDefault()));
+}
+
+ZTEST(udp_client, test_a_driver_that_takes_no_time_gives_none)
+{
+    Reception reception;
+    UdpClient sender;
+    Nullable<int64_t> timestamp = Departure;
+
+    zassert_equal(sender.Send(Sent, Beyond, timestamp, Patience), ReturnCode::InvalidState);
+    zassert_false(timestamp.HasValue());
+
+    timestamp = Departure;
+
+    zassert_equal(reception.Receiver.Open(), ReturnCode::Success);
+    zassert_equal(sender.Open(), ReturnCode::Success);
+
+    auto start = Clock::GetUptime();
+
+    zassert_equal(sender.Send(Sent, IPEndPoint(IPAddress::Loopback(), Port), timestamp, Patience), ReturnCode::Success);
+    zassert_false(timestamp.HasValue());
+    zassert_true(Clock::GetUptime() - start >= Patience);
+
+    zassert_equal(reception.Receive(), ReturnCode::Success);
+    zassert_true(reception.IsSent());
 }

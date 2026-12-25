@@ -13,6 +13,13 @@
 #include "Nullable.h"
 #endif
 
+#if defined(CONFIG_NET_CONTEXT_TIMESTAMPING) && defined(CONFIG_NET_PKT_TIMESTAMP_THREAD)
+#include <zephyr/net/net_if.h>
+#include <zephyr/net/net_pkt.h>
+#include "Lock.h"
+#include "Semaphore.h"
+#endif
+
 #if !defined(CONFIG_NET_UDP)
 #error "UdpClient needs CONFIG_NET_UDP"
 #endif
@@ -39,12 +46,25 @@ public:
         }
 
 #if defined(CONFIG_NET_CONTEXT_TIMESTAMPING)
-        // For the Receive that gives a timestamp. A socket that refuses gives none, and is no worse for it.
-        uint8_t stamped = SOF_TIMESTAMPING_RX_HARDWARE;
-        (void) zsock_setsockopt(GetDescriptor(), SOL_SOCKET, SO_TIMESTAMPING, &stamped, sizeof(stamped));
+        // For the Receive that gives a timestamp.
+        SetTimestamping(SOF_TIMESTAMPING_RX_HARDWARE);
 #endif
 
         return ReturnCode::Success;
+    }
+
+    // Whether this device receives what this socket sends to a group it is in, as it does unless this says not.
+    ReturnCode SetMulticastLoopback(bool enabled) const
+    {
+        if(!IsOpen())
+        {
+            return ReturnCode::InvalidState;
+        }
+
+        int value = enabled ? 1 : 0;
+        auto err = zsock_setsockopt(GetDescriptor(), IPPROTO_IP, IP_MULTICAST_LOOP, &value, sizeof(value));
+
+        return err < 0 ? GetLastError() : ReturnCode::Success;
     }
 
 #if defined(CONFIG_NET_IPV4_IGMP)
@@ -80,6 +100,46 @@ public:
 
         return static_cast<uint32_t>(sent) == datagram.GetLength() ? ReturnCode::Success : ReturnCode::InvalidLength;
     }
+
+#if defined(CONFIG_NET_CONTEXT_TIMESTAMPING) && defined(CONFIG_NET_PKT_TIMESTAMP_THREAD)
+    // `timestamp` is when the packet left, by the clock Receive's is by. It's empty if the driver doesn't say within
+    // `timeout`. One of these runs at a time, and nothing else may send on this socket meanwhile.
+    ReturnCode Send(Span<const uint8_t> datagram, IPEndPoint remoteEndPoint, Nullable<int64_t>& timestamp,
+        TimeSpan timeout) const
+    {
+        timestamp.Clear();
+
+        if(!IsOpen())
+        {
+            return ReturnCode::InvalidState;
+        }
+
+        Lock turn(_departure.Turn);
+
+        // One may be left from a packet that was stamped after its Send gave up.
+        (void) _departure.Stamped.Wait(TimeSpan::Zero());
+
+        _departure.Context = zsock_get_context_object(GetDescriptor());
+        net_if_register_timestamp_cb(&_departure.Callback, nullptr, nullptr, OnDeparture);
+
+        // Only this packet asks, as each that does costs the driver and Zephyr's timestamp thread work.
+        SetTimestamping(SOF_TIMESTAMPING_RX_HARDWARE | SOF_TIMESTAMPING_TX_HARDWARE);
+        auto rc = Send(datagram, remoteEndPoint);
+        SetTimestamping(SOF_TIMESTAMPING_RX_HARDWARE);
+
+        auto stamped = rc == ReturnCode::Success && _departure.Stamped.Wait(timeout) == ReturnCode::Success;
+
+        // No callback is running once this returns, so the time is safe to read.
+        net_if_unregister_timestamp_cb(&_departure.Callback);
+
+        if(stamped)
+        {
+            timestamp = ToNanoseconds(_departure.Time);
+        }
+
+        return rc;
+    }
+#endif
 
     // InvalidLength if the datagram was longer than the buffer, which then holds its start.
     ReturnCode Receive(Span<uint8_t> buffer, uint32_t& received, IPEndPoint& remoteEndPoint, TimeSpan timeout) const
@@ -228,6 +288,11 @@ private:
             return {};
         }
 
+        return ToNanoseconds(time);
+    }
+
+    static Nullable<int64_t> ToNanoseconds(struct net_ptp_time time)
+    {
         // A driver that didn't stamp the packet leaves the time at zero, or sets every bit of the seconds.
         if((time.second == 0 && time.nanosecond == 0) || time.second >= NET_TIME_SEC_MAX)
         {
@@ -235,6 +300,38 @@ private:
         }
 
         return net_ptp_time_to_ns(&time);
+    }
+
+    // A socket that refuses gives no timestamps, and is no worse for it.
+    void SetTimestamping(uint8_t flags) const
+    {
+        (void) zsock_setsockopt(GetDescriptor(), SOL_SOCKET, SO_TIMESTAMPING, &flags, sizeof(flags));
+    }
+#endif
+
+#if defined(CONFIG_NET_CONTEXT_TIMESTAMPING) && defined(CONFIG_NET_PKT_TIMESTAMP_THREAD)
+    // Zephyr hands the time a packet left to a callback that gets the packet and nothing else, so what the one Send
+    // that waits for it needs is here.
+    struct Departure
+    {
+        Mutex Turn;
+        Semaphore Stamped;
+        struct net_if_timestamp_cb Callback;
+        const void* Context;
+        struct net_ptp_time Time;
+    };
+
+    static inline Departure _departure;
+
+    static void OnDeparture(struct net_pkt* packet)
+    {
+        // Zephyr's own packets, such as PTP's, come here too, and have no socket.
+        if(_departure.Context != nullptr && net_pkt_context(packet) == _departure.Context)
+        {
+            _departure.Time = *net_pkt_timestamp(packet);
+            _departure.Context = nullptr;
+            _departure.Stamped.Release();
+        }
     }
 #endif
 };
