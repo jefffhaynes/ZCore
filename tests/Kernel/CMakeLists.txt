@@ -17,9 +17,11 @@ include_directories(
 target_sources(app PRIVATE
     src/InterruptLockTests.cpp
     src/MessageQueueTests.cpp
+    src/PerformanceTests.cpp
     src/SemaphoreTests.cpp
     src/ThreadTests.cpp
     src/TimerTests.cpp
+    src/WatchdogTests.cpp
     )
 
 # TimerTests.cpp puts a delay in front of its return.
