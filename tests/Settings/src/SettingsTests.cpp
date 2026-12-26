@@ -24,6 +24,7 @@ namespace
         static inline StringLiteral Unreadable;
         static inline TimeSpan WriteTime = TimeSpan::Zero();
         static inline uint32_t Writes = 0;
+        static inline uint32_t Failures = 0;
 
         static void Register()
         {
@@ -41,6 +42,7 @@ namespace
             Unreadable = StringLiteral();
             WriteTime = TimeSpan::Zero();
             Writes = 0;
+            Failures = 0;
 
             for(auto& entry : _entries)
             {
@@ -135,6 +137,7 @@ namespace
 
             if(!Failing.IsEmpty() && key == String(Failing))
             {
+                Failures++;
                 return -ENOSPC;
             }
 
@@ -242,14 +245,36 @@ namespace
     class AppSettings : public SettingsBase
     {
     public:
+        static ReturnCode LoadOther()
+        {
+            static Setting<int32_t> other("other", Default);
+            static SettingBase* others[] = { &other };
+
+            return SettingsBase::Load(others);
+        }
+
         static ReturnCode Load(const char* subtree = nullptr)
         {
             return SettingsBase::Load(all, subtree);
         }
     };
 
-    K_THREAD_STACK_DEFINE(flushStack, 2048);
-    K_WORK_DEFINE(slowSave, [](struct k_work*) { (void) gain.Set(1); });
+    K_THREAD_STACK_DEFINE(stack, 2048);
+    struct k_thread thread;
+
+    // Of a lower priority than the test's.
+    void StartThread(k_thread_entry_t entry)
+    {
+        k_thread_create(&thread, stack, K_THREAD_STACK_SIZEOF(stack), entry, nullptr, nullptr, nullptr,
+            K_LOWEST_APPLICATION_THREAD_PRIO, 0, K_NO_WAIT);
+    }
+
+    // Not through a setting, which would keep the others from storage too.
+    K_WORK_DEFINE(slowSave, [](struct k_work*)
+    {
+        int32_t value = 1;
+        (void) settings_save_one("app/gain", &value, sizeof(value));
+    });
 
     void WaitForAutoSave()
     {
@@ -426,10 +451,7 @@ ZTEST(settings, test_a_reset_during_a_flush_takes_effect)
     k_work_submit(&slowSave);
     Clock::Sleep(Moment);
 
-    struct k_thread thread;
-    k_thread_create(&thread, flushStack, K_THREAD_STACK_SIZEOF(flushStack),
-        [](void*, void*, void*) { (void) SettingsBase::FlushAll(); },
-        nullptr, nullptr, nullptr, K_LOWEST_APPLICATION_THREAD_PRIO, 0, K_NO_WAIT);
+    StartThread([](void*, void*, void*) { (void) SettingsBase::FlushAll(); });
     Clock::Sleep(Moment);
 
     // This thread's priority is the higher, so it would get to storage first.
@@ -453,6 +475,73 @@ ZTEST(settings, test_a_setting_that_cant_be_saved_doesnt_hold_up_the_rest)
 
     // It's still waiting, and saved once it can be.
     Storage::Failing = StringLiteral();
+    zassert_equal(SettingsBase::FlushAll(), ReturnCode::Success);
+    zassert_true(Storage::Get("app/level") == 1);
+}
+
+ZTEST(settings, test_a_setting_that_cant_be_saved_is_tried_less_and_less)
+{
+    Storage::Failing = "app/level";
+    zassert_equal(level.Set(1), ReturnCode::Success);
+
+    // It sits out one auto-save after the first try and three after the second, so the third try is the seventh.
+    Clock::Sleep(TimeSpan::FromSeconds(17));
+    zassert_equal(Storage::Failures, 2);
+
+    // Neither a new value nor another setting changes that.
+    zassert_equal(level.Set(2), ReturnCode::Success);
+    zassert_equal(balance.Set(3), ReturnCode::Success);
+    WaitForAutoSave();
+    zassert_equal(Storage::Failures, 3);
+    zassert_true(Storage::Get("app/balance") == 3);
+
+    // A flush doesn't wait, and once it's saved the setting is as good as any.
+    Storage::Failing = StringLiteral();
+    zassert_equal(SettingsBase::FlushAll(), ReturnCode::Success);
+    zassert_true(Storage::Get("app/level") == 2);
+
+    zassert_equal(level.Set(4), ReturnCode::Success);
+    WaitForAutoSave();
+    zassert_true(Storage::Get("app/level") == 4);
+}
+
+ZTEST(settings, test_two_threads_set_the_same_value)
+{
+    // The first to set it is still in storage when the second does.
+    Storage::WriteTime = TimeSpan::FromMilliseconds(100);
+    StartThread([](void*, void*, void*) { (void) gain.Set(1); });
+    Clock::Sleep(TimeSpan::FromMilliseconds(10));
+
+    Storage::WriteTime = TimeSpan::Zero();
+    zassert_equal(gain.Set(2), ReturnCode::Success);
+    zassert_ok(k_thread_join(&thread, K_SECONDS(1)));
+
+    zassert_true(Storage::Get("app/gain") == 2);
+    zassert_equal(gain.Get(), 2);
+}
+
+ZTEST(settings, test_a_value_set_during_a_reset_is_kept)
+{
+    zassert_equal(gain.Set(1), ReturnCode::Success);
+
+    Storage::WriteTime = TimeSpan::FromMilliseconds(100);
+    StartThread([](void*, void*, void*) { (void) gain.Reset(); });
+    Clock::Sleep(TimeSpan::FromMilliseconds(10));
+
+    Storage::WriteTime = TimeSpan::Zero();
+    zassert_equal(gain.Set(2), ReturnCode::Success);
+    zassert_ok(k_thread_join(&thread, K_SECONDS(1)));
+
+    zassert_true(Storage::Get("app/gain") == 2);
+    zassert_true(gain.IsStored());
+    zassert_equal(gain.Get(), 2);
+}
+
+ZTEST(settings, test_a_second_list_is_refused)
+{
+    zassert_equal(AppSettings::LoadOther(), ReturnCode::InvalidState);
+
+    zassert_equal(level.Set(1), ReturnCode::Success);
     zassert_equal(SettingsBase::FlushAll(), ReturnCode::Success);
     zassert_true(Storage::Get("app/level") == 1);
 }

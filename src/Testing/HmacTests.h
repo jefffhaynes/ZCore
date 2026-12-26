@@ -71,6 +71,18 @@ namespace HmacTests
     }(), "SHA-1 took a computation out of order");
 
     static_assert([]{
+        Sha1 sha1;
+
+        if(sha1.Begin() != ReturnCode::Success)
+        {
+            return false;
+        }
+
+        sha1.Cancel();
+        return sha1.Update(Ascii("abc")) == ReturnCode::InvalidState;
+    }(), "SHA-1 went on after it was cancelled");
+
+    static_assert([]{
         // RFC 2202, case 1.
         constexpr uint8_t expected[] = { 0xb6, 0x17, 0x31, 0x86, 0x55, 0x05, 0x72, 0x64, 0xe2, 0x8b,
             0xc0, 0xb6, 0xfb, 0x37, 0x8c, 0x8e, 0xf1, 0x46, 0xbe, 0x00 };
@@ -80,7 +92,10 @@ namespace HmacTests
         Hmac hmac(sha1);
         Array<uint8_t, Sha1::HashLength> mac;
 
-        return hmac.Compute(key, Ascii("Hi There"), mac) == ReturnCode::Success && mac.SequenceEquals(expected);
+        return hmac.Compute(key, Ascii("Hi There"), mac) == ReturnCode::Success && mac.SequenceEquals(expected)
+            && hmac.Begin(key) == ReturnCode::Success
+            && hmac.Update(Ascii("Hi There")) == ReturnCode::Success
+            && hmac.Verify(expected) == ReturnCode::Success;
     }(), "HMAC-SHA1 case 1 is wrong");
 
     static_assert([]{

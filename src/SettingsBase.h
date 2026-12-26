@@ -63,9 +63,15 @@ protected:
     // that subtree is loaded, which lets the application's values be read early
     // in boot, before subsystems whose own settings can't be loaded yet (the
     // Bluetooth subtree must wait for bt_enable()). With nullptr, everything.
-    // It can be called again, and leaves alone a value that's waiting to be saved.
+    // It can be called again, and leaves alone a value that's waiting to be saved. But all of an app's settings have
+    // to be in one list: a different one gives InvalidState.
     static ReturnCode Load(Span<SettingBase*> settings, const char* subtree = nullptr)
     {
+        if(!_settings.IsEmpty() && !_settings.SequenceEquals(settings))
+        {
+            return ReturnCode::InvalidState;
+        }
+
         auto rc = Initialize();
         CHECK_RETURN_CODE(rc);
 
@@ -97,7 +103,7 @@ private:
         rc = _autoSaveTimer.Expired.Subscribe(AutoSave);
         CHECK_RETURN_CODE(rc);
 
-        rc = _autoSaveTimer.Start(TimeSpan::FromSeconds(3), TimerMode::Repeating);
+        rc = _autoSaveTimer.Start(SettingBase::AutoSavePeriod, TimerMode::Repeating);
         CHECK_RETURN_CODE(rc);
 
         _initialized = true;
@@ -107,7 +113,15 @@ private:
 
     static ReturnCode AutoSave(void* context)
     {
-        return FlushAll();
+        auto result = ReturnCode::Success;
+
+        for (auto* setting : _settings)
+        {
+            auto rc = setting->AutoSave();
+            result = result == ReturnCode::Success ? rc : result;
+        }
+
+        return result;
     }
 
     // Zephyr doesn't pass OnSet a key that no handler covers, such as one with no '/'.

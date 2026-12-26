@@ -7,7 +7,8 @@
 #include "ReturnCode.h"
 #include "Span.h"
 
-// HMAC (RFC 2104) over any IHash.
+// HMAC (RFC 2104) over any IHash. It needs the hash to itself until Finish, or until it's destroyed: two at once on one
+// hash can give a wrong MAC.
 class Hmac
 {
 public:
@@ -23,7 +24,7 @@ public:
 
     constexpr ~Hmac()
     {
-        CryptographicOperations::ZeroMemory(_outerPad);
+        End();
     }
 
     constexpr uint32_t GetDigestLength() const
@@ -60,6 +61,7 @@ public:
 
         if(rc == ReturnCode::Success)
         {
+            _begun = true;
             rc = _hash.Begin();
         }
 
@@ -69,6 +71,12 @@ public:
         }
 
         CryptographicOperations::ZeroMemory(block);
+
+        if(rc != ReturnCode::Success)
+        {
+            End();
+        }
+
         return rc;
     }
 
@@ -77,6 +85,7 @@ public:
         return _hash.Update(data);
     }
 
+    // If all of the driver's sessions are in use this can give Busy, and the MAC is lost.
     constexpr ReturnCode Finish(Span<uint8_t> mac)
     {
         auto digestLength = _hash.GetDigestLength();
@@ -112,7 +121,29 @@ public:
         }
 
         CryptographicOperations::ZeroMemory(innerDigest);
-        CryptographicOperations::ZeroMemory(_outerPad);
+        End();
+        return rc;
+    }
+
+    // In place of Finish, for a MAC that came with the data. InvalidData if it's not the right one.
+    constexpr ReturnCode Verify(Span<const uint8_t> mac)
+    {
+        if(mac.GetLength() != _hash.GetDigestLength())
+        {
+            return ReturnCode::InvalidLength;
+        }
+
+        Array<uint8_t, MaxDigestLength> digest;
+        auto expected = digest.Take(mac.GetLength());
+
+        auto rc = Finish(expected);
+
+        if(rc == ReturnCode::Success && !CryptographicOperations::FixedTimeEquals(expected, mac))
+        {
+            rc = ReturnCode::InvalidData;
+        }
+
+        CryptographicOperations::ZeroMemory(digest);
         return rc;
     }
 
@@ -135,4 +166,16 @@ public:
 private:
     IHash& _hash;
     Array<uint8_t, MaxBlockLength> _outerPad;
+    bool _begun = false;
+
+    constexpr void End()
+    {
+        CryptographicOperations::ZeroMemory(_outerPad);
+
+        if(_begun)
+        {
+            _hash.Cancel();
+            _begun = false;
+        }
+    }
 };

@@ -1,3 +1,4 @@
+#include <type_traits>
 #include <zephyr/fs/fs.h>
 #include <zephyr/fs/fs_sys.h>
 #include <zephyr/kernel.h>
@@ -19,6 +20,16 @@
 
 namespace
 {
+    // A copy would close the file, or write what's in the buffer, a second time.
+    template<typename T>
+    constexpr bool StaysInPlace =
+        !std::is_copy_constructible_v<T> && !std::is_copy_assignable_v<T> &&
+        !std::is_move_constructible_v<T> && !std::is_move_assignable_v<T>;
+
+    static_assert(StaysInPlace<StorageInputStream>);
+    static_assert(StaysInPlace<StorageOutputStream>);
+    static_assert(StaysInPlace<BufferedOutputStream>);
+
     constexpr StringLiteral File = "/logging/file";
     constexpr StringLiteral Missing = "/logging/missing";
     constexpr StringLiteral LogFile = "/logging/log.txt";
@@ -33,14 +44,20 @@ namespace
     using OtherFileSystem = LittleFileSystem<DT_FIXED_PARTITION_ID(DT_NODELABEL(slot1_partition))>;
     constinit OtherFileSystem other("/other");
 
+    // Starts where the other does, and is a block shorter.
+    using ResizedFileSystem = LittleFileSystem<DT_FIXED_PARTITION_ID(DT_NODELABEL(resized_partition))>;
+    constinit ResizedFileSystem resized("/resized");
+
     constexpr StringLiteral Setting = "files/value";
     constexpr uint32_t SettingValue = 42;
 
     // The kernel clock ticks slowly here, and a copy waits at least a tick for each byte.
     constexpr uint32_t SlowLength = 20;
 
-    Array<char, 1024> printed;
+    Array<char, 8192> printed;
     SpanWriter<char> printer(printed);
+
+    K_THREAD_STACK_ARRAY_DEFINE(loggerStacks, 2, 4096);
 
     // A file system whose calls fail as they're told to, which littlefs can't be made to do.
     class FaultyFileSystem
@@ -48,6 +65,7 @@ namespace
     public:
         static inline uint32_t Room = 0;
         static inline int StatResult = 0;
+        static inline int SyncResult = 0;
         static inline int CloseResult = 0;
         static inline int ReadDirectoryResult = 0;
         static inline int CloseDirectoryResult = 0;
@@ -64,6 +82,8 @@ namespace
             {
                 return length < Room ? length : Room;
             };
+            _api.read = [](struct fs_file_t*, void*, size_t) -> ssize_t { return 0; };
+            _api.sync = [](struct fs_file_t*) { return SyncResult; };
             // As littlefs does, this lets go of the file even when the close fails.
             _api.close = [](struct fs_file_t* file)
             {
@@ -218,6 +238,13 @@ namespace
         return printer.GetWrittenSpan();
     }
 
+    String PrintLog()
+    {
+        printer.Reset();
+        zassert_equal(Logging::PrintAll(), ReturnCode::Success);
+        return GetPrinted();
+    }
+
     // The simulated flash is a file that outlives the run.
     void Erase(uint8_t partitionId)
     {
@@ -236,11 +263,16 @@ namespace
         zassert_ok(settings_subsys_init());
         zassert_ok(settings_save_one(Setting.GetData(), &SettingValue, sizeof(SettingValue)));
 
-        // The first mount, so it formats the partition.
+        zassert_equal(FileSystem::Mount(), ReturnCode::NotFound);
+        zassert_equal(FileSystem::Format(), ReturnCode::Success);
         zassert_equal(FileSystem::Mount(), ReturnCode::Success);
 
         zassert_equal(FileSystem::Unmount(), ReturnCode::Success);
         zassert_equal(FileSystem::Mount(), ReturnCode::Success);
+
+        zassert_equal(other.Mount(), ReturnCode::NotFound);
+        zassert_false(other.IsMounted());
+        zassert_equal(other.Format(), ReturnCode::Success);
 
         zassert_ok(FaultyFileSystem::Mount());
         return nullptr;
@@ -250,6 +282,7 @@ namespace
     {
         FaultyFileSystem::Room = UINT32_MAX;
         FaultyFileSystem::StatResult = 0;
+        FaultyFileSystem::SyncResult = 0;
         FaultyFileSystem::CloseResult = 0;
         FaultyFileSystem::ReadDirectoryResult = 0;
         FaultyFileSystem::CloseDirectoryResult = 0;
@@ -618,18 +651,123 @@ ZTEST(files, test_a_write_that_runs_out_of_room_fails)
     StorageOutputStream stream(FaultyFile, FileMode::Open);
     zassert_equal(stream.Write(Numbers()), ReturnCode::NoSpace);
     zassert_equal(stream.Write(Numbers().Take(2)), ReturnCode::Success);
+
+    // What was lost still is.
+    zassert_equal(stream.Flush(), ReturnCode::NoSpace);
+    zassert_equal(stream.Close(), ReturnCode::NoSpace);
+    zassert_equal(stream.Close(), ReturnCode::Success);
 }
 
-ZTEST(files, test_a_stream_opens_again_after_a_failed_close)
+ZTEST(files, test_a_file_that_failed_to_flush_fails_to_close)
 {
     StorageOutputStream stream(FaultyFile, FileMode::Open);
     zassert_equal(stream.Write(Numbers()), ReturnCode::Success);
 
+    FaultyFileSystem::SyncResult = -EIO;
+    zassert_equal(stream.Flush(), ReturnCode::IoError);
+
+    FaultyFileSystem::SyncResult = 0;
+    zassert_equal(stream.Close(), ReturnCode::IoError);
+}
+
+ZTEST(files, test_a_file_that_ran_out_of_room_fails_to_close)
+{
+    static Array<uint8_t, 1000> block;
+    StorageOutputStream stream(File, FileMode::Create);
+    zassert_equal(stream.Write(block), ReturnCode::Success);
+    zassert_equal(stream.Flush(), ReturnCode::Success);
+
+    auto rc = ReturnCode::Success;
+
+    while(rc == ReturnCode::Success)
+    {
+        rc = stream.Write(block);
+    }
+
+    zassert_equal(rc, ReturnCode::NoSpace);
+    zassert_equal(stream.Close(), ReturnCode::NoSpace);
+    zassert_equal(static_cast<uint32_t>(GetCommittedLength(File)), block.GetLength());
+}
+
+ZTEST(files, test_a_file_that_ran_out_of_room_can_be_deleted)
+{
+    FaultyFileSystem::Room = 2;
+
+    StorageOutputStream stream(FaultyFile, FileMode::Open);
+    zassert_equal(stream.Write(Numbers()), ReturnCode::NoSpace);
+
+    FaultyFileSystem::StatResult = -ENOENT;
+    zassert_equal(stream.Delete(), ReturnCode::Success);
+    zassert_equal(stream.Close(), ReturnCode::Success);
+}
+
+ZTEST(files, test_a_closed_file_isnt_written_again)
+{
+    for(auto mode : { FileMode::Create, FileMode::Open })
+    {
+        StorageOutputStream file(File, mode);
+
+        {
+            Array<uint8_t, 3> buffer;
+            BufferedOutputStream stream(file, buffer);
+
+            // The buffer still has the last one when the file is closed.
+            zassert_equal(stream.Write(Numbers()), ReturnCode::Success);
+            zassert_equal(file.Close(), ReturnCode::Success);
+        }
+
+        zassert_equal(file.Write(Numbers()), ReturnCode::InvalidState);
+        zassert_equal(file.Close(), ReturnCode::Success);
+
+        StorageInputStream written(File, FileMode::Open);
+        ExpectNext(written, 1);
+        zassert_equal(GetCommittedLength(File), 3);
+    }
+}
+
+ZTEST(files, test_a_closed_file_is_read_from_the_start)
+{
+    WriteFile(File);
+
+    StorageInputStream stream(File, FileMode::Open);
+    ExpectNext(stream, 1);
+    zassert_equal(stream.Close(), ReturnCode::Success);
+    ExpectNext(stream, 1);
+}
+
+ZTEST(files, test_a_stream_opens_again_after_a_failed_close)
+{
+    Array<uint8_t, 1> data;
+    uint32_t read = 1;
+    StorageInputStream stream(FaultyFile, FileMode::Open);
+    zassert_equal(stream.Read(data, read), ReturnCode::Success);
+
     FaultyFileSystem::CloseResult = -EIO;
-    zassert_not_equal(stream.Close(), ReturnCode::Success);
+    zassert_equal(stream.Close(), ReturnCode::IoError);
 
     FaultyFileSystem::CloseResult = 0;
-    zassert_equal(stream.Write(Numbers()), ReturnCode::Success);
+    zassert_equal(stream.Read(data, read), ReturnCode::Success);
+}
+
+ZTEST(files, test_a_file_can_be_cut_off_or_filled_up)
+{
+    WriteFile(File);
+
+    {
+        StorageOutputStream stream(File, FileMode::Open);
+        zassert_equal(stream.SetLength(2), ReturnCode::Success);
+        zassert_equal(stream.Write(Numbers().Take(1)), ReturnCode::Success);
+        zassert_equal(stream.SetLength(5), ReturnCode::Success);
+        zassert_equal(stream.Write(Numbers().Take(1)), ReturnCode::Success);
+        zassert_equal(stream.Close(), ReturnCode::Success);
+    }
+
+    const Array<uint8_t, 6> expected = {1, 2, 1, 0, 0, 1};
+    Array<uint8_t, 6> data;
+    StorageInputStream stream(File, FileMode::Open);
+    zassert_equal(stream.Read(data), ReturnCode::Success);
+    zassert_true(data.SequenceEquals(expected.AsSpan()));
+    zassert_equal(GetCommittedLength(File), 6);
 }
 
 ZTEST(files, test_a_path_neednt_be_null_terminated)
@@ -669,7 +807,6 @@ ZTEST(files, test_a_second_file_system_has_files_of_its_own)
     zassert_true(other.GetMountPoint().SequenceEquals(StringLiteral("/other")));
     zassert_false(other.IsMounted());
 
-    // The first mount, so it formats the partition.
     zassert_equal(other.Mount(), ReturnCode::Success);
     zassert_true(other.IsMounted());
 
@@ -693,6 +830,34 @@ ZTEST(files, test_a_file_system_keeps_its_files_while_unmounted)
 
     zassert_equal(other.Mount(), ReturnCode::Success);
     zassert_equal(GetCommittedLength(OtherFile), 4);
+}
+
+ZTEST(files, test_a_resized_partition_keeps_its_files)
+{
+    zassert_equal(other.Mount(), ReturnCode::Success);
+    WriteFile(OtherFile);
+    zassert_equal(other.Unmount(), ReturnCode::Success);
+
+    zassert_equal(resized.Mount(), ReturnCode::InvalidArgument);
+    zassert_false(resized.IsMounted());
+
+    zassert_equal(other.Mount(), ReturnCode::Success);
+    zassert_equal(GetCommittedLength(OtherFile), 4);
+}
+
+ZTEST(files, test_formatting_erases_the_partition)
+{
+    zassert_equal(other.Mount(), ReturnCode::Success);
+    WriteFile(OtherFile);
+
+    zassert_equal(other.Format(), ReturnCode::InvalidState);
+    zassert_equal(GetCommittedLength(OtherFile), 4);
+
+    zassert_equal(other.Unmount(), ReturnCode::Success);
+    zassert_equal(other.Format(), ReturnCode::Success);
+
+    zassert_equal(other.Mount(), ReturnCode::Success);
+    zassert_equal(GetCommittedLength(OtherFile), -ENOENT);
 }
 
 ZTEST(files, test_mounting_twice_is_refused)
@@ -752,6 +917,74 @@ ZTEST(files, test_a_log_prints_every_line)
     lines = lines.Substring(9);
     zassert_true(lines.Take(300).SequenceEquals(longLine.AsSpan()));
     zassert_true(lines.Substring(300) == String("\r\n100% done\r\n"));
+}
+
+ZTEST(files, test_the_log_goes_on_after_a_line_that_failed)
+{
+    zassert_equal(Logging::WriteLine("Before"), ReturnCode::Success);
+    auto length = PrintLog().GetLength();
+
+    static Array<uint8_t, 1000> block;
+    StorageOutputStream filler(File, FileMode::Create);
+
+    while(filler.Write(block) == ReturnCode::Success && filler.Flush() == ReturnCode::Success)
+    {
+    }
+
+    static Array<char, 6000> longLine;
+    longLine.Fill('x');
+    zassert_equal(Logging::WriteLine(String(longLine.AsSpan())), ReturnCode::NoSpace);
+
+    zassert_equal(filler.Delete(), ReturnCode::Success);
+    zassert_equal(Logging::WriteLine("After"), ReturnCode::Success);
+
+    auto printed = PrintLog();
+    zassert_true(printed.Substring(length - 8) == String("Before\r\nAfter\r\n"));
+}
+
+ZTEST(files, test_threads_dont_mix_up_their_lines)
+{
+    constexpr uint32_t LinesEach = 20;
+    static constexpr String Lines[] = { "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" };
+
+    auto length = PrintLog().GetLength();
+
+    auto write = [](void* line, void*, void*)
+    {
+        for(uint32_t i = 0; i < LinesEach; i++)
+        {
+            zassert_equal(Logging::WriteLine(*static_cast<const String*>(line)), ReturnCode::Success);
+        }
+    };
+
+    k_sched_time_slice_set(1, 0);
+    static struct k_thread threads[2];
+
+    for(uint32_t i = 0; i < 2; i++)
+    {
+        k_thread_create(&threads[i], loggerStacks[i], K_THREAD_STACK_SIZEOF(loggerStacks[i]), write,
+            const_cast<String*>(&Lines[i]), nullptr, nullptr, K_LOWEST_APPLICATION_THREAD_PRIO, 0, K_NO_WAIT);
+    }
+
+    for(auto& thread : threads)
+    {
+        zassert_ok(k_thread_join(&thread, K_SECONDS(20)));
+    }
+
+    k_sched_time_slice_set(0, 0);
+
+    String log = PrintLog().Substring(length);
+    uint32_t count = 0;
+
+    for(; !log.IsEmpty(); count++)
+    {
+        zassert_true(log.StartsWith(Lines[0]) || log.StartsWith(Lines[1]));
+        log = log.Substring(Lines[0].GetLength());
+        zassert_true(log.StartsWith(String("\r\n")));
+        log = log.Substring(2);
+    }
+
+    zassert_equal(count, 2 * LinesEach);
 }
 
 ZTEST(files, test_a_line_too_long_to_log_is_refused)

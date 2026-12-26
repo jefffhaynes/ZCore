@@ -1,6 +1,7 @@
 #pragma once
 
 #include <stdint.h>
+#include <type_traits>
 #include "Array.h"
 #include "CryptographicOperations.h"
 #include "Hmac.h"
@@ -28,6 +29,13 @@ public:
         if(prk.GetLength() != digestLength || okm.GetLength() > 255 * digestLength)
         {
             return ReturnCode::InvalidLength;
+        }
+
+        // The first part of the output would be written over what the next is made from. Pointers to different arrays
+        // can't be compared in a constant expression.
+        if(!std::is_constant_evaluated() && okm.GetLength() > digestLength && (okm.Overlaps(prk) || okm.Overlaps(info)))
+        {
+            return ReturnCode::InvalidArgument;
         }
 
         Array<uint8_t, Hmac::MaxDigestLength> block;
