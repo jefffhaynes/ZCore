@@ -1,8 +1,12 @@
 #pragma once
 
+#include <concepts>
 #include "AveragerHelper.h"
+#include "CoreMath.h"
 
+// Not for integers, whose average would stick wherever a step is less than one.
 template<typename T = float>
+    requires (!std::integral<T>)
 class FixedAverager
 {
 public:
@@ -14,6 +18,12 @@ public:
 
     constexpr T Update(T value)
     {
+        // Averaged in, NaN or infinity would never leave.
+        if(!CoreMath::IsFinite(value))
+        {
+            return value;
+        }
+
         if(!_initialized)
         {
             _state = value;
@@ -21,7 +31,7 @@ public:
             return _state;
         }
         
-        _state = _state + _alpha * (value - _state);
+        _state = _state + (value - _state) * _alpha;
 
         return _state;
     }

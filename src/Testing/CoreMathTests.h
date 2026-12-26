@@ -2,7 +2,10 @@
 
 #include "CoreMath.h"
 #include "Testing/TestSupport.h"
+#include "Units/Angle.h"
+#include "Vector3.h"
 
+#include <limits>
 #include <numbers>
 
 static_assert(CoreMath::Abs(-5) == 5, "CoreMath::Abs failed for negative integer");
@@ -69,3 +72,19 @@ static_assert([]{
     constexpr auto exp1 = CoreMath::Exp(1.0f);
     return expNeg2 < expNeg1 && expNeg1 < exp0 && exp0 < exp1;
 }(), "CoreMath::Exp monotonicity failed");
+
+namespace CoreMathTests
+{
+    constexpr auto Infinity = std::numeric_limits<float>::infinity();
+    constexpr auto NotANumber = std::numeric_limits<float>::quiet_NaN();
+
+    static_assert(CoreMath::Abs(-Infinity) == Infinity, "CoreMath::Abs failed for infinity");
+
+    static_assert(CoreMath::IsFinite(0.0f) && CoreMath::IsFinite(std::numeric_limits<float>::max()) && CoreMath::IsFinite(5),
+        "CoreMath::IsFinite failed for a finite value");
+    static_assert(!CoreMath::IsFinite(NotANumber), "CoreMath::IsFinite failed for NaN");
+    static_assert(CoreMath::IsFinite(Angle::FromDegrees(5)) && !CoreMath::IsFinite(Angle::FromDegrees(NotANumber)),
+        "CoreMath::IsFinite failed for a unit");
+    static_assert(CoreMath::IsFinite(Vector3<float>(1, 2, 3)) && !CoreMath::IsFinite(Vector3<float>(1, 2, NotANumber)),
+        "CoreMath::IsFinite failed for a vector");
+}

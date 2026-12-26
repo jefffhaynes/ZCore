@@ -14,13 +14,6 @@ public:
     {
     }
 
-    constexpr Nullable& operator=(T value) 
-    {
-        _value = value;
-        _hasValue = true;
-        return *this;
-    }
-
     constexpr bool operator==(T value) const
     {
         if(!_hasValue)

@@ -125,3 +125,29 @@ static_assert([]() constexpr
     auto stdDev = SpanExtensions::StandardDeviation(span, mean);
     return std::abs(stdDev - 0.816496580927726f) < 0.0001f;
 }());
+
+static_assert([]() constexpr
+{
+    constexpr int16_t data[] = { 30000, 30000, 30000 };
+    constexpr uint8_t bytes[] = { 200, 200, 200 };
+    constexpr int large[] = { 2000000000, 2000000000 };
+
+    return SpanExtensions::Mean(Span<const int16_t>(data)) == 30000
+        && SpanExtensions::Mean(Span<const uint8_t>(bytes)) == 200
+        && SpanExtensions::Mean(Span<const int>(large)) == 2e9f;
+}(), "Mean's sum overflowed the elements' type");
+
+static_assert([]() constexpr
+{
+    constexpr int data[] = { 2, 1, 3 };
+    auto span = Span<const int>(data);
+    uint32_t lowest;
+    uint32_t highest;
+    float mean;
+
+    return SpanExtensions::Sum(span) == 6
+        && SpanExtensions::Min(span, lowest) == 1 && lowest == 1
+        && SpanExtensions::Max(span, highest) == 3 && highest == 2
+        && SpanExtensions::MinAndMean(span, mean) == 1 && mean == 2
+        && SpanExtensions::MaxAndMean(span, mean, highest) == 3 && mean == 2;
+}(), "SpanExtensions failed for a span of const");

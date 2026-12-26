@@ -22,6 +22,7 @@ public:
     }
 
     constexpr ValueType ToKelvin() const { return ToUnits(); }
+    // Not for a difference between two temperatures, which is in kelvin.
     constexpr ValueType ToCelsius() const { return ToUnits() - CelsiusOffset; }
     constexpr ValueType ToFahrenheit() const 
     { 

@@ -656,4 +656,9 @@ namespace StringFormatterTests
     static_assert(FailsToAdd<16>(ReturnCode::NotSupported, "%.*f", 1.5) && FailsToAdd<16>(ReturnCode::NotSupported, "%.*f", 2)
         && FailsToAdd<16>(ReturnCode::NotSupported, "%.*f", 2, 1) && FailsToAdd<16>(ReturnCode::InvalidArgument, "%.*f %.*f", 1, 1.5),
         "Format method took a specifier without both of its arguments");
+
+    static_assert([]{
+        Array<char, 16> buffer;
+        return StringFormatter::Format(buffer, "%.2lf|%lf", 1.5, 2.0) == String("1.50|2.000000");
+    }(), "A long float specifier failed");
 }

@@ -2,6 +2,7 @@
 
 #include "Averager.h"
 #include "Testing/TestSupport.h"
+#include "Vector3.h"
 
 // initialization test
 static_assert([]{
@@ -93,3 +94,27 @@ constexpr auto delta5 = []{
 }();
 
 static_assert(delta5 == 0.39346934f, "Averager failed");
+
+namespace AveragerTests
+{
+    constexpr auto NotANumber = std::numeric_limits<float>::quiet_NaN();
+
+    static_assert([]{
+        Averager<float> averager;
+        averager.Update(1, TimeSpan::FromMilliseconds(0));
+        auto bad = averager.Update(NotANumber, TimeSpan::FromMilliseconds(100));
+        return bad != bad && averager.Update(1, TimeSpan::FromMilliseconds(200)) == 1;
+    }(), "NaN stayed in the average");
+
+    static_assert([]{
+        Averager<float> averager;
+        averager.Update(NotANumber, TimeSpan::FromMilliseconds(0));
+        return averager.Update(5, TimeSpan::FromMilliseconds(100)) == 5;
+    }(), "NaN started the average");
+
+    template<typename T>
+    concept CanAverage = requires { typename Averager<T>; };
+
+    static_assert(CanAverage<float> && CanAverage<TimeSpan> && CanAverage<Vector3<float>> && !CanAverage<int>,
+        "Averager took integers");
+}

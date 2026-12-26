@@ -11,10 +11,17 @@ public:
     template <typename T>
     static constexpr T Abs(T value)
     {
-        T zero = value * 0;
-        return value < zero ? -value : value;
+        return value < T() ? -value : value;
     }
 
+    // For units and vectors as well. NaN and infinity both leave NaN when taken from themselves.
+    template <typename T>
+    static constexpr bool IsFinite(const T& value)
+    {
+        return value - value == T();
+    }
+
+    // Made for averaging: 0 below -3, and less and less accurate above 3.
     static constexpr float Exp(float x)
     {
         const int terms = 12;

@@ -126,4 +126,6 @@ namespace FixedSpanTests
         return span.SequenceEquals(testSpan) && testSpan.SequenceEquals(span) && span.SequenceEquals(array)
             && span.SequenceEquals(data);
     }(), "SequenceEquals failed between const and mutable spans");
+
+    static_assert(!std::is_default_constructible_v<FixedSpan<int, 4>>, "A FixedSpan of nothing says it has a length");
 }

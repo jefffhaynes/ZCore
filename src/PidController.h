@@ -1,7 +1,9 @@
 #pragma once
 
+#include <limits>
 #include "TimeSpan.h"
 #include "Clock.h"
+#include "CoreMath.h"
 #include "Range.h"
 
 class PidController
@@ -16,6 +18,12 @@ public:
     {
         // Calculate error between set point and measured value
         auto error = _setPoint - measuredValue;
+
+        // Kept, NaN or infinity would never leave the integral.
+        if (!CoreMath::IsFinite(error))
+        {
+            return std::numeric_limits<float>::quiet_NaN();
+        }
 
         if (!_initialized)
         {

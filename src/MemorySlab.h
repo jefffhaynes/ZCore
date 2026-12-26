@@ -5,10 +5,13 @@
 #include <zephyr/kernel.h>
 
 
-template<uint32_t BlockSize, uint32_t BlockCount, uint32_t Alignment = 4>
+template<uint32_t BlockSize, uint32_t BlockCount, uint32_t Alignment = alignof(void*)>
 class MemorySlab 
 {
     static_assert((BlockSize % Alignment) == 0, "BlockSize must be a multiple of Alignment");
+
+    // All that k_mem_slab_init checks.
+    static_assert((Alignment % alignof(void*)) == 0, "Alignment must be a multiple of a pointer's");
     
 public:
     constexpr MemorySlab()

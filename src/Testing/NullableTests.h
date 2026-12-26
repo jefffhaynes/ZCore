@@ -33,4 +33,10 @@ namespace NullableTests
         value.Clear();
         return !value.HasValue() && value.GetValueOrDefault() == 0 && value != 5;
     }(), "Clear failed");
+
+    static_assert([]{
+        Nullable<int> value(5);
+        value = {};
+        return !value.HasValue();
+    }(), "Assigning {} left a value");
 }

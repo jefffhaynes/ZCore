@@ -5,6 +5,7 @@
 class Flags
 {
 public:
+    // True if any of them is set, where `flag` combines several.
     template<typename T>
     static constexpr bool HasFlag(T flags, T flag)
     {

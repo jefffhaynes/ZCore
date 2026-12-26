@@ -31,7 +31,7 @@ public:
     T X = { };
     T Y = { };
     T Z = { };
-    T W = { };
+    T W = T(1);
 
     constexpr bool operator==(const Quaternion& other) const
     {

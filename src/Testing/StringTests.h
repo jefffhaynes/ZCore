@@ -1,5 +1,6 @@
 #pragma once
 
+#include <type_traits>
 #include "CoreString.h"
 #include "Array.h"
 
@@ -37,6 +38,14 @@ namespace StringTests
         Array<char, 6> data = {'H', 'e', 'l', 'l', 'o', '\0'};
         return String::FromNullTerminated(data.GetData()) == String("Hello");
     }(), "FromNullTerminated method failed");
+
+    static_assert([]{
+        String text("longer than what follows");
+        text = "Hello";
+        return text.GetLength() == 5 && text == String("Hello");
+    }(), "Assigning quoted text kept its terminator");
+
+    static_assert(std::is_trivially_copyable_v<String>, "A String can't go in a queue");
 }
 
 namespace StringLiteralTests

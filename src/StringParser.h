@@ -51,7 +51,7 @@ public:
         return ReturnCode::Success;
     }
 
-    // No exponents, NaN or infinity. From 16 digits on, the result can be the value beside T's nearest.
+    // No exponents, NaN or infinity. The result can be the value beside T's nearest, for a double from 16 digits on.
     template<std::floating_point T> requires (!std::same_as<T, long double>)
     static constexpr ReturnCode Parse(String text, T& value)
     {

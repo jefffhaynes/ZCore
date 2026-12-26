@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Current.h"
+#include "Frequency.h"
 #include "Illuminance.h"
 #include "Mass.h"
 #include "Power.h"
@@ -426,4 +427,9 @@ namespace UnitComparisonTests
     static_assert(Temperature::FromKelvin(2) > Temperature::FromKelvin(1), "Greater than failed");
     static_assert(Distance::FromMeters(1) <= Distance::FromMillimeters(1000), "Less than or equal failed");
     static_assert(Distance::FromMeters(1) >= Distance::FromMillimeters(1000), "Greater than or equal failed");
+}
+
+namespace FrequencyTests
+{
+    static_assert(Frequency::Zero().ToHertz() == 0, "Zero failed");
 }

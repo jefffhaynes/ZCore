@@ -15,10 +15,6 @@ public:
     {
     }
 
-    constexpr String(const String& other) : Span(other)
-    {
-    }
-
     constexpr String(const Span<const char>& other) : Span(other)
     {
     }
@@ -30,14 +26,6 @@ public:
     // Delete constructors that accept pointer types
     template <typename T, typename = typename std::enable_if<std::is_pointer<T>::value>::type>
     String(T) = delete;
-
-    // assignment from const char (&)[N]
-    template<uint32_t N>
-    String& operator=(const char (&string)[N])
-    {
-        Span::operator=(string);
-        return *this;
-    }
 
     // An overload for StringLiteral would make quoted text ambiguous.
     constexpr bool operator==(const String& other) const

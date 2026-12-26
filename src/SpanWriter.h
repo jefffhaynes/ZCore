@@ -1,5 +1,6 @@
 #pragma once
 
+#include <concepts>
 #include "Array.h"
 #include "MemoryMarshal.h"
 #include "BinaryPrimitives.h"
@@ -63,6 +64,14 @@ public:
         }
 
         return ReturnCode::InvalidLength;
+    }
+
+    // Quoted text, without the terminator that it ends in.
+    template<uint32_t N> requires std::same_as<T, char>
+    constexpr ReturnCode Write(const char (&text)[N])
+    {
+        auto span = Span<const char>(text);
+        return Write(span.Take(span.TryCompare(N - 1, '\0') ? N - 1 : N));
     }
 
     template<uint32_t N>

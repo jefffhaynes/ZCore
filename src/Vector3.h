@@ -1,6 +1,7 @@
 #pragma once
 
 #include <Units/Angle.h>
+#include <Units/UnitHelper.h>
 #include <cmath>
 #include <concepts>
 #include "VectorScalar.h"
@@ -71,7 +72,18 @@ struct Vector3
 
     constexpr T Length() const
     {
-        return std::sqrt(LengthSquared());
+        if constexpr(IsUnit<T>)
+        {
+            // Units have no squares.
+            auto raw = Vector3<Scalar>(UnitHelper::ToRawValue(X), UnitHelper::ToRawValue(Y), UnitHelper::ToRawValue(Z));
+            T length;
+            UnitHelper::FromRawValue(raw.Length(), length);
+            return length;
+        }
+        else
+        {
+            return std::sqrt(LengthSquared());
+        }
     }
 
     // A zero vector stays zero.

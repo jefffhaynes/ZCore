@@ -14,7 +14,7 @@ public:
     }
 
     template<typename Derived, bool Signed, typename TValue>
-    static void FromRawValue(typename Unit<Derived, Signed, TValue>::ValueType value, Unit<Derived, Signed, TValue>& unit)
+    static constexpr void FromRawValue(typename Unit<Derived, Signed, TValue>::ValueType value, Unit<Derived, Signed, TValue>& unit)
     {
         unit = Unit<Derived, Signed, TValue>(value);
     }

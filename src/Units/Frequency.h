@@ -32,10 +32,6 @@ public:
     {
         return TimeSpan::FromSeconds(static_cast<ValueType>(1) / ToUnits());
     }
-
-    static const Frequency Zero;
 };
-
-constexpr Frequency Frequency::Zero = Frequency::FromUnits(0);
 
 #include "UnitOperators.h"

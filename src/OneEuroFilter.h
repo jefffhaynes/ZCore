@@ -2,7 +2,9 @@
 
 #include "Clock.h"
 #include "AveragerHelper.h"
+#include "CoreMath.h"
 #include "Units/Unit.h"
+#include "Units/UnitHelper.h"
 #include <numbers>
 
 // One Euro Filter — adaptive low-pass filter that suppresses jitter at rest while
@@ -15,7 +17,8 @@
 //
 // Parameters:
 //   minCutoff  - cutoff frequency (Hz) when the signal is stationary; lower = smoother
-//   beta       - derivative gain (Hz per unit/s); higher = faster response to motion
+//   beta       - derivative gain (Hz per unit/s); higher = faster response to motion.
+//                For a unit type it's per base unit, such as radians for Angle
 //   dCutoff    - cutoff frequency (Hz) for the internal derivative smoother (default 1 Hz)
 //
 // Casiez et al., "1€ Filter: A Simple Speed-based Low-pass Filter for Noisy Input
@@ -31,11 +34,18 @@ public:
 
     constexpr T Update(T value, TimeSpan time = Clock::GetUptime())
     {
+        // Filtered in, NaN or infinity would never leave.
+        if (!CoreMath::IsFinite(value))
+        {
+            return value;
+        }
+
         if (!_initialized)
         {
             _initialized = true;
             _lastTime = time;
             _x = value;
+            _dx = T{};
             _prevInput = value;
             return value;
         }
@@ -93,8 +103,8 @@ private:
     static constexpr float MagnitudeAsFloat(const U& value)
     {
         if constexpr (IsUnit<U>)
-            return static_cast<float>(value.Magnitude().ToRadians());
+            return static_cast<float>(CoreMath::Abs(UnitHelper::ToRawValue(value)));
         else
-            return value < 0.0f ? -value : value;
+            return static_cast<float>(CoreMath::Abs(value));
     }
 };

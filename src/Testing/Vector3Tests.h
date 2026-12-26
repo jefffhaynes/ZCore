@@ -1,5 +1,6 @@
 #include <numbers>
 #include "Vector3.h"
+#include "Acceleration.h"
 #include "Temperature.h"
 #include "TestSupport.h"
 
@@ -84,4 +85,8 @@ namespace Vector3Tests
         return ::AreAlmostEqual(actual.X, expected.X, 1e-5f) && ::AreAlmostEqual(actual.Y, expected.Y, 1e-5f)
             && ::AreAlmostEqual(actual.Z, expected.Z, 1e-5f);
     }(), "Rotate by a rotation vector disagreed with Rotate(Angle, axis)");
+
+    static_assert(Vector3<Acceleration>(Acceleration::FromMetersPerSecondSquared(3), Acceleration::FromMetersPerSecondSquared(0),
+        Acceleration::FromMetersPerSecondSquared(4)).Length() == Acceleration::FromMetersPerSecondSquared(5),
+        "Length failed for a unit");
 }

@@ -27,6 +27,7 @@
 #include "TimeSpanTests.h"
 #include "DateTimeTests.h"
 #include "NullableTests.h"
+#include "OneEuroFilterTests.h"
 #include "QueueTests.h"
 #include "MatrixTests.h"
 #include "UnitsTests.h"
