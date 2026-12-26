@@ -45,7 +45,13 @@ public:
         return Step(crc ^ FinalXor, data) ^ FinalXor;
     }
 
-    static constexpr T Calculate(Span<const uint8_t> data, T crc = EmptyValue)
+    // Not a default for `crc` below, which GCC 14 refuses when a class template compares the result.
+    static constexpr T Calculate(Span<const uint8_t> data)
+    {
+        return Calculate(data, EmptyValue);
+    }
+
+    static constexpr T Calculate(Span<const uint8_t> data, T crc)
     {
         return Step(crc ^ FinalXor, data) ^ FinalXor;
     }

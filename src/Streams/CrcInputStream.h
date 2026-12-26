@@ -32,6 +32,11 @@ public:
         return _stream.GetEndOfStreamError();
     }
 
+    ReturnCode WaitForData(TimeSpan timeout) const override
+    {
+        return _stream.WaitForData(timeout);
+    }
+
 private:
     InputStream& _stream;
     ICrc& _crc;

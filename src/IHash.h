@@ -21,6 +21,11 @@ public:
     // `digest` must be exactly GetDigestLength() long.
     virtual constexpr ReturnCode Finish(Span<uint8_t> digest) = 0;
 
+    // Drops a computation left open, for a hash whose computation holds something others need, such as a driver's session.
+    virtual constexpr void Cancel()
+    {
+    }
+
     virtual constexpr ReturnCode Compute(Span<const uint8_t> data, Span<uint8_t> digest)
     {
         if(digest.GetLength() != GetDigestLength())

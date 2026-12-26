@@ -6,6 +6,8 @@
 #include "CriticalSection.h"
 #include "Lock.h"
 #include "Mutex.h"
+#include "TimeSpan.h"
+#include <algorithm>
 #include <zephyr/settings/settings.h>
 
 
@@ -41,7 +43,9 @@ protected:
     {
     }
 
-    ReturnCode Clear()
+    // `assign` changes the value in memory in one step with storage, or two threads could leave a different one in each.
+    template<typename TAssign>
+    ReturnCode Clear(TAssign assign)
     {
         // Not during a flush, which could put the value back.
         Lock lock(_storageMutex);
@@ -50,13 +54,18 @@ protected:
         auto rc = ErrorConverter::Convert(err);
         CHECK_RETURN_CODE(rc);
 
+        CriticalSection section;
+
         _dirty = false;
         _stored = false;
+        EndBackoff();
+        assign();
 
         return ReturnCode::Success;
     }
 
-    ReturnCode Save(Span<const uint8_t> value)
+    template<typename TAssign>
+    ReturnCode Save(Span<const uint8_t> value, TAssign assign)
     {
         if (_throttle)
         {
@@ -68,16 +77,28 @@ protected:
             _valueLength = value.GetLength();
             _version++;
             _dirty = true;
+            assign();
 
             return ReturnCode::Success;
         }
 
-        return SaveImpl(value);
+        Lock lock(_storageMutex);
+
+        auto rc = SaveImpl(value);
+        CHECK_RETURN_CODE(rc);
+
+        CriticalSection section;
+        assign();
+
+        return ReturnCode::Success;
     }
 
     virtual ReturnCode TakeLoaded(Span<const uint8_t> loaded)
     {
         Span<uint8_t> value(static_cast<uint8_t*>(GetValuePointer()), GetValueLength());
+
+        CriticalSection section;
+
         auto rc = loaded.CopyTo(value);
         CHECK_RETURN_CODE(rc);
 
@@ -90,6 +111,11 @@ protected:
     virtual void* GetValuePointer() = 0;
 
 private:
+    static constexpr TimeSpan AutoSavePeriod = TimeSpan::FromSeconds(3);
+
+    // About an hour.
+    static constexpr uint32_t MaxBackoff = 1200;
+
     StringLiteral _key;
     Array<uint8_t, MaxValueLength> _valueBuffer;
     uint32_t _valueLength = 0;
@@ -98,8 +124,12 @@ private:
     bool _dirty = false;
     bool _stored = false;
 
-    // Keeps a save that's under way from undoing a reset. Zephyr's own settings lock is taken inside this one, so a
-    // settings handler, which runs with that lock held, could deadlock if it reset or flushed a setting.
+    // In auto-saves: how many to sit out after the last failure, and how many of those are left.
+    uint32_t _backoff = 0;
+    uint32_t _backoffLeft = 0;
+
+    // Keeps a save that's under way from undoing a reset, or a later save. Zephyr's settings lock is taken inside this
+    // one, so a settings handler, which runs with that held, could deadlock if it set, reset or flushed a setting.
     static Mutex _storageMutex;
 
     int Load(settings_read_cb read, void* argument)
@@ -145,6 +175,35 @@ private:
         return 0;
     }
 
+    void EndBackoff()
+    {
+        _backoff = 0;
+        _backoffLeft = 0;
+    }
+
+    // Full storage can erase all of its flash each time it refuses a value, so each failure doubles the wait. Setting
+    // a new value doesn't shorten it.
+    ReturnCode AutoSave()
+    {
+        Lock lock(_storageMutex);
+
+        if(_backoffLeft > 0)
+        {
+            _backoffLeft--;
+            return ReturnCode::Success;
+        }
+
+        auto rc = Flush();
+
+        if(rc != ReturnCode::Success)
+        {
+            _backoff = std::min(2 * _backoff + 1, MaxBackoff);
+            _backoffLeft = _backoff;
+        }
+
+        return rc;
+    }
+
     // The value can be set again while storage is written, so a copy is saved.
     ReturnCode Flush()
     {
@@ -178,6 +237,8 @@ private:
         {
             _dirty = false;
         }
+
+        EndBackoff();
 
         return ReturnCode::Success;
     }

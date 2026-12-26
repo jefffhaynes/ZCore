@@ -20,24 +20,7 @@ public:
         auto rc = Open(SOCK_STREAM, GetProtocol());
         CHECK_RETURN_CODE(rc);
 
-        rc = Secure();
-
-        if(rc != ReturnCode::Success)
-        {
-            (void) Close();
-            return rc;
-        }
-
-        // Lets it restart while connections it accepted are still open or closing.
-        int reuse = 1;
-        zsock_setsockopt(GetDescriptor(), SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse));
-
-        rc = Bind(IPEndPoint(IPAddress::Any(), _port));
-
-        if(rc == ReturnCode::Success && zsock_listen(GetDescriptor(), static_cast<int>(_backlog)) < 0)
-        {
-            rc = GetLastError();
-        }
+        rc = Listen();
 
         if(rc != ReturnCode::Success)
         {
@@ -47,28 +30,90 @@ public:
         return rc;
     }
 
+    // After an error the listener is still good for the next client if it IsOpen, and needs Start if not.
+    //
     // Before Zephyr 4.5.1 this makes the TLS handshake too, on top of `timeout`, and a silent client holds up everyone
     // else until the stack's own handshake timeout. Keep that short on a server.
-    ReturnCode Accept(TcpClient& client, TimeSpan timeout) const
+    ReturnCode Accept(TcpClient& client, TimeSpan timeout)
     {
-        auto rc = Wait(ZSOCK_POLLIN, timeout);
-        CHECK_RETURN_CODE(rc);
+        auto start = Clock::GetUptime();
 
-        auto descriptor = zsock_accept(GetDescriptor(), nullptr, nullptr);
-
-        if(descriptor < 0)
+        do
         {
-            return errno == EAGAIN ? ReturnCode::Timeout : GetLastError();
+            short ready = 0;
+            auto rc = Wait(ZSOCK_POLLIN, timeout - (Clock::GetUptime() - start), ready);
+            CHECK_RETURN_CODE(rc);
+
+            if((ready & ~ZSOCK_POLLIN) != 0)
+            {
+                rc = Recover();
+                CHECK_RETURN_CODE(rc);
+                continue;
+            }
+
+            auto descriptor = zsock_accept(GetDescriptor(), nullptr, nullptr);
+
+            if(descriptor >= 0)
+            {
+                client.Attach(descriptor);
+                return ReturnCode::Success;
+            }
+
+            // A client that has gone already, or whose handshake failed, is no reason to stop waiting for the next.
+            if(errno != ECONNABORTED && errno != EAGAIN && errno != ETIMEDOUT)
+            {
+                return GetLastError();
+            }
         }
+        while(Clock::GetUptime() - start < timeout);
 
-        client.Attach(descriptor);
-
-        return ReturnCode::Success;
+        return ReturnCode::Timeout;
     }
 
 private:
     uint16_t _port;
     uint32_t _backlog;
+
+    ReturnCode Listen()
+    {
+        auto rc = Secure();
+        CHECK_RETURN_CODE(rc);
+
+        // Or a client that goes between poll and accept would leave Accept waiting for another without its timeout.
+        if(zsock_fcntl(GetDescriptor(), ZVFS_F_SETFL, ZVFS_O_NONBLOCK) < 0)
+        {
+            return GetLastError();
+        }
+
+        // Lets it restart while connections it accepted are still open or closing.
+        int reuse = 1;
+        zsock_setsockopt(GetDescriptor(), SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse));
+
+        rc = Bind(IPEndPoint(IPAddress::Any(), _port));
+        CHECK_RETURN_CODE(rc);
+
+        return zsock_listen(GetDescriptor(), static_cast<int>(_backlog)) < 0 ? GetLastError() : ReturnCode::Success;
+    }
+
+    // Before Zephyr 4.4 a pulled cable ends every listener. Before 4.3.2 the next pull crashes if one is still open.
+    ReturnCode Recover()
+    {
+        int error = 0;
+        socklen_t length = sizeof(error);
+
+        if(zsock_getsockopt(GetDescriptor(), SOL_SOCKET, SO_ERROR, &error, &length) < 0 || error != ENETDOWN)
+        {
+            // Another thread has closed it.
+            return ReturnCode::InvalidState;
+        }
+
+        (void) Close();
+
+        // The port is free once the stack's own thread has run.
+        Clock::Sleep(TimeSpan::FromMilliseconds(1));
+
+        return Start();
+    }
 
 #if defined(CONFIG_NET_SOCKETS_SOCKOPT_TLS)
     TlsOptions _tls;

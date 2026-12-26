@@ -1,12 +1,13 @@
+#include <atomic>
 #include <zephyr/net/loopback.h>
-#include <zephyr/net/net_pkt.h>
 #include <zephyr/ztest.h>
+#include "BufferShortage.h"
 #include "Clock.h"
 #include "Crc.h"
-#include "NetworkInterface.h"
 #include "Peer.h"
 #include "Streams/BoundedInputStream.h"
 #include "Streams/CrcInputStream.h"
+#include "Streams/MemoryStream.h"
 #include "Streams/StreamReader.h"
 #include "TcpListener.h"
 
@@ -23,32 +24,53 @@ namespace
     Array<uint8_t, LongLength> sent;
     Array<uint8_t, LongLength> received;
 
-    class BufferShortage
+    struct Pair
+    {
+        TcpListener Listener{ Port };
+        TcpClient Client;
+        TcpClient Connection;
+
+        ReturnCode Open()
+        {
+            auto rc = Listener.Start();
+            CHECK_RETURN_CODE(rc);
+
+            rc = Client.Connect(Server);
+            CHECK_RETURN_CODE(rc);
+
+            return Listener.Accept(Connection, Patience);
+        }
+    };
+
+    class CountingStream : public InputStream
     {
     public:
-        BufferShortage() : _packet(net_pkt_alloc_on_iface(NetworkInterface::GetDefault().GetInterface(), K_NO_WAIT))
+        uint32_t Reads = 0;
+
+        explicit CountingStream(InputStream& stream) : _stream(stream)
         {
-            while(_packet != nullptr && net_pkt_alloc_buffer_raw(_packet, 1, K_NO_WAIT) == 0)
-            {
-            }
         }
 
-        ~BufferShortage()
+        ReturnCode Read(Span<uint8_t> data, uint32_t& read) override
         {
-            End();
+            Reads++;
+            return _stream.Read(data, read);
         }
 
-        void End()
+        using InputStream::Read;
+
+        bool IsEndOfStream() override
         {
-            if(_packet != nullptr)
-            {
-                net_pkt_unref(_packet);
-                _packet = nullptr;
-            }
+            return _stream.IsEndOfStream();
+        }
+
+        ReturnCode WaitForData(TimeSpan timeout) const override
+        {
+            return _stream.WaitForData(timeout);
         }
 
     private:
-        struct net_pkt* _packet;
+        InputStream& _stream;
     };
 
     void SetUp(void*)
@@ -240,4 +262,114 @@ ZTEST(tcp_client, test_a_lost_connection_isnt_a_timeout)
     zassert_equal(rc, ReturnCode::Disconnected);
     zassert_equal(client.Read(received.Take(1), Delay), ReturnCode::Disconnected);
     zassert_equal(client.Write(sent.Take(1)), ReturnCode::Disconnected);
+}
+
+ZTEST(tcp_client, test_a_write_can_be_bounded_as_a_whole)
+{
+    constexpr uint32_t PieceLength = 1000;
+
+    // Never quiet for as long as Delay, and too slow to take everything in that time.
+    constexpr TimeSpan Pause = TimeSpan::FromMilliseconds(100);
+
+    Pair pair;
+    zassert_equal(pair.Open(), ReturnCode::Success);
+
+    std::atomic<bool> isDone = false;
+
+    Peer peer([&]
+    {
+        auto rc = ReturnCode::Success;
+
+        while(rc == ReturnCode::Success && !isDone)
+        {
+            rc = pair.Connection.Read(received.Take(PieceLength), Patience);
+            Clock::Sleep(Pause);
+        }
+
+        return rc;
+    });
+
+    static Array<uint8_t, LongLength * 4> message;
+
+    auto start = Clock::GetUptime();
+    auto rc = pair.Client.Write(message, Delay);
+    auto waited = Clock::GetUptime() - start;
+
+    isDone = true;
+    zassert_equal(peer.Join(), ReturnCode::Success);
+
+    zassert_equal(rc, ReturnCode::Timeout);
+    zassert_true(waited >= Delay && waited < Delay + Pause, "waited %d ms", static_cast<int>(waited.ToMilliseconds()));
+}
+
+ZTEST(tcp_client, test_a_quiet_stream_is_waited_for_asleep)
+{
+    Pair pair;
+    zassert_equal(pair.Open(), ReturnCode::Success);
+
+    CountingStream counted(pair.Client);
+    BoundedInputStream stream(counted, LongLength);
+
+    auto start = Clock::GetUptime();
+    zassert_equal(stream.Read(received.Take(1), Delay), ReturnCode::Timeout);
+    zassert_true(Clock::GetUptime() - start >= Delay);
+    zassert_equal(counted.Reads, 1);
+
+    MemoryStream copied(received.AsSpan());
+
+    Peer peer([&]
+    {
+        Clock::Sleep(Delay / 2);
+        return pair.Connection.Write(sent.Take(3));
+    });
+
+    counted.Reads = 0;
+    zassert_equal(stream.CopyTo(copied, Delay), ReturnCode::Timeout);
+    zassert_equal(peer.Join(), ReturnCode::Success);
+    zassert_true(received.Take(3).SequenceEquals(sent.Take(3)));
+    zassert_true(counted.Reads <= 3, "read %u times", counted.Reads);
+}
+
+ZTEST(tcp_client, test_a_copy_that_was_cut_short_is_an_error)
+{
+    constexpr uint32_t Arrived = 200;
+    constexpr uint32_t Promised = 1000;
+
+    for(bool hasLength : { false, true })
+    {
+        Pair pair;
+        zassert_equal(pair.Open(), ReturnCode::Success);
+        zassert_equal(pair.Connection.Write(sent.Take(Arrived)), ReturnCode::Success);
+        zassert_equal(pair.Connection.Close(), ReturnCode::Success);
+
+        received.Fill(0);
+        MemoryStream copied(received.AsSpan());
+        BoundedInputStream body(pair.Client, Promised);
+        Crc8<> crc;
+        CrcInputStream stream(body, crc);
+
+        zassert_equal(hasLength ? stream.CopyTo(copied, Promised, Patience) : stream.CopyTo(copied, Patience),
+            ReturnCode::Disconnected);
+        zassert_equal(body.GetAvailable(), Promised - Arrived);
+        zassert_true(received.Take(Arrived).SequenceEquals(sent.Take(Arrived)), "not all that arrived was passed on");
+    }
+}
+
+ZTEST(tcp_client, test_keep_alive_notices_a_peer_that_vanished)
+{
+    constexpr TimeSpan Second = TimeSpan::FromSeconds(1);
+
+    TcpClient closed;
+    zassert_equal(closed.SetKeepAlive(Second, Second, 2), ReturnCode::InvalidState);
+
+    Pair pair;
+    zassert_equal(pair.Open(), ReturnCode::Success);
+    zassert_equal(pair.Client.SetKeepAlive(Second, TimeSpan::Zero(), 2), ReturnCode::InvalidArgument);
+    zassert_equal(pair.Client.SetKeepAlive(Delay, Second, 2), ReturnCode::Success);
+
+    // A peer that answers is kept.
+    zassert_equal(pair.Client.Read(received.Take(1), Second * 5), ReturnCode::Timeout);
+
+    loopback_set_packet_drop_ratio(1);
+    zassert_equal(pair.Client.Read(received.Take(1), Second * 5), ReturnCode::Disconnected);
 }

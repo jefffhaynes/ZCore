@@ -138,18 +138,10 @@ public:
     }
 #endif
 
+    // The one that CONFIG_NET_IPV4_AUTO made up (169.254.x.x) if there's no other.
     bool TryGetAddress(IPAddress& address) const
     {
-        auto* native = net_if_ipv4_get_global_addr(_interface, NET_ADDR_PREFERRED);
-
-        if(native == nullptr)
-        {
-            return false;
-        }
-
-        address = NetworkHelper::FromNative(*native);
-
-        return true;
+        return TryGetAddress(address, true);
     }
 
     ReturnCode GetAddress(IPAddress& address) const
@@ -157,11 +149,12 @@ public:
         return TryGetAddress(address) ? ReturnCode::Success : ReturnCode::NotFound;
     }
 
-    ReturnCode WaitForAddress(IPAddress& address, TimeSpan timeout) const
+    // Holds out for more than a 169.254 address unless `acceptsLinkLocal`, as DHCP may take longer than making one up.
+    ReturnCode WaitForAddress(IPAddress& address, TimeSpan timeout, bool acceptsLinkLocal = false) const
     {
         auto start = Clock::GetUptime();
 
-        while(!IsUp() || !TryGetAddress(address))
+        while(!IsUp() || !TryGetAddress(address, acceptsLinkLocal))
         {
             if(Clock::GetUptime() - start > timeout)
             {
@@ -178,6 +171,25 @@ private:
     static constexpr TimeSpan PollInterval = TimeSpan::FromMilliseconds(20);
 
     struct net_if* _interface;
+
+    bool TryGetAddress(IPAddress& address, bool acceptsLinkLocal) const
+    {
+        auto* native = net_if_ipv4_get_global_addr(_interface, NET_ADDR_PREFERRED);
+
+        if(native == nullptr && acceptsLinkLocal)
+        {
+            native = net_if_ipv4_get_ll(_interface, NET_ADDR_PREFERRED);
+        }
+
+        if(native == nullptr)
+        {
+            return false;
+        }
+
+        address = NetworkHelper::FromNative(*native);
+
+        return true;
+    }
 
     struct Replacement
     {
