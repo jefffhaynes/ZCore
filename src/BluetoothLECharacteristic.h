@@ -12,7 +12,11 @@
 #include "SignalStrength.h"
 #include "Angle.h"
 #include "Nullable.h"
+
+// The app's own, if it has one.
+#if __has_include("ImageManager.h")
 #include "ImageManager.h"
+#endif
 
 #include <zephyr/bluetooth/bluetooth.h>
 #include <zephyr/bluetooth/uuid.h>
@@ -60,7 +64,7 @@ protected:
     {
         _isDelivered = false;
 
-        if (ImageManager::IsUpdating())
+        if (IsUpdatingFirmware())
         {
             return ReturnCode::Success;
         }
@@ -121,6 +125,15 @@ private:
     TimeSpan _lastUpdate;
     bt_gatt_attr* _attribute;
     bool _isDelivered = false;
+
+    static bool IsUpdatingFirmware()
+    {
+#if __has_include("ImageManager.h")
+        return ImageManager::IsUpdating();
+#else
+        return false;
+#endif
+    }
 
     bt_gatt_attr* GetAttribute()
     {

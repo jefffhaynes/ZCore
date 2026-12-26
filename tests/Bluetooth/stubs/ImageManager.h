@@ -1,6 +1,6 @@
 #pragma once
 
-// Every app has its own, with this much for ZCore.
+// What ZCore uses of an app's own.
 class ImageManager
 {
 public:
