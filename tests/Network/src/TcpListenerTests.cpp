@@ -5,6 +5,8 @@
 #include "TcpListener.h"
 #include "UdpClient.h"
 
+using namespace ZCore;
+
 namespace
 {
     constexpr uint16_t Port = 9003;

@@ -3,6 +3,9 @@
 #include <limits>
 #include "TimerTicks.h"
 
+namespace ZCore
+{
+
 namespace TimerTicksTests
 {
     constexpr uint32_t Frequency = 16'000'000;
@@ -32,4 +35,6 @@ namespace TimerTicksTests
     static_assert(IsRefused(TimeSpan::FromSeconds(-1)));
     static_assert(IsRefused(TimeSpan::PositiveInfinity()));
     static_assert(IsRefused(TimeSpan::FromSeconds(std::numeric_limits<double>::quiet_NaN())));
+}
+
 }

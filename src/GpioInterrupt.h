@@ -7,6 +7,8 @@
 #include "GpioInterruptMode.h"
 #include "HandlerContext.h"
 
+namespace ZCore
+{
 
 class GpioInterrupt : public Gpio
 {
@@ -108,3 +110,5 @@ private:
         (void) gpio->OnInterrupt();
     }
 };
+
+}

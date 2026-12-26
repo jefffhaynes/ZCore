@@ -6,6 +6,8 @@
 #include "MemoryMarshal.h"
 #include "Setting.h"
 
+using namespace ZCore;
+
 // A type of an app's own.
 enum class Mode : uint8_t
 {
@@ -15,7 +17,7 @@ enum class Mode : uint8_t
 };
 
 template<>
-struct BluetoothLECodec<Mode>
+struct ZCore::BluetoothLECodec<Mode>
 {
     static constexpr uint8_t Encode(Mode mode)
     {

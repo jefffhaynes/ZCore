@@ -5,6 +5,9 @@
 
 #include "ReturnCode.h"
 
+namespace ZCore
+{
+
 class Device
 {
 protected:
@@ -25,3 +28,5 @@ protected:
 private:
     const struct device* _device;
 };
+
+}

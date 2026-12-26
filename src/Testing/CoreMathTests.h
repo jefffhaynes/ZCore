@@ -8,6 +8,9 @@
 #include <limits>
 #include <numbers>
 
+namespace ZCore
+{
+
 static_assert(CoreMath::Abs(-5) == 5, "CoreMath::Abs failed for negative integer");
 static_assert(CoreMath::Abs(5) == 5, "CoreMath::Abs failed for positive integer");
 static_assert(CoreMath::Abs(0) == 0, "CoreMath::Abs failed for zero");
@@ -103,4 +106,6 @@ namespace CoreMathTests
         "CoreMath::IsFinite failed for a unit");
     static_assert(CoreMath::IsFinite(Vector3<float>(1, 2, 3)) && !CoreMath::IsFinite(Vector3<float>(1, 2, NotANumber)),
         "CoreMath::IsFinite failed for a vector");
+}
+
 }

@@ -4,6 +4,8 @@
 #include "Clock.h"
 #include "RealTimeClock.h"
 
+using namespace ZCore;
+
 namespace
 {
     constexpr DateTime Christmas(2026, 12, 25, 20, 48, 45);

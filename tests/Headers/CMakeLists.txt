@@ -49,5 +49,17 @@ foreach(header ${HEADERS})
     target_sources(app PRIVATE ${source})
 endforeach()
 
+# An app can have a type of its own with the name of any header's.
+set(names)
+set(includes)
+foreach(header ${HEADERS})
+    get_filename_component(name ${header} NAME_WE)
+    string(APPEND names "struct ${name} { int AppsOwn; };\n")
+    string(APPEND includes "#include \"${header}\"\n")
+endforeach()
+set(source ${CMAKE_CURRENT_BINARY_DIR}/AppNames.cpp)
+file(CONFIGURE OUTPUT ${source} CONTENT "${names}${includes}")
+target_sources(app PRIVATE ${source})
+
 target_sources(app PRIVATE src/Main.cpp)
 target_sources_ifdef(CONFIG_NRFX_SAADC app PRIVATE src/Saadc.cpp)

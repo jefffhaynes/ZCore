@@ -18,6 +18,8 @@
 #include "Testing/CrcOutputStreamTests.h"
 #include "Testing/InputStreamTests.h"
 
+using namespace ZCore;
+
 namespace
 {
     // A copy would close the file, or write what's in the buffer, a second time.

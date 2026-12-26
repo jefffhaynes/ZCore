@@ -12,6 +12,8 @@
 #include "PingPongBuffer.h"
 #include <nrfx_saadc.h>
 
+namespace ZCore
+{
 
 // IRQ_CONNECT is here because it can't be in a template: GCC before 14 drops its section attribute there without a
 // warning. The handler is then missing from Zephyr's interrupt table, and the first interrupt is a fatal error.
@@ -179,3 +181,5 @@ inline PingPongBuffer<int16_t, Saadc<Channels>::SampleCount> Saadc<Channels>::_b
 
 template<uint32_t Channels>
 inline EventHandler<FixedSpan<float, Saadc<Channels>::ChannelCount>> Saadc<Channels>::Sample;
+
+}

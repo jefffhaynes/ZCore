@@ -8,6 +8,9 @@
 #include "Units/Temperature.h"
 #include "Units/Voltage.h"
 
+namespace ZCore
+{
+
 namespace OneEuroFilterTests
 {
     constexpr auto Step = TimeSpan::FromMilliseconds(10);
@@ -67,4 +70,6 @@ namespace OneEuroFilterTests
         OneEuroFilter<Temperature> temperature(1.0f, 0.5f);
         return AreAlmostEqual(Ramp(temperature, Temperature::FromKelvin(1)).ToKelvin(), Ramp(number, 1.0f));
     }(), "A temperature was filtered differently from its number");
+}
+
 }

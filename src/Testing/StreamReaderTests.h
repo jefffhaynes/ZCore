@@ -3,6 +3,9 @@
 #include "Streams/StreamReader.h"
 #include "Streams/MemoryStream.h"
 
+namespace ZCore
+{
+
 namespace StreamReaderTests
 {
     enum class TestCommand : uint16_t
@@ -40,4 +43,6 @@ namespace StreamReaderTests
 
         return reader.Read(value, TimeSpan::FromSeconds(5)) == ReturnCode::InvalidLength && value == 7;
     }(), "StreamReader failed at the end of the stream");
+}
+
 }

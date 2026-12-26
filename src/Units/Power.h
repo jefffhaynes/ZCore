@@ -2,6 +2,9 @@
 
 #include "Unit.h"
 
+namespace ZCore
+{
+
 struct Power : public Unit<Power>
 {
 public:
@@ -27,5 +30,6 @@ public:
     }
 };
 
-#include "UnitOperators.h"
+}
 
+#include "UnitOperators.h"

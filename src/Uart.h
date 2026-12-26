@@ -14,6 +14,11 @@
 
 #include <zephyr/drivers/uart.h>
 
+struct pinctrl_dev_config;
+
+namespace ZCore
+{
+
 #if defined(CONFIG_UART_NRFX_UARTE)
 // used to set the baud rate
 struct uarte_nrfx_config2 {
@@ -438,5 +443,7 @@ public:
     {
     }
 };
+
+}
 
 // #pragma GCC pop_options

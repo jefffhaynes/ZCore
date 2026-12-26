@@ -18,6 +18,8 @@
 #include "Work.h"
 #include "WorkQueue.h"
 
+using namespace ZCore;
+
 // The kernel, a driver or a callback holds a pointer to each of these, or its destructor undoes something once.
 namespace
 {

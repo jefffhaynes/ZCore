@@ -2,6 +2,9 @@
 
 #include <zephyr/kernel.h>
 
+namespace ZCore
+{
+
 class InterruptControl
 {
 public:
@@ -35,3 +38,5 @@ public:
         return k_is_in_isr();
     }
 };
+
+}

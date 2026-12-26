@@ -18,6 +18,9 @@
 #define ZCORE_SETTINGS_PARTITION_ID DT_FIXED_PARTITION_ID(DT_NODELABEL(storage_partition))
 #endif
 
+namespace ZCore
+{
+
 // littlefs in the flash partition with this id, such as DT_FIXED_PARTITION_ID(DT_NODELABEL(files_partition)).
 template<uint8_t PartitionId>
 class LittleFileSystem : public FileSystemBase
@@ -104,3 +107,5 @@ private:
         return data;
     }
 };
+
+}

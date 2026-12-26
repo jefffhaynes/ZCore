@@ -2,6 +2,9 @@
 
 #include "InputStream.h"
 
+namespace ZCore
+{
+
 class BoundedInputStream : public InputStream
 {
 public:
@@ -56,3 +59,5 @@ private:
     uint32_t _length;
     uint32_t _read;
 };
+
+}

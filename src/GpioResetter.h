@@ -3,6 +3,9 @@
 #include "Debug.h"
 #include "IGpio.h"
 
+namespace ZCore
+{
+
 class GpioResetter
 {
 public:
@@ -20,3 +23,5 @@ private:
     IGpio& _gpio;
     bool _initialState;
 };
+
+}

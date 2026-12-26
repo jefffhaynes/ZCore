@@ -3,6 +3,9 @@
 #include <Streams/OutputStream.h>
 #include <Streams/InputStream.h>
 
+namespace ZCore
+{
+
 class MemoryStream : public InputStream, public OutputStream
 {
 public:
@@ -48,3 +51,5 @@ private:
         return _span.Skip(_offset);
     }
 };
+
+}

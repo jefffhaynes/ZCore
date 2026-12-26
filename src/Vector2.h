@@ -5,6 +5,9 @@
 #include "Difference.h"
 #include "VectorScalar.h"
 
+namespace ZCore
+{
+
 template<typename T>
 class Vector2
 {
@@ -71,3 +74,5 @@ public:
 
 template<typename T>
 constexpr Vector2<T> Vector2<T>::Zero = Vector2<T>();
+
+}

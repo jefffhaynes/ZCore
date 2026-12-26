@@ -7,6 +7,9 @@
 #include "Difference.h"
 #include "VectorScalar.h"
 
+namespace ZCore
+{
+
 template<typename T>
 struct Vector3
 {
@@ -187,3 +190,5 @@ constexpr Vector3<T> Vector3<T>::YAxis = Vector3<T>(0, 1, 0);
 
 template<typename T>
 constexpr Vector3<T> Vector3<T>::ZAxis = Vector3<T>(0, 0, 1);
+
+}

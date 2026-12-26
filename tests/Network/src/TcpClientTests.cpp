@@ -13,6 +13,8 @@
 #include "Streams/StreamReader.h"
 #include "TcpListener.h"
 
+using namespace ZCore;
+
 namespace
 {
     constexpr uint16_t Port = 9001;

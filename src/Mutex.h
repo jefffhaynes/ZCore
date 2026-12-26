@@ -5,6 +5,9 @@
 #include "ErrorConverter.h"
 #include "TimeHelper.h"
 
+namespace ZCore
+{
+
 class Mutex
 {
 public:
@@ -39,3 +42,5 @@ public:
 private:
     struct k_mutex _mutex;
 };
+
+}

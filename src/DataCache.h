@@ -10,6 +10,9 @@
 #error "The D-cache is on but CONFIG_CACHE_MANAGEMENT is off, so maintenance would silently do nothing"
 #endif
 
+namespace ZCore
+{
+
 // Keeps the D-cache coherent with DMA. Invalidate discards whole lines, so it takes whole lines only.
 class DataCache
 {
@@ -68,3 +71,5 @@ private:
         return span.GetLength() * sizeof(T);
     }
 };
+
+}

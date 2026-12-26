@@ -2,6 +2,9 @@
 
 #include "Bucket.h"
 
+namespace ZCore
+{
+
 namespace BucketTests
 {
     static_assert([] {
@@ -114,4 +117,6 @@ namespace BucketTests
 
     static_assert(!std::is_copy_constructible_v<Bucket<int, 8>> && !std::is_copy_assignable_v<Bucket<int, 8>>,
         "A copied Bucket would read the original's items");
+}
+
 }

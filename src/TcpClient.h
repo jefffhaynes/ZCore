@@ -14,6 +14,9 @@
 #include "Tls.h"
 #endif
 
+namespace ZCore
+{
+
 class TcpClient : public Socket, public InputStream, public OutputStream
 {
 public:
@@ -409,3 +412,5 @@ private:
         SetUnfinished(0);
     }
 };
+
+}

@@ -3,6 +3,9 @@
 #include "Clock.h"
 #include "Debug.h"
 
+namespace ZCore
+{
+
 class Profiler
 {
 public:
@@ -36,3 +39,5 @@ private:
     StringLiteral _name;
     TimeSpan _start;
 };
+
+}

@@ -11,6 +11,9 @@
 #error "UsbCdcAcm.h needs the USB device_next stack with CDC ACM (CONFIG_USB_DEVICE_STACK_NEXT, CONFIG_USBD_CDC_ACM_CLASS)"
 #endif
 
+namespace ZCore
+{
+
 // A UsbCdcAcm with buffers of any size.
 class UsbCdcAcmBase : public UartBase
 {
@@ -180,3 +183,5 @@ class UsbCdcAcm : private UartBuffers<ReadBufferSize, WriteBufferSize>, public U
         {
         }
 };
+
+}

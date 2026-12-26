@@ -2,6 +2,9 @@
 
 #include "Unit.h"
 
+namespace ZCore
+{
+
 struct Distance final : public Unit<Distance>
 {
 public:
@@ -22,5 +25,7 @@ public:
     constexpr ValueType ToMeters() const { return ToUnits(); }
     constexpr ValueType ToKilometers() const { return ToKilounits(); }
 };
+
+}
 
 #include "UnitOperators.h"

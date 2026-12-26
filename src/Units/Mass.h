@@ -2,6 +2,9 @@
 
 #include "Unit.h"
 
+namespace ZCore
+{
+
 struct Mass final : public Unit<Mass>
 {
 public:
@@ -24,5 +27,7 @@ private:
     static constexpr ValueType PoundsToKilograms = static_cast<ValueType>(0.45359237);
     static constexpr ValueType KilogramsToPounds = static_cast<ValueType>(1.0) / PoundsToKilograms;
 };
+
+}
 
 #include "UnitOperators.h"

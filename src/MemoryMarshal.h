@@ -4,6 +4,9 @@
 #include "CoreString.h"
 #include "Concepts.h"
 
+namespace ZCore
+{
+
 template<typename T>
 concept Safe = Arithmetic<T> || Enum<T>;
 
@@ -72,3 +75,5 @@ public:
         return Span<const uint8_t>(p, sizeof(value));
     }
 };
+
+}

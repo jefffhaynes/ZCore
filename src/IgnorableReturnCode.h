@@ -2,6 +2,9 @@
 
 #include "ReturnCode.h"
 
+namespace ZCore
+{
+
 // A ReturnCode the compiler lets a caller drop, for calls whose failure seldom matters, such as debug output.
 class IgnorableReturnCode
 {
@@ -18,3 +21,5 @@ public:
 private:
     ReturnCode _code;
 };
+
+}

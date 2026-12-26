@@ -2,6 +2,9 @@
 
 #include "Unit.h"
 
+namespace ZCore
+{
+
 struct SignalStrength final : public Unit<SignalStrength>
 {
 public:
@@ -24,5 +27,7 @@ private:
     static constexpr ValueType PowerScale = 10;
     static constexpr ValueType AmplitudeScale = 20;
 };
+
+}
 
 #include "UnitOperators.h"

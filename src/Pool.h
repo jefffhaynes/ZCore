@@ -4,6 +4,9 @@
 #include <zephyr/sys/atomic.h>
 #include "Array.h"
 
+namespace ZCore
+{
+
 class IPool
 {
 public:
@@ -194,3 +197,5 @@ private:
         return _slots.Skip(index).Take(1);
     }
 };
+
+}

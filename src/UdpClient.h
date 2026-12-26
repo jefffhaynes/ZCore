@@ -31,6 +31,9 @@
 #error "UdpClient needs CONFIG_NET_UDP"
 #endif
 
+namespace ZCore
+{
+
 class UdpClient : public Socket
 {
 public:
@@ -404,3 +407,5 @@ private:
     }
 #endif
 };
+
+}

@@ -8,6 +8,8 @@
 #include "Work.h"
 #include "WorkQueue.h"
 
+using namespace ZCore;
+
 namespace
 {
     constexpr uint32_t Length = 4;

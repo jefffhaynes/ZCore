@@ -2,6 +2,9 @@
 
 #include "Matrix.h"
 
+namespace ZCore
+{
+
 namespace MatrixTests
 {
     constexpr Matrix<int, 2, 3> defaultMatrix;
@@ -49,4 +52,6 @@ namespace MatrixTests
         return matrix.Get(0, 1, value) == ReturnCode::Success && value == 0
             && matrix.Get(1, 1, value) == ReturnCode::Success && value == 0;
     }(), "A short list didn't leave zeros");
+}
+
 }

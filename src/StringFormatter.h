@@ -11,6 +11,9 @@
 #include "ReturnCode.h"
 #include "SpanWriter.h"
 
+namespace ZCore
+{
+
 class StringFormatter
 {
 public:
@@ -443,3 +446,5 @@ private:
         return number;
     }
 };
+
+}

@@ -11,6 +11,9 @@
 
 #include <cmath>
 
+namespace ZCore
+{
+
 class Adc : public IAdc
 {
 public:
@@ -171,3 +174,5 @@ private:
         return ReturnCode::Success;
     }
 };
+
+}

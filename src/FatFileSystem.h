@@ -9,6 +9,9 @@
 #include "FilePath.h"
 #include "FileSystemBase.h"
 
+namespace ZCore
+{
+
 // FAT on one of Zephyr's disks, such as an SD card. FatFs names its volumes after the disks, so a card whose devicetree
 // node has disk-name = "SD" is mounted at "/SD:".
 class FatFileSystem : public FileSystemBase
@@ -175,3 +178,5 @@ private:
         return disk.Set(volume.Take(static_cast<uint32_t>(end)));
     }
 };
+
+}

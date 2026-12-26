@@ -4,6 +4,9 @@
 #include "MemoryMarshal.h"
 #include "BinaryPrimitives.h"
 
+namespace ZCore
+{
+
 class StreamWriter
 {
 public:
@@ -38,3 +41,5 @@ private:
     OutputStream& _stream;
     Endianness _endianness;
 };
+
+}

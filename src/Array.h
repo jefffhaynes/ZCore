@@ -4,6 +4,9 @@
 #include "FixedSpan.h"
 #include <functional>
 
+namespace ZCore
+{
+
 template<typename T, uint32_t Length>
 struct Array final
 {
@@ -194,3 +197,5 @@ struct Array final
     // Public only so that this is an aggregate, which takes a list of values. Use the methods instead.
     Elements _data{};
 };
+
+}

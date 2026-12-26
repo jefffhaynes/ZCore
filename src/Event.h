@@ -7,6 +7,9 @@
 #include "TimeSpan.h"
 #include "TimeHelper.h"
 
+namespace ZCore
+{
+
 class Event
 {
 public:
@@ -131,3 +134,5 @@ private:
         return result == flags ? ReturnCode::Success : ReturnCode::Timeout;
     }
 };
+
+}

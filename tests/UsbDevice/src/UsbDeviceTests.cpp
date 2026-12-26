@@ -8,6 +8,8 @@
 #include "UsbComputer.h"
 #include "UsbDevice.h"
 
+using namespace ZCore;
+
 static_assert(!std::is_copy_constructible_v<UsbDevice> && !std::is_move_constructible_v<UsbDevice>);
 static_assert(!std::is_copy_assignable_v<UsbDevice> && !std::is_move_assignable_v<UsbDevice>);
 

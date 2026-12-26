@@ -2,6 +2,9 @@
 
 #include "BinaryPrimitives.h"
 
+namespace ZCore
+{
+
 namespace BinaryPrimitivesTests
 {
     static_assert(BinaryPrimitives::ReverseEndianness(uint8_t{0xAB}) == 0xAB, "ReverseEndianness failed for 8 bits");
@@ -91,4 +94,6 @@ namespace BinaryPrimitivesTests
     }(), "Short buffers failed");
 
     static_assert(Reads(Big64, Endianness::BigEndian, uint16_t{0x0102}), "Read failed from a longer span");
+}
+
 }

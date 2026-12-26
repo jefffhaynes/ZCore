@@ -4,6 +4,9 @@
 #include "Array.h"
 #include "DateTime.h"
 
+namespace ZCore
+{
+
 namespace DateTimeTests
 {
     constexpr DateTime Christmas(2026, 12, 25, 20, 48, 45);
@@ -120,4 +123,6 @@ namespace DateTimeTests
     }(), "ToString in a short buffer isn't empty");
 
     static_assert(std::is_trivially_copyable_v<DateTime> && sizeof(DateTime) == sizeof(int64_t), "DateTime isn't just its ticks");
+}
+
 }

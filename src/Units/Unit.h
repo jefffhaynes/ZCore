@@ -4,6 +4,9 @@
 #include <limits>
 #include <type_traits>
 
+namespace ZCore
+{
+
 struct UnitBase {};
 
 template <typename T>
@@ -112,3 +115,5 @@ private:
 
     constexpr Derived& self() { return static_cast<Derived&>(*this); }
 };
+
+}

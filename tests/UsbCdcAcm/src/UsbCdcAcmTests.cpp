@@ -14,6 +14,8 @@
 #error "This needs the driver to share the system work queue"
 #endif
 
+using namespace ZCore;
+
 namespace
 {
     // As big as UsbCdcAcm's own transmit queue, unless it's given another size.

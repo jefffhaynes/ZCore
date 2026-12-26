@@ -3,6 +3,9 @@
 #include "Base64.h"
 #include "CoreString.h"
 
+namespace ZCore
+{
+
 namespace Base64Tests
 {
     template<uint32_t N>
@@ -43,4 +46,6 @@ namespace Base64Tests
 
         return Base64::Encode(bytes, encoded, written) == ReturnCode::InvalidLength && written == 0;
     }(), "A destination too short wasn't refused");
+}
+
 }

@@ -4,6 +4,8 @@
 #include <Aligned.h>
 #include <zephyr/kernel.h>
 
+namespace ZCore
+{
 
 template<uint32_t BlockSize, uint32_t BlockCount, uint32_t Alignment = 4>
 class MemorySlab 
@@ -38,3 +40,5 @@ private:
     Aligned<Array<uint8_t, BlockSize * BlockCount>, Alignment> _buffer;
     struct k_mem_slab _slab;
 };
+
+}

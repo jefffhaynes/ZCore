@@ -3,6 +3,8 @@
 #include "Clock.h"
 #include "PollingSensor.h"
 
+using namespace ZCore;
+
 namespace
 {
     constexpr TimeSpan Period = TimeSpan::FromMilliseconds(100);

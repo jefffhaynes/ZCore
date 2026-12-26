@@ -2,6 +2,9 @@
 
 #include <stdint.h>
 
+namespace ZCore
+{
+
 enum class BluetoothLEUnit : uint16_t
 {
     None = 0x2700,
@@ -125,3 +128,5 @@ enum class BluetoothLEUnit : uint16_t
     GramPerSecond = 0x27C1,
     LiterPerSecond = 0x27C2
 };
+
+}

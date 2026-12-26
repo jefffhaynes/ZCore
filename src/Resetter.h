@@ -1,5 +1,8 @@
 #pragma once
 
+namespace ZCore
+{
+
 template <typename T>
 class Resetter
 {
@@ -17,3 +20,5 @@ private:
     T& _reference;
     T _resetValue;
 };
+
+}

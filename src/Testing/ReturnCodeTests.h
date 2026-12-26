@@ -2,6 +2,9 @@
 
 #include "ReturnCode.h"
 
+namespace ZCore
+{
+
 namespace ReturnCodeTests
 {
     constexpr ReturnCode UseMacro(ReturnCode rc)
@@ -52,3 +55,4 @@ namespace ReturnCodeTests
     static_assert(CheckTemplateCall() == ReturnCode::Busy);
 }
 
+}

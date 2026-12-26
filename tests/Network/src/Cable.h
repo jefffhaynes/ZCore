@@ -3,6 +3,8 @@
 #include "Clock.h"
 #include "NetworkInterface.h"
 
+using namespace ZCore;
+
 // The default interface's.
 class Cable
 {

@@ -2,6 +2,9 @@
 
 #include <stdint.h>
 
+namespace ZCore
+{
+
 enum class BluetoothLEUnitFormat : uint8_t
 {
     Boolean = 0x01,
@@ -30,3 +33,5 @@ enum class BluetoothLEUnitFormat : uint8_t
     UTF16String = 0x1A,
     Struct = 0x1B
 };
+
+}

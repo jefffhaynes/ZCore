@@ -2,6 +2,9 @@
 
 #include <Span.h>
 
+namespace ZCore
+{
+
 class ICrc
 {
 public:
@@ -10,3 +13,5 @@ public:
     virtual void Update(Span<const uint8_t> data) = 0;
     virtual constexpr ~ICrc() = default;
 };
+
+}

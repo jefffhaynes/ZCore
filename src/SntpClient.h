@@ -7,6 +7,9 @@
 #include "SntpPacket.h"
 #include "UdpClient.h"
 
+namespace ZCore
+{
+
 // Time is as it was at Uptime.
 struct SntpTime
 {
@@ -104,3 +107,5 @@ public:
 private:
     IPEndPoint _server;
 };
+
+}

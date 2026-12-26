@@ -4,6 +4,8 @@
 #include "Semaphore.h"
 #include "Thread.h"
 
+using namespace ZCore;
+
 namespace
 {
     constexpr TimeSpan Delay = TimeSpan::FromMilliseconds(20);

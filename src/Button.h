@@ -5,6 +5,8 @@
 #include "Timer.h"
 #include "Work.h"
 
+namespace ZCore
+{
 
 // Its events come from the system work queue.
 class Button
@@ -182,3 +184,5 @@ private:
         return Held.Invoke();
     }
 };
+
+}

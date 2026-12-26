@@ -4,6 +4,9 @@
 #include "ReturnCode.h"
 #include "Span.h"
 
+namespace ZCore
+{
+
 // An instance holds one computation at a time: Begin, Update for each part, Finish. Begin drops one left open.
 class IHash
 {
@@ -42,3 +45,5 @@ public:
         return Finish(digest);
     }
 };
+
+}

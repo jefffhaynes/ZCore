@@ -6,6 +6,9 @@
 #include "TimeHelper.h"
 #include "Debug.h"
 
+namespace ZCore
+{
+
 class Semaphore
 {
 public:
@@ -60,3 +63,5 @@ private:
         return count > 1 ? count : 1;
     }
 };
+
+}

@@ -2,6 +2,9 @@
 
 #include "Difference.h"
 
+namespace ZCore
+{
+
 // What rounding takes off each step is added to the next, as an average would stick wherever a step rounds to nothing.
 template<typename T>
 class RunningAverage
@@ -33,3 +36,5 @@ private:
     T _value = T();
     Difference<T> _remainder = Difference<T>();
 };
+
+}

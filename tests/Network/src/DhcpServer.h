@@ -9,6 +9,8 @@
 #include "SpanReader.h"
 #include "SpanWriter.h"
 
+using namespace ZCore;
+
 // Gives the interface whose packets it gets an address, as the router on its network would.
 class DhcpServer
 {

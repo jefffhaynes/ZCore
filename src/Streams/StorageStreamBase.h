@@ -9,6 +9,9 @@
 #include "FileAccess.h"
 #include "Flags.h"
 
+namespace ZCore
+{
+
 class StorageStreamBase
 {
 public:
@@ -152,3 +155,5 @@ private:
 	    fs_file_t_init(&_file);
     }
 };
+
+}

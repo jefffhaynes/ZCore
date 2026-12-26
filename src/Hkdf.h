@@ -9,6 +9,9 @@
 #include "ReturnCode.h"
 #include "Span.h"
 
+namespace ZCore
+{
+
 // HKDF (RFC 5869) over any IHash.
 class Hkdf
 {
@@ -102,3 +105,5 @@ public:
 private:
     IHash& _hash;
 };
+
+}

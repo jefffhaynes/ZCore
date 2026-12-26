@@ -1,5 +1,8 @@
 #pragma once
 
+namespace ZCore
+{
+
 enum class DayOfWeek
 {
     Sunday,
@@ -10,3 +13,5 @@ enum class DayOfWeek
     Friday,
     Saturday
 };
+
+}

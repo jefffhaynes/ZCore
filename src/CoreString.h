@@ -4,6 +4,9 @@
 #include "Span.h"
 #include "Array.h"
 
+namespace ZCore
+{
+
 class String : public Span<const char>
 {
 public:
@@ -115,15 +118,17 @@ public:
     }
 };
 
+}
+
 // Neither kind of string owns its characters.
 template<>
-inline constexpr bool std::ranges::enable_borrowed_range<String> = true;
+inline constexpr bool std::ranges::enable_borrowed_range<ZCore::String> = true;
 
 template<>
-inline constexpr bool std::ranges::enable_view<String> = true;
+inline constexpr bool std::ranges::enable_view<ZCore::String> = true;
 
 template<>
-inline constexpr bool std::ranges::enable_borrowed_range<StringLiteral> = true;
+inline constexpr bool std::ranges::enable_borrowed_range<ZCore::StringLiteral> = true;
 
 template<>
-inline constexpr bool std::ranges::enable_view<StringLiteral> = true;
+inline constexpr bool std::ranges::enable_view<ZCore::StringLiteral> = true;

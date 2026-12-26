@@ -5,6 +5,9 @@
 #include <concepts>
 #include <limits>
 
+namespace ZCore
+{
+
 // Parameters are as https://reveng.sourceforge.io/crc-catalogue/ lists them, with the polynomial and initial value
 // unreflected even where Reflected (both refin and refout) is set.
 template<std::unsigned_integral T, T Polynomial, T InitialValue = 0, bool Reflected = false, T FinalXor = 0>
@@ -171,3 +174,5 @@ public:
 
     constexpr ~Crc32() override = default;
 };
+
+}

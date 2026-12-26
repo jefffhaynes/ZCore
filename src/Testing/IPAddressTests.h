@@ -3,6 +3,9 @@
 #include "IPAddress.h"
 #include "IPEndPoint.h"
 
+namespace ZCore
+{
+
 namespace IPAddressTests
 {
     constexpr IPAddress address(192, 168, 1, 10);
@@ -142,4 +145,6 @@ namespace IPAddressTests
         && !(IPEndPoint(address, 5000) == IPEndPoint(address, 5001))
         && !(IPEndPoint(address, 5000) == IPEndPoint(IPAddress::Loopback(), 5000)),
         "IPEndPoint equality operator failed");
+}
+
 }

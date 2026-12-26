@@ -2,6 +2,9 @@
 
 #include "Checksum.h"
 
+namespace ZCore
+{
+
 namespace ChecksumTests
 {
     static_assert(Checksum::Calculate(Span<const uint8_t>()) == 0, "Default checksum failed");
@@ -22,4 +25,6 @@ namespace ChecksumTests
         constexpr uint8_t data[] = { 0x55, 0x0F };
         return Checksum::Calculate(Span<const uint8_t>(data), 0xF0) == static_cast<uint8_t>(0xF0 ^ 0x55 ^ 0x0F);
     }(), "Initial value accumulation failed");
+}
+
 }

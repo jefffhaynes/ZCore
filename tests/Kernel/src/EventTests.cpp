@@ -3,6 +3,8 @@
 #include "Event.h"
 #include "Timer.h"
 
+using namespace ZCore;
+
 namespace
 {
     constexpr uint32_t First = 1 << 0;

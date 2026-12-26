@@ -13,6 +13,9 @@
 #error "Tls needs CONFIG_NET_SOCKETS_SOCKOPT_TLS"
 #endif
 
+namespace ZCore
+{
+
 // The stack keeps pointers to these DER credentials, so they must outlive every connection.
 class TlsCredentials
 {
@@ -102,3 +105,5 @@ struct TlsOptions
         return ReturnCode::Success;
     }
 };
+
+}

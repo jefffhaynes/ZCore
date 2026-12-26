@@ -6,6 +6,8 @@
 #include "Setting.h"
 #include "SettingsBase.h"
 
+using namespace ZCore;
+
 namespace
 {
     class FlashNumber

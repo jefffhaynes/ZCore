@@ -11,6 +11,9 @@
 #include <zephyr/kernel.h>
 #include <zephyr/drivers/pwm.h>
 
+namespace ZCore
+{
+
 class Pwm
 {
 public:
@@ -63,3 +66,5 @@ private:
     TimeSpan _period;
     float _dutyCycle;
 };
+
+}

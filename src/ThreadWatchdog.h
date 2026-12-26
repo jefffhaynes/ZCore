@@ -16,6 +16,9 @@
 #error "ThreadWatchdog needs CONFIG_TASK_WDT"
 #endif
 
+namespace ZCore
+{
+
 // Restarts the SoC when a watched thread stops feeding its Channel. Up to Zephyr 4.5, hardware that fails
 // to start isn't reported. An STM32WB0's fails because it can't pause under a debugger.
 class ThreadWatchdog
@@ -158,3 +161,5 @@ private:
     static inline atomic_t _state = NotStarted;
     static inline RestartHandler _restart = Restart;
 };
+
+}

@@ -26,6 +26,16 @@ path. Some apps name its folders themselves instead, so both have to work.
 - Put an option in `zephyr/Kconfig`, and give the code a default for when it isn't defined.
 - Tests use the module, except for `tests/Headers`, which uses the folders.
 
+## Put everything in the ZCore namespace
+
+- A header's code goes in `namespace ZCore`, without another level of indentation. It's one namespace for
+  all of ZCore, `src/Nordic` included.
+- Only includes, macros and specializations of the standard library's templates stay outside. A macro names
+  ZCore's types in full, as in `::ZCore::ReturnCode`.
+- Include the header that declares a Zephyr struct before using it. A `struct device*` that comes first
+  declares a new type, `ZCore::device`.
+- The tests in `src/Testing` are in the namespace too. Those in `tests` say `using namespace ZCore;`.
+
 ## Don't strip what looks unused
 
 ZCore is a supporting library, and projects you can't see use it. Don't remove functionality

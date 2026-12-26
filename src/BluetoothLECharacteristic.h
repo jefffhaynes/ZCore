@@ -19,6 +19,9 @@
 #include <zephyr/bluetooth/uuid.h>
 #include <zephyr/bluetooth/gatt.h>
 
+namespace ZCore
+{
+
 class BluetoothLECharacteristicBase
 {
 public:
@@ -534,3 +537,5 @@ private:
         return ErrorConverter::Convert(err);
     }
 };
+
+}

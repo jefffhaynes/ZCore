@@ -6,6 +6,9 @@
 #include "Streams/CrcInputStream.h"
 #include "Streams/NullInputStream.h"
 
+namespace ZCore
+{
+
 // Waiting out a timeout would reach the kernel clock, so these would not compile.
 namespace InputStreamTests
 {
@@ -52,4 +55,6 @@ namespace InputStreamTests
         NullInputStream stream;
         return stream.Read(Span<uint8_t>()) == ReturnCode::Success;
     }(), "Empty read failed at the end");
+}
+
 }

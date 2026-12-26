@@ -8,6 +8,9 @@
 #include "StringFormatter.h"
 #include "TimeSpan.h"
 
+namespace ZCore
+{
+
 // A date and time in UTC, as .NET counts them: ticks of 100 ns since the start of year 1, up to the end of year 9999.
 // Arithmetic past either end stops there.
 struct DateTime
@@ -238,3 +241,5 @@ private:
         };
     }
 };
+
+}

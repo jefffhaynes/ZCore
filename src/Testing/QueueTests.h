@@ -4,6 +4,9 @@
 #include "Array.h"
 #include "TestSupport.h"
 
+namespace ZCore
+{
+
 namespace QueueTests
 {
     // check initial state
@@ -139,4 +142,6 @@ namespace QueueTests
             && queue.GetRoom() == 0
             && queue.IsFull();
     }());
+}
+
 }

@@ -7,6 +7,8 @@
 #include "Aligned.h"
 #include <tuple>
 
+namespace ZCore
+{
 
 template<uint32_t StackSize = 0, typename... Args>
 class Thread
@@ -117,3 +119,5 @@ private:
         return err == 0 ? _result : ErrorConverter::ConvertWait(err);
     }
 };
+
+}

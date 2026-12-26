@@ -6,6 +6,8 @@
 #include "Thread.h"
 #include "Work.h"
 
+using namespace ZCore;
+
 namespace
 {
     constexpr TimeSpan RunTime = TimeSpan::FromMilliseconds(100);

@@ -1,6 +1,8 @@
 #include <zephyr/ztest.h>
 #include "MemorySlab.h"
 
+using namespace ZCore;
+
 ZTEST_SUITE(memory_slab, nullptr, nullptr, nullptr, nullptr, nullptr);
 
 ZTEST(memory_slab, test_gives_each_block_aligned_for_a_pointer)

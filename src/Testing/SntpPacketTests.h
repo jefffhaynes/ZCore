@@ -3,6 +3,9 @@
 #include "Array.h"
 #include "SntpPacket.h"
 
+namespace ZCore
+{
+
 namespace SntpPacketTests
 {
     constexpr uint64_t Stamp = 0x0102030405060708;
@@ -137,4 +140,6 @@ namespace SntpPacketTests
 
         return time == Midnight + 1050000 - 10000 && uncertainty == 20000;
     }(), "A trip longer one way isn't off by half the difference");
+}
+
 }

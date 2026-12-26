@@ -3,6 +3,8 @@
 #include "AesGcm.h"
 #include "Hash.h"
 
+using namespace ZCore;
+
 namespace
 {
     int beginResult;

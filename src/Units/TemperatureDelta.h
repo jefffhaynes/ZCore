@@ -2,6 +2,9 @@
 
 #include "Unit.h"
 
+namespace ZCore
+{
+
 // How far apart two temperatures are: 10 K, 10 °C and 18 °F are the same.
 class TemperatureDelta final : public Unit<TemperatureDelta>
 {
@@ -27,3 +30,5 @@ public:
 private:
     static constexpr ValueType FahrenheitPerKelvin = 1.8;
 };
+
+}

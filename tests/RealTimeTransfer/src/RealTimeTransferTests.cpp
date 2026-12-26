@@ -1,6 +1,8 @@
 #include <zephyr/ztest.h>
 #include "RealTimeTransfer.h"
 
+using namespace ZCore;
+
 namespace
 {
     // How much room the host has left in the buffer.

@@ -9,6 +9,8 @@
 #include <zephyr/kernel.h>
 #include <zephyr/drivers/gpio.h>
 
+namespace ZCore
+{
 
 // GpioInterrupt adds interrupts, for far more RAM.
 class Gpio : public IGpio
@@ -171,3 +173,5 @@ private:
         return GPIO_DISCONNECTED;
     }
 };
+
+}

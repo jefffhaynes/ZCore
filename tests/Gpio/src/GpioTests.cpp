@@ -11,6 +11,8 @@
 #include "GpioInterrupt.h"
 #include "WorkQueue.h"
 
+using namespace ZCore;
+
 namespace
 {
     constexpr gpio_pin_t Pin = 3;

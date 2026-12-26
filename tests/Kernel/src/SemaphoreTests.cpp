@@ -2,6 +2,8 @@
 #include <zephyr/ztest.h>
 #include "Semaphore.h"
 
+using namespace ZCore;
+
 namespace
 {
     constexpr TimeSpan Delay = TimeSpan::FromMilliseconds(20);

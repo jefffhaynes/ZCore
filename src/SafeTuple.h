@@ -3,6 +3,9 @@
 #include <tuple>
 #include "TypeHelper.h"
 
+namespace ZCore
+{
+
 template<typename ...TArgs>
 class SafeTuple : public std::tuple<TArgs...>
 {
@@ -19,3 +22,5 @@ public:
     // assignment operators
     constexpr SafeTuple& operator=(const SafeTuple&) = default;
 };
+
+}

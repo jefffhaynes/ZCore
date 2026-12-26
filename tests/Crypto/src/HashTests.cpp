@@ -6,6 +6,8 @@
 #include "Hkdf.h"
 #include "Hmac.h"
 
+using namespace ZCore;
+
 namespace
 {
     constexpr uint8_t Abc[] = { 'a', 'b', 'c' };

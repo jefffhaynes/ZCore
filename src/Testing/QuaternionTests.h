@@ -4,14 +4,17 @@
 #include "Quaternion.h"
 #include "TestSupport.h"
 
+namespace ZCore
+{
+
 namespace QuaternionTests
 {
     constexpr double Epsilon = 1e-12;
 
     constexpr bool AreAlmostEqual(const Vector3<double>& a, const Vector3<double>& b)
     {
-        return ::AreAlmostEqual(a.X, b.X, Epsilon) && ::AreAlmostEqual(a.Y, b.Y, Epsilon)
-            && ::AreAlmostEqual(a.Z, b.Z, Epsilon);
+        return ZCore::AreAlmostEqual(a.X, b.X, Epsilon) && ZCore::AreAlmostEqual(a.Y, b.Y, Epsilon)
+            && ZCore::AreAlmostEqual(a.Z, b.Z, Epsilon);
     }
 
     static_assert(Quaternion<double>::Identity.Rotate(Vector3<double>(1, 2, 3)) == Vector3<double>(1, 2, 3),
@@ -44,4 +47,6 @@ namespace QuaternionTests
         Vector3<double>(1, 1e-9, 0)), "FromRotationVector failed for a tiny angle");
 
     static_assert(Quaternion<double>() == Quaternion<double>::Identity, "Default construction failed");
+}
+
 }

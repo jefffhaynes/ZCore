@@ -7,6 +7,9 @@
 #include <span>
 #include <type_traits>
 
+namespace ZCore
+{
+
 // A step past either end stops at that end, which is that of the span the iterator came from. So a loop from
 // `data.Take(3).begin()` to `data.end()` never finishes.
 template<typename T>
@@ -134,3 +137,5 @@ private:
 
 template<typename T>
 using ConstIterator = Iterator<const T>;
+
+}

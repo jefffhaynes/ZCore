@@ -2,6 +2,9 @@
 
 #include "Unit.h"
 
+namespace ZCore
+{
+
 struct Illuminance final : public Unit<Illuminance, false>
 {
 public:
@@ -16,5 +19,7 @@ public:
 
     constexpr float ToLux() const { return ToUnits(); }
 };
+
+}
 
 #include "UnitOperators.h"

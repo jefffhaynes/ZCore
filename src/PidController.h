@@ -6,6 +6,9 @@
 #include "CoreMath.h"
 #include "Range.h"
 
+namespace ZCore
+{
+
 class PidController
 {
 public:
@@ -120,3 +123,5 @@ private:
     float _integral;
     float _previousError;
 };
+
+}

@@ -4,6 +4,9 @@
 #include "ReturnCode.h"
 #include "TimeSpan.h"
 
+namespace ZCore
+{
+
 class TimerTicks
 {
 public:
@@ -22,3 +25,5 @@ public:
         return ReturnCode::Success;
     }
 };
+
+}

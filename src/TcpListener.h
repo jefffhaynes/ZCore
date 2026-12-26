@@ -2,6 +2,9 @@
 
 #include "TcpClient.h"
 
+namespace ZCore
+{
+
 class TcpListener : public Socket
 {
 public:
@@ -150,3 +153,5 @@ private:
     }
 #endif
 };
+
+}

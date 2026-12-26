@@ -2,6 +2,9 @@
 
 #include "Crc.h"
 
+namespace ZCore
+{
+
 namespace CrcTests
 {
     constexpr uint8_t testData[] = { '1', '2', '3', '4', '5', '6', '7', '8', '9' };
@@ -82,4 +85,6 @@ namespace CrcTests
             && Crc32<>::Calculate(data.Skip(4), partial) == expected
             && crc.GetValue() == empty;
     }(), "CRC-32 in parts failed");
+}
+
 }

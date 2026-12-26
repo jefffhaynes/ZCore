@@ -4,6 +4,9 @@
 #include "OutputStream.h"
 #include "SpanWriter.h"
 
+namespace ZCore
+{
+
 // A write that fails loses what was in the buffer, as part of it may have been written. Every write and flush after it
 // gives the same error.
 class BufferedOutputStream : public OutputStream
@@ -89,3 +92,5 @@ private:
         return _error;
     }
 };
+
+}

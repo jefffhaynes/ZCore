@@ -3,6 +3,9 @@
 #include "InputStream.h"
 #include "EventHandler.h"
 
+namespace ZCore
+{
+
 class InputStreamWithDataReceived : public InputStream
 {
 public:
@@ -10,3 +13,5 @@ public:
 
     virtual constexpr uint32_t GetAvailable() = 0;
 };
+
+}

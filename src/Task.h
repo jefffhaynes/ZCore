@@ -5,6 +5,9 @@
 #include "Pool.h"
 #include "InterruptControl.h"
 
+namespace ZCore
+{
+
 class TaskState 
 {
 public:
@@ -136,3 +139,5 @@ public:
 private:
     Pool<TaskState, MaxOperations> _ops;
 };
+
+}

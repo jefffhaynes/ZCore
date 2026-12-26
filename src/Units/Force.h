@@ -2,6 +2,9 @@
 
 #include "Unit.h"
 
+namespace ZCore
+{
+
 struct Force final : public Unit<Force>
 {
 public:
@@ -24,5 +27,7 @@ private:
     static constexpr ValueType PoundsForceToNewtons = static_cast<ValueType>(4.4482216152605);
     static constexpr ValueType NewtonsToPoundsForce = static_cast<ValueType>(1.0) / PoundsForceToNewtons;
 };
+
+}
 
 #include "UnitOperators.h"

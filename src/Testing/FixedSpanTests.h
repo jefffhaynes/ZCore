@@ -3,6 +3,9 @@
 #include "FixedSpan.h"
 #include "Array.h"
 
+namespace ZCore
+{
+
 namespace FixedSpanTests
 {
     constexpr int testData[] = { 1, 2, 3, 4 };
@@ -128,4 +131,6 @@ namespace FixedSpanTests
     }(), "SequenceEquals failed between const and mutable spans");
 
     static_assert(!std::is_default_constructible_v<FixedSpan<int, 4>>, "A FixedSpan of nothing says it has a length");
+}
+
 }

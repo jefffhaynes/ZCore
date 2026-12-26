@@ -4,6 +4,8 @@
 #include "ErrorConverter.h"
 #include <zephyr/kernel.h>
 
+namespace ZCore
+{
 
 class Performance
 {
@@ -44,3 +46,5 @@ private:
     static inline uint64_t _lastBusyCycles = 0;
     static inline uint64_t _lastElapsedCycles = 0;
 };
+
+}

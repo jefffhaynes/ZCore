@@ -2,6 +2,9 @@
 
 #include <stdlib.h>
 
+namespace ZCore
+{
+
 template<typename T>
 class Deleter
 {
@@ -21,3 +24,5 @@ public:
 private:
     T* _p;
 };
+
+}

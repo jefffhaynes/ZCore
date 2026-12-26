@@ -9,6 +9,8 @@
 #include "Iterator.h"
 #include "ReturnCode.h"
 
+namespace ZCore
+{
 
 template<typename T>
 struct Span
@@ -426,9 +428,11 @@ private:
 template<typename TArray, uint32_t Length>
 Span(TArray(&)[Length]) -> Span<TArray>;
 
+}
+
 // A Span doesn't own its elements.
 template<typename T>
-inline constexpr bool std::ranges::enable_borrowed_range<Span<T>> = true;
+inline constexpr bool std::ranges::enable_borrowed_range<ZCore::Span<T>> = true;
 
 template<typename T>
-inline constexpr bool std::ranges::enable_view<Span<T>> = true;
+inline constexpr bool std::ranges::enable_view<ZCore::Span<T>> = true;

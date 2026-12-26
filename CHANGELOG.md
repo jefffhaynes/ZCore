@@ -4,6 +4,21 @@ What an app would notice when it updates ZCore. Versions are git tags, such as `
 
 ## Unreleased
 
+- Everything is now in the namespace `ZCore`, so its names can't clash with an app's. Macros such as
+  `CHECK_RETURN_CODE` are used as before. Add `using namespace ZCore;` after the includes in each of the
+  app's files, or do them all at once with a header that the compiler includes first (`-include`):
+
+  ```cpp
+  namespace ZCore
+  {
+  }
+
+  using namespace ZCore;
+  ```
+
+  Two things have to name it even then: a declaration of a ZCore class without its header, as in
+  `namespace ZCore { class Timer; }`, and a specialization, as in
+  `template<> struct ZCore::BluetoothLECodec<Mode>`.
 - `Timer()` and `GpioInterrupt(spec)` now run their handlers on the system work queue. Pass
   `HandlerContext::Interrupt` where a handler has to run in the interrupt. 0.2.0 warns about each one
   that doesn't say, except where the standard library makes it, as in

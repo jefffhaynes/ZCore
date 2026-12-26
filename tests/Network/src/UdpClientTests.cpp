@@ -9,6 +9,8 @@
 #include "TcpListener.h"
 #include "UdpClient.h"
 
+using namespace ZCore;
+
 extern "C"
 {
     // In WireDevice.c.

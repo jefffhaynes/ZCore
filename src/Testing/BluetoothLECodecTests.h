@@ -3,6 +3,9 @@
 #include <concepts>
 #include "BluetoothLECodec.h"
 
+namespace ZCore
+{
+
 namespace BluetoothLECodecTests
 {
     // Every kind of value goes out as the same number of bytes in every version, or an app on a phone would misread it.
@@ -46,4 +49,6 @@ namespace BluetoothLECodecTests
     static_assert(IsNear(BluetoothLECodec<Temperature>::Decode(0).ToKelvin(), 273.15F));
     static_assert(BluetoothLECodec<TimeSpan>::Encode(TimeSpan::FromMilliseconds(2999)) == 2);
     static_assert(BluetoothLECodec<TimeSpan>::Decode(60) == TimeSpan::FromMinutes(1));
+}
+
 }

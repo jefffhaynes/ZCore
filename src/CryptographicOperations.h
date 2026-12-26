@@ -4,6 +4,9 @@
 #include <type_traits>
 #include "Span.h"
 
+namespace ZCore
+{
+
 // After .NET's System.Security.Cryptography.CryptographicOperations.
 class CryptographicOperations
 {
@@ -57,3 +60,5 @@ public:
         }
     }
 };
+
+}

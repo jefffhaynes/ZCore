@@ -2,6 +2,9 @@
 
 #include <Array.h>
 
+namespace ZCore
+{
+
 template<typename T, uint32_t Length>
 class PingPongBuffer
 {
@@ -28,3 +31,5 @@ private:
     Array<T, Length> _buffer2;
     bool _state = false;
 };
+
+}

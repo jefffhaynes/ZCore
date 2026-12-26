@@ -20,6 +20,9 @@
 #define ZCORE_HAS_DEFAULT_FILE_SYSTEM 1
 #endif
 
+namespace ZCore
+{
+
 class FileSystem
 {
 public:
@@ -152,3 +155,5 @@ private:
         return ReturnCode::Success;
     }
 };
+
+}

@@ -5,6 +5,8 @@
 #include "Setting.h"
 #include "SettingsBase.h"
 
+using namespace ZCore;
+
 namespace
 {
     // Long enough for the auto-save to have come round.

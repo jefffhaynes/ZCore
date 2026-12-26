@@ -5,6 +5,9 @@
 #include "Hmac.h"
 #include "Sha1.h"
 
+namespace ZCore
+{
+
 namespace HmacTests
 {
     template<size_t N>
@@ -142,4 +145,6 @@ namespace HmacTests
             && hkdf.Extract(Span<const uint8_t>(), ikm, prk) == ReturnCode::Success
             && hkdf.Expand(shortPrk, Span<const uint8_t>(), okm) == ReturnCode::InvalidLength;
     }(), "HKDF over SHA-1 didn't run");
+}
+
 }

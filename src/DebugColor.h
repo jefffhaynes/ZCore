@@ -1,5 +1,8 @@
 #pragma once
 
+namespace ZCore
+{
+
 enum class DebugColor
 {
     Black,
@@ -19,3 +22,5 @@ enum class DebugColor
     BrightCyan,
     BrightWhite
 };
+
+}

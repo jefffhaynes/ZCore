@@ -7,6 +7,8 @@
 #include <algorithm>
 #include <type_traits>
 
+namespace ZCore
+{
 
 class SpanExtensions
 {
@@ -150,3 +152,5 @@ public:
         return sqrt(sum / span.GetLength());
     }
 };
+
+}

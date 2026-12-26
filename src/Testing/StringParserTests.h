@@ -2,6 +2,9 @@
 
 #include "StringParser.h"
 
+namespace ZCore
+{
+
 namespace StringParserTests
 {
     template<typename T>
@@ -118,4 +121,6 @@ namespace StringParserTests
         && Parses<double>("0.00000000000000000000004", 0)
         && Fails<double>("0.3333333333333333333333333333333333333x", ReturnCode::InvalidData),
         "Parse method failed for more digits than it can use");
+}
+
 }

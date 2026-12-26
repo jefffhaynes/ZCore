@@ -2,6 +2,9 @@
 
 #include "SpanReader.h"
 
+namespace ZCore
+{
+
 static_assert(SpanReader<int>(Span<int>()).ReadSpan(0).GetLength() == 0);
 static_assert(SpanReader<int>(Span<int>()).ReadSpan(1).GetLength() == 0);
 
@@ -209,3 +212,5 @@ static_assert([]() constexpr
     return rc == ReturnCode::Success && rest.GetLength() == 2 && rest.Get(0, value) == ReturnCode::Success && value == 2
         && reader.GetRemaining() == 2;
 }(), "GetRemainingSpan method failed, or consumed what it gave");
+
+}

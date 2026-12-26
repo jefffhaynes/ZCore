@@ -2,6 +2,9 @@
 
 #include "Unit.h"
 
+namespace ZCore
+{
+
 struct TimeSpan final : public Unit<TimeSpan, true, double>
 {
 public:
@@ -33,3 +36,5 @@ private:
     static constexpr ValueType SecondsPerHour = 3600;
     static constexpr ValueType SecondsPerDay = 86400;
 };
+
+}

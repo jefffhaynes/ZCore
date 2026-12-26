@@ -2,6 +2,8 @@
 
 #include "Unit.h"
 
+namespace ZCore
+{
 
 // friend class that can get underlying values
 class UnitHelper
@@ -19,3 +21,5 @@ public:
         unit = Unit<Derived, Signed, TValue>(value);
     }
 };
+
+}

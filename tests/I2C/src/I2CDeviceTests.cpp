@@ -12,6 +12,8 @@
 #include "SpanWriter.h"
 #include "Thread.h"
 
+using namespace ZCore;
+
 namespace
 {
     constexpr uint8_t Address = 0x23;

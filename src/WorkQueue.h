@@ -3,6 +3,9 @@
 #include <zephyr/kernel.h>
 #include "ErrorConverter.h"
 
+namespace ZCore
+{
+
 class WorkQueueBase
 {
 public:
@@ -63,3 +66,5 @@ private:
     int _priority;
     const char* _name;
 };
+
+}

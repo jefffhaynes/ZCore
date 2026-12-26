@@ -2,6 +2,9 @@
 
 #include <stdint.h>
 
+namespace ZCore
+{
+
 struct Rgb565
 {
     uint16_t Value = 0;
@@ -37,3 +40,5 @@ private:
 };
 
 static_assert(sizeof(Rgb565) == sizeof(uint16_t), "Rgb565 must be a single 16-bit pixel");
+
+}

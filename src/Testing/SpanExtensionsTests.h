@@ -2,6 +2,9 @@
 
 #include "SpanExtensions.h"
 
+namespace ZCore
+{
+
 static_assert([]() constexpr
 {
     int data[] = { 2, 1, 3 };
@@ -151,3 +154,5 @@ static_assert([]() constexpr
         && SpanExtensions::MinAndMean(span, mean) == 1 && mean == 2
         && SpanExtensions::MaxAndMean(span, mean, highest) == 3 && mean == 2;
 }(), "SpanExtensions failed for a span of const");
+
+}

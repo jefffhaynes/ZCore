@@ -3,6 +3,8 @@
 #include "MessageQueue.h"
 #include "Testing/MessageQueueTests.h"
 
+using namespace ZCore;
+
 namespace
 {
     constexpr uint32_t Capacity = 4;

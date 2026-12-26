@@ -3,6 +3,9 @@
 #include "EventHandler.h"
 #include "TestSupport.h"
 
+namespace ZCore
+{
+
 namespace EventHandlerTests
 {
     static_assert([]{
@@ -114,4 +117,6 @@ namespace EventHandlerTests
 
         return value == 5;
     }(), "EventHandlerDelegate failed");
+}
+
 }

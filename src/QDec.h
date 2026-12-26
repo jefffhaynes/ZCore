@@ -20,6 +20,9 @@
 #error "QDec.h needs a quadrature decoder driver it supports (nRF QDEC or STM32 timer encoder)"
 #endif
 
+namespace ZCore
+{
+
 class QDec : public Device
 {
 public:
@@ -196,3 +199,5 @@ private:
     }
 #endif
 };
+
+}

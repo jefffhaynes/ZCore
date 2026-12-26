@@ -2,6 +2,9 @@
 
 #include <type_traits>
 
+namespace ZCore
+{
+
 class Flags
 {
 public:
@@ -27,3 +30,5 @@ public:
         return static_cast<T>(static_cast<UT>(a) | static_cast<UT>(b));
     }
 };
+
+}

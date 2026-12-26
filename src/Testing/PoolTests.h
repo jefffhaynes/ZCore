@@ -2,6 +2,8 @@
 
 #include "Pool.h"
 
+namespace ZCore
+{
 
 static_assert([]() {
     Pool<int, 1> pool;
@@ -66,3 +68,5 @@ static_assert(!PoolItemHandle<int>().Share().IsValid(), "Sharing an empty handle
 
 static_assert(!std::is_copy_constructible_v<Pool<int, 1>> && !std::is_copy_assignable_v<Pool<int, 1>>,
     "A copied Pool would give out the original's items");
+
+}

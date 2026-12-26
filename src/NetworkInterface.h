@@ -15,6 +15,9 @@
 #error "NetworkInterface needs CONFIG_NETWORKING and CONFIG_NET_IPV4"
 #endif
 
+namespace ZCore
+{
+
 class NetworkInterface
 {
 public:
@@ -255,3 +258,5 @@ private:
         }
     }
 };
+
+}

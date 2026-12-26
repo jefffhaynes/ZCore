@@ -2,6 +2,9 @@
 
 #include "ErrorConverter.h"
 
+namespace ZCore
+{
+
 namespace ErrorConverterTests
 {
     static_assert(ErrorConverter::Convert(0) == ReturnCode::Success);
@@ -40,4 +43,6 @@ namespace ErrorConverterTests
     static_assert(ErrorConverter::ConvertWait(-EBUSY) == ReturnCode::Timeout);
     static_assert(ErrorConverter::ConvertWait(-ENOMSG) == ReturnCode::Timeout);
     static_assert(ErrorConverter::ConvertWait(-EINVAL) == ReturnCode::InvalidArgument);
+}
+
 }

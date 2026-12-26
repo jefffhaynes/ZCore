@@ -2,6 +2,9 @@
 
 #include "Unit.h"
 
+namespace ZCore
+{
+
 struct Voltage final : public Unit<Voltage>
 {
 public:
@@ -21,5 +24,7 @@ public:
     constexpr ValueType ToMillivolts() const { return ToMilliunits(); }
     constexpr ValueType ToVolts() const { return ToUnits(); }
 };
+
+}
 
 #include "UnitOperators.h"

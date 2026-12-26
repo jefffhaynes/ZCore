@@ -8,6 +8,9 @@
 #include "TaskAddress.h"
 #include <nrfx_gpiote.h>
 
+namespace ZCore
+{
+
 class GpioTask
 {
 public:
@@ -82,3 +85,4 @@ private:
     bool _initialized = false;
 };
 
+}

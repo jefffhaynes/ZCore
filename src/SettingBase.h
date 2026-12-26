@@ -11,6 +11,8 @@
 #include <algorithm>
 #include <zephyr/settings/settings.h>
 
+namespace ZCore
+{
 
 class SettingBase
 {
@@ -299,3 +301,5 @@ private:
 };
 
 inline Mutex SettingBase::_storageMutex;
+
+}

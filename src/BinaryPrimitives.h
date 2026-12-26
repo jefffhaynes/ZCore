@@ -8,6 +8,9 @@
 #include "Span.h"
 #include "ReturnCode.h"
 
+namespace ZCore
+{
+
 enum class Endianness
 {
     LittleEndian,
@@ -163,3 +166,5 @@ private:
         }
     }
 };
+
+}

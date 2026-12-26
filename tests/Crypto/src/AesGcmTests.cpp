@@ -3,6 +3,8 @@
 #include "AesGcm.h"
 #include "Array.h"
 
+using namespace ZCore;
+
 namespace
 {
     // Case 4 of the vectors in McGrew and Viega's GCM specification.

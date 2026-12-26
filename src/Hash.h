@@ -8,6 +8,9 @@
 #include "ReturnCode.h"
 #include "Span.h"
 
+namespace ZCore
+{
+
 // An instance holds one computation at a time, as a session of the driver's, so give each thread its own. With no
 // session left, Begin gives Busy. Some drivers free one only on the thread that began it, so finish or cancel it there.
 class Hash : public Device, public IHash
@@ -178,3 +181,5 @@ private:
         }
     }
 };
+
+}
