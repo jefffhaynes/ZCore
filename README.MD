@@ -461,11 +461,21 @@ They convert units, send notifications without flooding a connection, and raise 
 client writes. They need `CONFIG_BT_PERIPHERAL`, and the characteristics are all in
 `BluetoothLECharacteristic.h`.
 
+```cpp
+BluetoothLECharacteristic<Temperature> temperature(temperatureUuid, Temperature::FromKelvin(0.1), Temperature::Zero());
+BluetoothLESettingCharacteristic<float> level(levelUuid, Settings::Level);
+```
+
+Once Bluetooth is on, `BluetoothLECharacteristicBase::SetCallbacks` takes two functions of the app's.
+One finds a characteristic's attribute in its GATT service. The other says when notifications have to
+wait, as during a firmware update, and can be `nullptr`.
+
 | Class | |
 |---|---|
 | `BluetoothLECharacteristic` | A value that the app updates, such as a reading |
-| `BluetoothLESettingCharacteristic` | A value kept elsewhere, such as in a `Setting` |
+| `BluetoothLESettingCharacteristic` | A `Setting`, or a value that two functions get and set |
 | `BluetoothLENameCharacteristic` | The device's name. Needs `CONFIG_BT_DEVICE_NAME_DYNAMIC` |
+| `BluetoothLECodec` | How each type is sent. An app can specialize it for a type of its own |
 | `BluetoothLEConnections` | The connections to notify, which the app fills in |
 | `BluetoothLEUnit`, `BluetoothLEUnitFormat` | Bluetooth's numbers for units and formats |
 
