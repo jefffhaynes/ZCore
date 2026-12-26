@@ -5,6 +5,7 @@
 #include <cmath>
 #include <concepts>
 #include <limits>
+#include "Difference.h"
 #include "VectorScalar.h"
 
 template<typename T = float>
@@ -34,9 +35,9 @@ public:
         return (_min + _max) / 2;
     }
 
-    constexpr T Size() const
+    constexpr auto Size() const
     {
-        return _max - _min;
+        return static_cast<Difference<T>>(_max - _min);
     }
     
     constexpr Range Reverse() const
@@ -124,19 +125,19 @@ private:
 
     // How far rounding may have moved a value that ScaleTo put on one of `range`'s steps. Adding it moves the result up.
     template<typename TRange>
-    constexpr T GetTolerance(const Range<TRange>& range) const
+    constexpr auto GetTolerance(const Range<TRange>& range) const
     {
         if constexpr(std::integral<T>)
         {
-            return T();
+            return Difference<T>();
         }
         else
         {
-            auto largest = std::max({ GetHigh() - GetLow(), GetHigh(), T() - GetLow() });
+            auto largest = std::max({ GetHigh() - GetLow(), GetHigh() - T(), T() - GetLow() });
             auto tolerance = largest * std::numeric_limits<typename VectorScalar<T>::Type>::epsilon();
             auto isReversed = (_max < _min) != (range.Max() < range.Min());
 
-            return isReversed ? T() - tolerance : tolerance;
+            return isReversed ? Difference<T>() - tolerance : tolerance;
         }
     }
 

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "TemperatureDelta.h"
 #include "Unit.h"
 
 class Temperature final : public Unit<Temperature, false>
@@ -8,6 +9,8 @@ public:
     using Unit<Temperature, false>::Unit;
     using Unit<Temperature, false>::operator*;
     using Unit<Temperature, false>::operator/;
+    using Unit<Temperature, false>::operator+;
+    using Unit<Temperature, false>::operator+=;
 
     friend struct Unit<Temperature, false>;
     friend constexpr Temperature operator*(ValueType, const Temperature&);
@@ -22,12 +25,26 @@ public:
     }
 
     constexpr ValueType ToKelvin() const { return ToUnits(); }
-    // Not for a difference between two temperatures, which is in kelvin.
     constexpr ValueType ToCelsius() const { return ToUnits() - CelsiusOffset; }
     constexpr ValueType ToFahrenheit() const 
     { 
         auto celsius = ToCelsius();
         return celsius * CelsiusToFahrenheitFactor + FahrenheitOffset;
+    }
+
+    constexpr TemperatureDelta operator-(const Temperature& other) const
+    {
+        return TemperatureDelta::FromKelvin(ToKelvin() - other.ToKelvin());
+    }
+
+    constexpr Temperature operator+(const TemperatureDelta& delta) const { return Temperature(ToKelvin() + delta.ToKelvin()); }
+    constexpr Temperature operator-(const TemperatureDelta& delta) const { return Temperature(ToKelvin() - delta.ToKelvin()); }
+    constexpr Temperature& operator+=(const TemperatureDelta& delta) { return *this = *this + delta; }
+    constexpr Temperature& operator-=(const TemperatureDelta& delta) { return *this = *this - delta; }
+
+    friend constexpr Temperature operator+(const TemperatureDelta& delta, const Temperature& temperature)
+    {
+        return temperature + delta;
     }
 
 private:

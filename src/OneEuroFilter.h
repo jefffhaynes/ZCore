@@ -3,6 +3,7 @@
 #include "Clock.h"
 #include "AveragerHelper.h"
 #include "CoreMath.h"
+#include "RunningAverage.h"
 #include "Units/Unit.h"
 #include "Units/UnitHelper.h"
 #include <numbers>
@@ -43,8 +44,8 @@ public:
         {
             _initialized = true;
             _lastTime = time;
-            _x = value;
-            _dx = T{};
+            _x.Set(value);
+            _dx.Set(Difference<T>{});
             _prevInput = value;
             return value;
         }
@@ -53,27 +54,25 @@ public:
         _lastTime = time;
 
         if (dt <= 0.0f)
-            return _x;
+            return _x.GetValue();
 
         // Derivative of the raw input — use previous input, not filter state, so that
         // consecutive identical samples (quantized ADC) produce zero derivative rather
         // than keeping the filter open while the state converges.
-        T rawDx = (value - _prevInput) * (1.0f / dt);
+        Difference<T> rawDx = (value - _prevInput) * (1.0f / dt);
         _prevInput = value;
         auto dAlpha = AlphaFromCutoff(_dCutoff, dt);
-        _dx = _dx + (rawDx - _dx) * dAlpha;
+        auto dx = _dx.Add(rawDx, dAlpha);
 
         // Raise the cutoff proportionally to the derivative magnitude
-        float cutoff = _minCutoff + _beta * MagnitudeAsFloat(_dx);
+        float cutoff = _minCutoff + _beta * MagnitudeAsFloat(dx);
 
         // Apply the adaptive low-pass to the signal
         auto alpha = AlphaFromCutoff(cutoff, dt);
-        _x = _x + (value - _x) * alpha;
-
-        return _x;
+        return _x.Add(value, alpha);
     }
 
-    constexpr T GetValue() const { return _x; }
+    constexpr T GetValue() const { return _x.GetValue(); }
     constexpr void Reset() { _initialized = false; }
 
     constexpr void SetMinCutoff(float minCutoff) { _minCutoff = minCutoff; }
@@ -87,8 +86,8 @@ private:
     float _dCutoff;
     bool _initialized = false;
     TimeSpan _lastTime;
-    T _x{};
-    T _dx{};
+    RunningAverage<T> _x;
+    RunningAverage<Difference<T>> _dx;
     T _prevInput{};
 
     static constexpr float AlphaFromCutoff(float cutoff, float dt)

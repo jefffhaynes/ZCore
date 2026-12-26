@@ -66,15 +66,14 @@ public:
         return ReturnCode::InvalidLength;
     }
 
-    // Quoted text, without the terminator that it ends in.
+    // The text up to its terminator, or all of it if there's none.
     template<uint32_t N> requires std::same_as<T, char>
     constexpr ReturnCode Write(const char (&text)[N])
     {
-        auto span = Span<const char>(text);
-        return Write(span.Take(span.TryCompare(N - 1, '\0') ? N - 1 : N));
+        return Write(static_cast<Span<const char>>(String(text)));
     }
 
-    template<uint32_t N>
+    template<uint32_t N> requires (!std::same_as<T, char>)
     constexpr ReturnCode Write(T(&array)[N])
     {
         auto span = Span<T>(array);

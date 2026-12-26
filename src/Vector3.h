@@ -4,6 +4,7 @@
 #include <Units/UnitHelper.h>
 #include <cmath>
 #include <concepts>
+#include "Difference.h"
 #include "VectorScalar.h"
 
 template<typename T>
@@ -31,9 +32,21 @@ struct Vector3
         return { X + other.X, Y + other.Y, Z + other.Z };
     }
 
-    constexpr Vector3 operator-(const Vector3& other) const
+    constexpr auto operator-(const Vector3& other) const
     {
-        return { X - other.X, Y - other.Y, Z - other.Z };
+        return Vector3<Difference<T>>{ X - other.X, Y - other.Y, Z - other.Z };
+    }
+
+    template<typename TDelta> requires (!std::same_as<TDelta, T> && std::same_as<TDelta, Difference<T>>)
+    constexpr Vector3 operator+(const Vector3<TDelta>& delta) const
+    {
+        return { X + delta.X, Y + delta.Y, Z + delta.Z };
+    }
+
+    template<typename TDelta> requires (!std::same_as<TDelta, T> && std::same_as<TDelta, Difference<T>>)
+    constexpr Vector3 operator-(const Vector3<TDelta>& delta) const
+    {
+        return { X - delta.X, Y - delta.Y, Z - delta.Z };
     }
 
     using Scalar = typename VectorScalar<T>::Type;

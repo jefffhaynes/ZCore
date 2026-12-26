@@ -46,11 +46,18 @@ namespace StringTests
     }(), "Assigning quoted text kept its terminator");
 
     static_assert([]{
+        char name[16] = "Hello";
+        String text;
+        text = name;
+        return String(name) == "Hello" && text == "Hello" && text == name && String("") == String();
+    }(), "A buffer's text kept what follows its terminator");
+
+    static_assert([]{
         const char letters[] = { 'a', 'b', 'c' };
         String text;
         text = letters;
-        return text == String(Span<const char>(letters));
-    }(), "Assigning a full buffer dropped its last character");
+        return text.GetLength() == 3 && String(letters).GetLength() == 3;
+    }(), "A full buffer lost its last character");
 
     static_assert(std::is_trivially_copyable_v<String>, "A String can't go in a queue");
 }
@@ -59,6 +66,11 @@ namespace StringLiteralTests
 {
     // constructors
     static_assert(StringLiteral("Hello") == String("Hello"), "Equality operator failed");
+
+    static_assert([]{
+        const char name[16] = "Hello";
+        return StringLiteral(name).GetLength() == 5;
+    }(), "A buffer's text kept what follows its terminator");
 
     // Equality
     static_assert(StringLiteral("Hello") == "Hello" && "Hello" == StringLiteral("Hello"),

@@ -36,7 +36,6 @@ public:
             return 1;
         }
 
-        auto exponent = -timeInterval / timeConstant;
-        return 1 - CoreMath::Exp(exponent);
+        return -CoreMath::ExpM1(-timeInterval / timeConstant);
     }
 };

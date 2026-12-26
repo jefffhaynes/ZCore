@@ -5,12 +5,19 @@
 class Flags
 {
 public:
-    // True if any of them is set, where `flag` combines several.
+    // Where `flag` combines several, all of them have to be set.
     template<typename T>
     static constexpr bool HasFlag(T flags, T flag)
     {
         using UT = std::underlying_type_t<T>;
-        return (static_cast<UT>(flags) & static_cast<UT>(flag)) != 0;
+        return (static_cast<UT>(flags) & static_cast<UT>(flag)) == static_cast<UT>(flag);
+    }
+
+    template<typename T>
+    static constexpr bool HasAnyFlag(T flags, T any)
+    {
+        using UT = std::underlying_type_t<T>;
+        return (static_cast<UT>(flags) & static_cast<UT>(any)) != 0;
     }
 
     template<typename T>

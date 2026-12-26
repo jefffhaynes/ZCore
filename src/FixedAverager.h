@@ -2,6 +2,7 @@
 
 #include <concepts>
 #include "AveragerHelper.h"
+#include "RunningAverage.h"
 
 // Not for integers, whose average would stick wherever a step is less than one.
 template<typename T = float>
@@ -24,19 +25,17 @@ public:
 
         if(!_initialized)
         {
-            _state = value;
+            _average.Set(value);
             _initialized = true;
-            return _state;
+            return value;
         }
-        
-        _state = _state + (value - _state) * _alpha;
 
-        return _state;
+        return _average.Add(value, _alpha);
     }
 
     constexpr T GetValue() const
     {
-        return _state;
+        return _average.GetValue();
     }
 
     constexpr void Reset()
@@ -52,5 +51,5 @@ public:
 private:
     bool _initialized = false;
     float _alpha;
-    T _state = T();
+    RunningAverage<T> _average;
 };
