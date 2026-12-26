@@ -6,6 +6,7 @@
 #include "Work.h"
 
 
+// Its events come from the system work queue.
 class Button
 {
 public:
@@ -23,10 +24,30 @@ public:
     Button(Button&&) = delete;
     Button& operator=(Button&&) = delete;
 
+    // What starts a timer goes before it does: the pin starts the debounce, and that starts the other two.
+    ~Button()
+    {
+        auto rc = _gpio.DisableInterrupt();
+        Debug::WriteIfError(rc);
+
+        rc = _debounceTimer.StopSync();
+        Debug::WriteIfError(rc);
+    }
+
     ReturnCode Initialize()
     {
         auto rc = _gpio.Configure(GpioDirection::In);
         CHECK_RETURN_CODE(rc);
+
+        rc = _gpio.ConfigureInterrupt(GpioInterruptMode::Both);
+
+        if(rc == ReturnCode::Success)
+        {
+            return ReturnCode::Success;
+        }
+
+        // Not every port can interrupt on both edges, and without the second one a release has to be polled for.
+        _pollsForRelease = true;
 
         return _gpio.ConfigureInterrupt();
     }
@@ -47,10 +68,14 @@ private:
     static constexpr TimeSpan HoldTimeout = TimeSpan::FromMilliseconds(3000);
 
     GpioInterrupt _gpio;
-    Timer _debounceTimer;
-    Timer _clickTimer;
-    Timer _holdTimer;
+    Timer _debounceTimer{TimerOptions::Scheduled};
+    Timer _clickTimer{TimerOptions::Scheduled};
+    Timer _holdTimer{TimerOptions::Scheduled};
     uint32_t _clickCount = 0;
+
+    // As of the last debounce.
+    bool _isPressed = false;
+    bool _pollsForRelease = false;
 
 
     // The timers drop what their handlers return, so the error is written out here.
@@ -97,9 +122,22 @@ private:
 
     ReturnCode OnDebounceTimeout()
     {
-        bool pressed;
-        auto rc = Read(pressed);
-        CHECK_RETURN_CODE(rc);
+        // A read that fails counts as a release, or the next press could be missed.
+        bool pressed = false;
+        (void) Read(pressed);
+
+        if(pressed && _pollsForRelease)
+        {
+            auto rc = _debounceTimer.Start(DebounceTimeout);
+            CHECK_RETURN_CODE(rc);
+        }
+
+        if(pressed == _isPressed)
+        {
+            return ReturnCode::Success;
+        }
+
+        _isPressed = pressed;
 
         return pressed ? OnPressed() : OnReleased();
     }

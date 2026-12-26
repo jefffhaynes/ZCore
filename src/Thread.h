@@ -26,7 +26,8 @@ public:
     Thread(Thread&&) = delete;
     Thread& operator=(Thread&&) = delete;
 
-    // Aborts the thread if it's still running, so Join first if it may be holding a lock.
+    // Join first: a running thread is aborted and nothing on its stack is destroyed, so locks stay held, a
+    // ThreadWatchdog::Channel stays watched, and the kernel can be left with a pointer into the stack.
     ~Thread()
     {
         if(_started)

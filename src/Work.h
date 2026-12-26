@@ -14,7 +14,7 @@ public:
     {
     }
 
-    constexpr explicit Work(WorkQueueBase* queue) : _container(this), _queue(queue), _initialized(false)
+    constexpr explicit Work(WorkQueueBase* queue) : _container(this, { .handler = OnWork }), _queue(queue)
     {
     }
 
@@ -23,31 +23,21 @@ public:
     Work(Work&&) = delete;
     Work& operator=(Work&&) = delete;
 
+    // Waits for a run that has started, so a handler can't destroy its own work.
     ~Work()
     {
         auto rc = CancelSync();
         Debug::WriteIfError(rc);
     }
 
+    // Needn't be called: the constructor has done everything.
     constexpr ReturnCode Initialize()
     {
-        if(_initialized)
-        {
-            return ReturnCode::Success;
-        }
-
-        k_work_init(&_container.CallbackContext, OnWork);
-
-        _initialized = true;
-
         return ReturnCode::Success;
     }
 
     ReturnCode Run()
     {
-        auto rc = Initialize();
-        CHECK_RETURN_CODE(rc);
-
         if(_queue != nullptr)
         {
             return _queue->Submit(_container.CallbackContext);
@@ -65,22 +55,13 @@ public:
     // Unlike CancelSync, this doesn't wait for a run that has started, so the work queue itself can call it.
     ReturnCode Cancel()
     {
-        if(!_initialized)
-        {
-            return ReturnCode::Success;
-        }
-
         k_work_cancel(&_container.CallbackContext);
         return ReturnCode::Success;
     }
 
+    // Before Zephyr 4.5, only one thread at a time: with two, one can wait forever.
     ReturnCode CancelSync()
     {
-        if(!_initialized)
-        {
-            return ReturnCode::Success;
-        }
-
         k_work_sync sync = {};
         k_work_cancel_sync(&_container.CallbackContext, &sync);
         return ReturnCode::Success;
@@ -89,11 +70,6 @@ public:
     // Not from the queue it runs on.
     ReturnCode Flush()
     {
-        if(!_initialized)
-        {
-            return ReturnCode::Success;
-        }
-
         k_work_sync sync = {};
         k_work_flush(&_container.CallbackContext, &sync);
         return ReturnCode::Success;
@@ -104,7 +80,6 @@ public:
 private:
     CallbackContainer<k_work> _container;
     WorkQueueBase* _queue;
-    bool _initialized;
 
     void OnWork()
     {

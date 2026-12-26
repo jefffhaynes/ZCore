@@ -146,6 +146,16 @@ namespace
     DEVICE_DEFINE(loopback, "loopback", nullptr, nullptr, nullptr, nullptr, POST_KERNEL,
         CONFIG_SPI_INIT_PRIORITY, &api);
 
+    // As a driver leaves it that has no asynchronous transfers.
+    DEVICE_API(spi, synchronousApi) =
+    {
+        .transceive = Transceive,
+        .release = Release,
+    };
+
+    DEVICE_DEFINE(synchronous, "synchronous", nullptr, nullptr, nullptr, nullptr, POST_KERNEL,
+        CONFIG_SPI_INIT_PRIORITY, &synchronousApi);
+
     SpiDevice CreateDevice()
     {
         return SpiDevice(spi_dt_spec{ .bus = DEVICE_GET(loopback), .config = {} });
@@ -363,4 +373,17 @@ ZTEST(spi_device, test_a_copy_has_transfers_of_its_own)
 
     zassert_equal(task.Await(), ReturnCode::Success);
     zassert_true(received.SequenceEquals(sent), "received something else");
+}
+
+ZTEST(spi_device, test_a_driver_with_no_asynchronous_transfers_is_not_supported)
+{
+    SpiDevice device(spi_dt_spec{ .bus = DEVICE_GET(synchronous), .config = {} });
+    const auto sent = Numbered(1);
+    Data received;
+
+    // More than it has transfers for, as none is used up.
+    for(uint32_t i = 0; i <= SpiDevice::MaxTransfers; i++)
+    {
+        zassert_equal(Start(device, sent, received).Await(), ReturnCode::NotSupported);
+    }
 }
