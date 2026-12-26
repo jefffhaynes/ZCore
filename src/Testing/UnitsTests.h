@@ -5,6 +5,9 @@
 #include "Illuminance.h"
 #include "Mass.h"
 #include "Power.h"
+#include "Range.h"
+#include "Vector2.h"
+#include "Vector3.h"
 #include "Resistance.h"
 #include "SignalStrength.h"
 #include "Temperature.h"
@@ -12,9 +15,6 @@
 #include "Distance.h"
 #include "Velocity.h"
 #include "Acceleration.h"
-#include "Range.h"
-#include "Vector2.h"
-#include "Vector3.h"
 
 #include <stdint.h>
 #include <limits>
