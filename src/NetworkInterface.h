@@ -138,6 +138,33 @@ public:
     }
 #endif
 
+#if defined(CONFIG_NET_DHCPV4_OPTION_NTP_SERVER)
+    // The last that DHCP gave, to ask with an SntpClient. Zephyr keeps it when DHCP stops, or a later lease has none.
+    bool TryGetTimeServer(IPAddress& address) const
+    {
+        if(!Exists())
+        {
+            return false;
+        }
+
+        auto server = NetworkHelper::FromNative(_interface->config.dhcpv4.ntp_addr);
+
+        if(server == IPAddress::Any())
+        {
+            return false;
+        }
+
+        address = server;
+
+        return true;
+    }
+
+    ReturnCode GetTimeServer(IPAddress& address) const
+    {
+        return TryGetTimeServer(address) ? ReturnCode::Success : ReturnCode::NotFound;
+    }
+#endif
+
     // The one that CONFIG_NET_IPV4_AUTO made up (169.254.x.x) if there's no other.
     bool TryGetAddress(IPAddress& address) const
     {

@@ -1,4 +1,5 @@
 #include <optional>
+#include <type_traits>
 #include <zephyr/device.h>
 #include <zephyr/drivers/gpio.h>
 #include <zephyr/drivers/gpio/gpio_utils.h>
@@ -16,6 +17,8 @@ namespace
 
     // An app can have many of these, so anything that makes them bigger should be deliberate.
     static_assert(sizeof(Gpio) <= 4 * sizeof(void*));
+
+    static_assert(std::has_virtual_destructor_v<IGpio>);
 
     // Its reads can fail, as those of an I/O expander do when its bus does.
     class Port

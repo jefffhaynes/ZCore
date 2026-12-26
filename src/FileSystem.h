@@ -103,7 +103,7 @@ public:
         return GetExists(file, exists);
     }
 
-    // What's been written to a file that's still open counts only once it's flushed.
+    // NotFound for a folder. What's been written to a file that's still open counts only once it's flushed.
     static ReturnCode GetLength(String path, uint32_t& length)
     {
         FilePath file;
@@ -114,6 +114,11 @@ public:
         auto err = fs_stat(file.GetData(), &entry);
         rc = ErrorConverter::Convert(err);
         CHECK_RETURN_CODE(rc);
+
+        if(entry.type == FS_DIR_ENTRY_DIR)
+        {
+            return ReturnCode::NotFound;
+        }
 
         length = static_cast<uint32_t>(entry.size);
 

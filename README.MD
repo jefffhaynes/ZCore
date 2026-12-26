@@ -283,7 +283,8 @@ public:
 After `AppSettings::Load()`, `Brightness.Get()` is the stored value, or the default if there's none.
 A setting that isn't in the list is never loaded. `Set` saves a new value, held within the range. For
 one that changes often, make the `Setting` with `true` as its last argument, and it's saved every few
-seconds instead of each time.
+seconds instead of each time. A struct of up to 252 bytes can be a setting too, and is saved whole or
+not at all.
 
 This uses Zephyr's settings, so it needs `CONFIG_SETTINGS` and a place to keep them, such as
 `CONFIG_SETTINGS_NVS`.
@@ -446,7 +447,7 @@ also need `CONFIG_NET_SOCKETS`.
 | Class | Needs | |
 |---|---|---|
 | `IPAddress`, `IPEndPoint` | | An address, and one with a port |
-| `NetworkInterface` | | A fixed address, or DHCP with `CONFIG_NET_DHCPV4` |
+| `NetworkInterface` | | A fixed address, or DHCP with `CONFIG_NET_DHCPV4`. The time server that DHCP offers also needs `CONFIG_SNTP` |
 | `TcpClient`, `TcpListener` | `CONFIG_NET_TCP` | TCP connections, as streams |
 | `Socket` | | What these and `UdpClient` share, and waiting for any of several |
 | `UdpClient` | `CONFIG_NET_UDP` | Datagrams, with multicast and packet timestamps |

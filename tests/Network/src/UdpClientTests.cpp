@@ -3,6 +3,7 @@
 #include <zephyr/version.h>
 #include "BufferShortage.h"
 #include "Cable.h"
+#include "DhcpServer.h"
 #include "MemoryMarshal.h"
 #include "Peer.h"
 #include "TcpListener.h"
@@ -54,7 +55,8 @@ namespace
     constexpr int64_t LateDeparture = Arrival + 3000;
 
     // The driver of a second network interface, which takes the time a packet left if the packet asks, as an
-    // Ethernet driver with a PTP clock does. What's sent through it arrives nowhere.
+    // Ethernet driver with a PTP clock does. What's sent through it arrives nowhere, but at a
+    // DhcpServer that's on.
     struct Wire
     {
         uint32_t Carried = 0;
@@ -233,6 +235,7 @@ namespace
 int wire_send(const struct device*, struct net_pkt* packet)
 {
     wire.Carried++;
+    DhcpServer::Receive(packet);
 
     if(!net_pkt_is_tx_timestamping(packet))
     {

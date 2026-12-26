@@ -4,13 +4,16 @@
 #include "Array.h"
 #include "MemoryMarshal.h"
 #include "ErrorConverter.h"
+#include "I2CRegisterWidth.h"
+#include "SpanWriter.h"
 
 #include <zephyr/drivers/i2c.h>
 
 class I2CDevice : public Device
 {
 public:
-    I2CDevice(const struct device* device, uint8_t address) : Device(device), _address(address)
+    I2CDevice(const struct device* device, uint8_t address, I2CRegisterWidth registerWidth = I2CRegisterWidth::OneByte)
+        : Device(device), _address(address), _registerWidth(registerWidth)
     {
     }
 
@@ -59,40 +62,51 @@ public:
         return ErrorConverter::Convert(err);
     }
 
+    // Here and below, InvalidArgument for a register whose address is too long for the device.
     // In one transaction, with a repeated start. For a device that wants a stop there, write the address and then read.
-    ReturnCode Read(uint8_t reg, Span<uint8_t> buffer) const
+    ReturnCode Read(uint16_t reg, Span<uint8_t> buffer) const
     {
         return BurstRead(reg, buffer);
     }
 
-    // Register write: the register address followed by `buffer`, in one
-    // transaction. Payloads up to BufferSize - 1 bytes.
-    ReturnCode Write(uint8_t reg, Span<const uint8_t> buffer) const
+    // In one transaction. If that's more than 32 bytes with the address, Zephyr's driver gets them apart. The one for
+    // nRF's TWIM then needs a zephyr,concat-buf-size in the devicetree that holds them all, or this gives NoSpace.
+    ReturnCode Write(uint16_t reg, Span<const uint8_t> buffer) const
     {
-        Array<uint8_t, BufferSize> addressAndBuffer;
+        Array<uint8_t, BufferSize> joined;
+        SpanWriter<uint8_t> writer(joined, Endianness::BigEndian);
 
-        auto rc = addressAndBuffer.Set(0, reg);
+        auto rc = WriteAddress(writer, reg);
         CHECK_RETURN_CODE(rc);
 
-        // CopyTo rejects a payload that doesn't fit after the address byte.
-        auto span = addressAndBuffer.Skip(1);
-        rc = buffer.CopyTo(span);
-        CHECK_RETURN_CODE(rc);
+        auto address = writer.GetWrittenSpan();
 
-        // Only the address and the payload, not the whole scratch array.
-        return Write(addressAndBuffer.Take(1 + buffer.GetLength()));
-    }
+        if(writer.Write(buffer) == ReturnCode::Success)
+        {
+            return Write(writer.GetWrittenSpan());
+        }
 
-    ReturnCode Read(uint8_t reg, uint8_t& value) const
-    {
-        auto err = i2c_reg_read_byte(GetDevice(), _address, reg, &value);
+        // Zephyr's messages have no const for what's only sent.
+        auto* data = const_cast<uint8_t*>(buffer.GetData());
+
+        struct i2c_msg messages[] =
+        {
+            { .buf = address.GetData(), .len = address.GetLength(), .flags = I2C_MSG_WRITE },
+            { .buf = data, .len = buffer.GetLength(), .flags = I2C_MSG_WRITE | I2C_MSG_STOP }
+        };
+
+        auto err = i2c_transfer(GetDevice(), messages, ARRAY_SIZE(messages), _address);
         return ErrorConverter::Convert(err);
     }
 
-    ReturnCode Write(uint8_t reg, uint8_t value) const
+    ReturnCode Read(uint16_t reg, uint8_t& value) const
     {
-        auto err = i2c_reg_write_byte(GetDevice(), _address, reg, value);
-        return ErrorConverter::Convert(err);
+        return BurstRead(reg, MemoryMarshal::AsBytes(value));
+    }
+
+    ReturnCode Write(uint16_t reg, uint8_t value) const
+    {
+        return Write(reg, MemoryMarshal::AsConstBytes(value));
     }
 
     ReturnCode Write(uint8_t value) const
@@ -101,15 +115,39 @@ public:
         return Write(data);
     }
 
-    ReturnCode BurstRead(uint8_t reg, Span<uint8_t> buffer) const
+    ReturnCode BurstRead(uint16_t reg, Span<uint8_t> buffer) const
     {
-        auto err = i2c_burst_read(GetDevice(), _address, reg, buffer.GetData(), buffer.GetLength());
+        Array<uint8_t, sizeof(reg)> address;
+        SpanWriter<uint8_t> writer(address, Endianness::BigEndian);
+
+        auto rc = WriteAddress(writer, reg);
+        CHECK_RETURN_CODE(rc);
+
+        auto err = i2c_write_read(GetDevice(), _address, address.AsSpan().GetData(), writer.GetWritten(), buffer.GetData(),
+            buffer.GetLength());
+
         return ErrorConverter::Convert(err);
     }
 
 private:
-    static const uint32_t BufferSize = 32;
+    static constexpr uint32_t BufferSize = 32;
     static constexpr bool CanOmitStop = IS_ENABLED(CONFIG_I2C_ALLOW_NO_STOP_TRANSACTIONS);
 
     uint8_t _address;
+    I2CRegisterWidth _registerWidth;
+
+    ReturnCode WriteAddress(SpanWriter<uint8_t>& writer, uint16_t reg) const
+    {
+        if(_registerWidth == I2CRegisterWidth::TwoBytes)
+        {
+            return writer.Write(reg);
+        }
+
+        if(reg > UINT8_MAX)
+        {
+            return ReturnCode::InvalidArgument;
+        }
+
+        return writer.Write(static_cast<uint8_t>(reg));
+    }
 };
