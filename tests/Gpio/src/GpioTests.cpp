@@ -577,7 +577,7 @@ ZTEST(gpio, test_a_pin_is_written)
 ZTEST(gpio, test_pins_with_and_without_interrupts_are_read_together)
 {
     Gpio pin(OnPort(1));
-    GpioInterrupt gpio(OnPort(4));
+    GpioInterrupt gpio(OnPort(4), HandlerContext::Interrupt);
     Array<bool, 2> set;
 
     port.Set(4, true);
@@ -594,7 +594,7 @@ ZTEST(gpio, test_pins_with_and_without_interrupts_are_read_together)
 
 ZTEST(gpio, test_an_interrupt_needs_a_configured_pin)
 {
-    GpioInterrupt gpio(spec, true);
+    GpioInterrupt gpio(spec, HandlerContext::SystemWorkQueue);
 
     zassert_equal(gpio.ConfigureInterrupt(), ReturnCode::InvalidState);
 }
@@ -603,8 +603,8 @@ ZTEST(gpio, test_an_interrupt_is_handled_at_once_or_on_a_work_queue)
 {
     zassert_equal(queue.Start(), ReturnCode::Success);
 
-    GpioInterrupt direct(OnPort(1));
-    GpioInterrupt scheduled(OnPort(1), true);
+    GpioInterrupt direct(OnPort(1), HandlerContext::Interrupt);
+    GpioInterrupt scheduled(OnPort(1), HandlerContext::SystemWorkQueue);
     GpioInterrupt queued(OnPort(1), queue);
     Array<Listener, 3> listeners = {};
 
@@ -632,9 +632,37 @@ ZTEST(gpio, test_an_interrupt_is_handled_at_once_or_on_a_work_queue)
     zassert_not_equal(listeners.Get<2>().Thread, k_work_queue_thread_get(&k_sys_work_q));
 }
 
+ZTEST(gpio, test_older_forms_handle_an_interrupt_where_they_did)
+{
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+    GpioInterrupt unspecified(OnPort(1));
+#pragma GCC diagnostic pop
+    GpioInterrupt direct(OnPort(1), false);
+    GpioInterrupt scheduled(OnPort(1), true);
+    Array<Listener, 3> listeners = {};
+
+    zassert_equal(unspecified.Interrupt.Subscribe<&Listener::OnInterrupt>(&listeners.Get<0>()), ReturnCode::Success);
+    zassert_equal(direct.Interrupt.Subscribe<&Listener::OnInterrupt>(&listeners.Get<1>()), ReturnCode::Success);
+    zassert_equal(scheduled.Interrupt.Subscribe<&Listener::OnInterrupt>(&listeners.Get<2>()), ReturnCode::Success);
+
+    for(auto* gpio : { &unspecified, &direct, &scheduled })
+    {
+        zassert_equal(gpio->Configure(GpioDirection::In), ReturnCode::Success);
+        zassert_equal(gpio->ConfigureInterrupt(), ReturnCode::Success);
+    }
+
+    port.Set(1, true);
+    zassert_equal(listeners.Get<0>().Thread, k_current_get());
+    zassert_equal(listeners.Get<1>().Thread, k_current_get());
+
+    Clock::Sleep(Debounce);
+    zassert_equal(listeners.Get<2>().Thread, k_work_queue_thread_get(&k_sys_work_q));
+}
+
 ZTEST(gpio, test_an_interrupt_configured_again_is_still_handled_once)
 {
-    GpioInterrupt gpio(spec, true);
+    GpioInterrupt gpio(spec, HandlerContext::SystemWorkQueue);
     Listener listener;
 
     zassert_equal(gpio.Interrupt.Subscribe<&Listener::OnInterrupt>(&listener), ReturnCode::Success);
@@ -658,9 +686,9 @@ ZTEST(gpio, test_a_destroyed_interrupt_leaves_the_driver)
 {
     Listener listener;
 
-    for(bool isScheduled : { false, true })
+    for(auto context : { HandlerContext::Interrupt, HandlerContext::SystemWorkQueue })
     {
-        std::optional<GpioInterrupt> gpio(std::in_place, spec, isScheduled);
+        std::optional<GpioInterrupt> gpio(std::in_place, spec, context);
 
         zassert_equal(gpio->Interrupt.Subscribe<&Listener::OnInterrupt>(&listener), ReturnCode::Success);
         zassert_equal(gpio->Configure(GpioDirection::In), ReturnCode::Success);
@@ -680,7 +708,7 @@ ZTEST(gpio, test_a_destroyed_interrupt_leaves_the_driver)
 
 ZTEST(gpio, test_an_interrupt_leaves_a_driver_whose_bus_fails)
 {
-    std::optional<GpioInterrupt> gpio(std::in_place, spec);
+    std::optional<GpioInterrupt> gpio(std::in_place, spec, HandlerContext::Interrupt);
 
     zassert_equal(gpio->Configure(GpioDirection::In), ReturnCode::Success);
     zassert_equal(gpio->ConfigureInterrupt(), ReturnCode::Success);
@@ -706,7 +734,7 @@ ZTEST(gpio, test_disabling_an_interrupt_waits_for_its_handler)
         }
     };
 
-    GpioInterrupt gpio(spec, true);
+    GpioInterrupt gpio(spec, HandlerContext::SystemWorkQueue);
     SlowListener listener;
 
     zassert_equal(gpio.DisableInterrupt(), ReturnCode::Success, "it hasn't been configured");

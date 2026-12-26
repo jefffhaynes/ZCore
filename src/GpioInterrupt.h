@@ -5,17 +5,26 @@
 #include "Work.h"
 #include "CallbackContainer.h"
 #include "GpioInterruptMode.h"
+#include "HandlerContext.h"
 #include "TaskAddress.h"
 
 
 class GpioInterrupt : public Gpio
 {
 public:
-    GpioInterrupt(const gpio_dt_spec& spec, bool scheduled) : Gpio(spec), _scheduled(scheduled), _container(this)
+    [[deprecated("Pass a HandlerContext. Without one, handlers run in an interrupt now, but later on a work queue.")]]
+    GpioInterrupt(const gpio_dt_spec& spec) : GpioInterrupt(spec, HandlerContext::Interrupt)
     {
     }
 
-    GpioInterrupt(const gpio_dt_spec& spec) : GpioInterrupt(spec, false)
+    GpioInterrupt(const gpio_dt_spec& spec, HandlerContext context) : Gpio(spec),
+        _scheduled(context == HandlerContext::SystemWorkQueue), _container(this)
+    {
+    }
+
+    // The older way to pass a HandlerContext.
+    GpioInterrupt(const gpio_dt_spec& spec, bool scheduled) : GpioInterrupt(spec, scheduled ?
+        HandlerContext::SystemWorkQueue : HandlerContext::Interrupt)
     {
     }
 

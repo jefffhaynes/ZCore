@@ -5,6 +5,7 @@
 #include "CriticalSection.h"
 #include "TimerOptions.h"
 #include "TimerMode.h"
+#include "HandlerContext.h"
 #include "TimeSpan.h"
 #include "EventHandler.h"
 #include "Flags.h"
@@ -13,13 +14,24 @@
 class Timer
 {
 public:
-    constexpr Timer(TimerOptions options = TimerOptions::None) : _options(options), _running(false)
+    [[deprecated("Pass a HandlerContext. Without one, handlers run in an interrupt now, but later on a work queue.")]]
+    constexpr Timer() : Timer(HandlerContext::Interrupt)
+    {
+    }
+
+    constexpr explicit Timer(HandlerContext context) : _isScheduled(context == HandlerContext::SystemWorkQueue)
     {
         // Nobody else subscribes to it, so there's room.
         (void) _work.Worker.Subscribe<&Timer::OnWork>(this);
     }
 
-    constexpr explicit Timer(WorkQueueBase& queue) : _options(TimerOptions::Scheduled), _running(false), _work(&queue)
+    // The older way to pass a HandlerContext.
+    constexpr Timer(TimerOptions options) : Timer(Flags::HasFlag(options, TimerOptions::Scheduled) ?
+        HandlerContext::SystemWorkQueue : HandlerContext::Interrupt)
+    {
+    }
+
+    constexpr explicit Timer(WorkQueueBase& queue) : _isScheduled(true), _work(&queue)
     {
         (void) _work.Worker.Subscribe<&Timer::OnWork>(this);
     }
@@ -57,7 +69,7 @@ public:
         auto rc = Initialize();
         CHECK_RETURN_CODE(rc);
 
-        if(IsScheduled() && !_work.IsQueueStarted())
+        if(_isScheduled && !_work.IsQueueStarted())
         {
             return ReturnCode::InvalidState;
         }
@@ -131,9 +143,9 @@ public:
     EventHandler<> Expired;
 
 private:
-    TimerOptions _options;
+    bool _isScheduled;
+    bool _running = false;
     k_timer _timer = {};
-    bool _running;
     Work _work;
     uint32_t _generation = 0;
     uint32_t _expiredGeneration = 0;
@@ -142,11 +154,6 @@ private:
     constexpr bool IsInitialized() const
     {
         return _timer.expiry_fn != nullptr;
-    }
-
-    constexpr bool IsScheduled() const
-    {
-        return Flags::HasFlag(_options, TimerOptions::Scheduled);
     }
 
     // Called with interrupts locked.
@@ -162,7 +169,7 @@ private:
 
     ReturnCode OnExpiration()
     {
-        if(!IsScheduled())
+        if(!_isScheduled)
         {
             return Expire(_generation);
         }

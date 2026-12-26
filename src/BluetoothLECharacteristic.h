@@ -152,7 +152,7 @@ private:
     bt_gatt_attr* _attribute;
     bool _isDelivered = false;
     uint32_t _notifyCount = 0;
-    Timer _resendTimer{TimerOptions::Scheduled};
+    Timer _resendTimer{HandlerContext::SystemWorkQueue};
     void* _resendOriginator = nullptr;
 
     ReturnCode ResendAfter(TimeSpan delay, void* originator)
