@@ -33,7 +33,7 @@ public:
 
 protected:
     constexpr PollingSensor(TimeSpan period) : 
-        _timer(TimerOptions::Scheduled), _period(period)
+        _timer(HandlerContext::SystemWorkQueue), _period(period)
     {
         // Nobody else subscribes to it, so there's room.
         (void) _timer.Expired.Subscribe(OnExpired, this);

@@ -10,7 +10,7 @@
 class Button
 {
 public:
-    Button(const gpio_dt_spec& spec) : _gpio(spec, true)
+    Button(const gpio_dt_spec& spec) : _gpio(spec, HandlerContext::SystemWorkQueue)
     {
         // Nobody else subscribes to these, so there's room.
         (void) _gpio.Interrupt.Subscribe<&Button::OnToggle>(this);
@@ -68,9 +68,9 @@ private:
     static constexpr TimeSpan HoldTimeout = TimeSpan::FromMilliseconds(3000);
 
     GpioInterrupt _gpio;
-    Timer _debounceTimer{TimerOptions::Scheduled};
-    Timer _clickTimer{TimerOptions::Scheduled};
-    Timer _holdTimer{TimerOptions::Scheduled};
+    Timer _debounceTimer{HandlerContext::SystemWorkQueue};
+    Timer _clickTimer{HandlerContext::SystemWorkQueue};
+    Timer _holdTimer{HandlerContext::SystemWorkQueue};
     uint32_t _clickCount = 0;
 
     // As of the last debounce.

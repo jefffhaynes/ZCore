@@ -196,4 +196,4 @@ private:
 
 inline bool SettingsBase::_initialized = false;
 inline Span<SettingBase*> SettingsBase::_settings;
-inline Timer SettingsBase::_autoSaveTimer = Timer(TimerOptions::Scheduled);
+inline Timer SettingsBase::_autoSaveTimer = Timer(HandlerContext::SystemWorkQueue);
