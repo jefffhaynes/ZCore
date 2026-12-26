@@ -150,6 +150,73 @@ ZTEST(timer, test_destroyed_while_its_handler_restarts_it)
     zassert_equal(blinker->Blinks, 1, "expired after it was destroyed");
 }
 
+ZTEST(timer, test_stop_sync_ends_a_timer_whose_handler_restarts_it)
+{
+    SlowBlinker blinker;
+    auto rc = blinker.Blink.Expired.Subscribe<&SlowBlinker::OnBlink>(&blinker);
+    zassert_equal(rc, ReturnCode::Success);
+
+    zassert_equal(blinker.Blink.Start(Period), ReturnCode::Success);
+    Clock::Sleep(Period + HalfPeriod);
+    zassert_equal(blinker.Blinks, 1);
+
+    zassert_equal(blinker.Blink.StopSync(), ReturnCode::Success);
+    zassert_equal(blinker.Restarted, ReturnCode::InvalidState, "restarted while it was being stopped");
+    zassert_false(blinker.Blink.IsRunning());
+
+    Clock::Sleep(ManyPeriods);
+    zassert_equal(blinker.Blinks, 1, "expired after the stop");
+
+    zassert_equal(blinker.Blink.Start(Period), ReturnCode::Success);
+    Clock::Sleep(ManyPeriods);
+    zassert_true(blinker.Blinks > 5, "blinked %u times", blinker.Blinks);
+}
+
+ZTEST(timer, test_stop_sync_drops_a_queued_expiry)
+{
+    uint32_t expiries = 0;
+    Timer timer(queue);
+    zassert_equal(timer.Expired.Subscribe(Count, &expiries), ReturnCode::Success);
+
+    Work blocker(&queue);
+    auto rc = blocker.Worker.Subscribe([](void*)
+    {
+        Clock::Sleep(ManyPeriods);
+        return ReturnCode::Success;
+    });
+    zassert_equal(rc, ReturnCode::Success);
+
+    zassert_equal(blocker.Run(), ReturnCode::Success);
+    zassert_equal(timer.Start(Period), ReturnCode::Success);
+    Clock::Sleep(Period + HalfPeriod);
+
+    zassert_equal(timer.StopSync(), ReturnCode::Success);
+    zassert_equal(blocker.Flush(), ReturnCode::Success);
+    Clock::Sleep(ManyPeriods);
+    zassert_equal(expiries, 0, "expired after the stop");
+}
+
+ZTEST(timer, test_stop_sync_of_a_timer_that_expires_in_an_interrupt)
+{
+    uint32_t expiries = 0;
+    Timer timer;
+    zassert_equal(timer.Expired.Subscribe(Count, &expiries), ReturnCode::Success);
+    zassert_equal(timer.StopSync(), ReturnCode::Success, "it hasn't been started");
+
+    for(uint32_t run = 0; run < 2; run++)
+    {
+        expiries = 0;
+        zassert_equal(timer.Start(Period, TimerMode::Repeating), ReturnCode::Success);
+        Clock::Sleep(ManyPeriods);
+        zassert_equal(timer.StopSync(), ReturnCode::Success);
+        zassert_true(expiries > 10, "expired %u times", expiries);
+
+        auto expiriesWhenStopped = expiries;
+        Clock::Sleep(ManyPeriods);
+        zassert_equal(expiries, expiriesWhenStopped, "expired after the stop");
+    }
+}
+
 ZTEST(timer, test_start_needs_its_queue_started)
 {
     static WorkQueue<2048> late;

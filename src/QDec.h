@@ -35,6 +35,14 @@ public:
 #endif
     }
 
+#if defined(CONFIG_QDEC_NRFX)
+    ~QDec()
+    {
+        auto err = sensor_trigger_set(GetDevice(), &Trigger, nullptr);
+        Debug::WriteIfError(ErrorConverter::Convert(err));
+    }
+#endif
+
     EventHandler<Angle> ValueUpdated;
 
     ReturnCode Initialize()
