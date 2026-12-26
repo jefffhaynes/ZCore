@@ -15,10 +15,13 @@ class Timer
 public:
     constexpr Timer(TimerOptions options = TimerOptions::None) : _options(options), _running(false)
     {
+        // Nobody else subscribes to it, so there's room.
+        (void) _work.Worker.Subscribe<&Timer::OnWork>(this);
     }
 
     constexpr explicit Timer(WorkQueueBase& queue) : _options(TimerOptions::Scheduled), _running(false), _work(&queue)
     {
+        (void) _work.Worker.Subscribe<&Timer::OnWork>(this);
     }
 
     Timer(const Timer&) = delete;
@@ -29,29 +32,17 @@ public:
     // Waits for a handler that's running on a work queue, so a handler can't destroy its own timer.
     ~Timer()
     {
-        _closing = true;
-
-        auto rc = Stop();
-        Debug::WriteIfError(rc);
-
-        rc = _work.CancelSync();
+        auto rc = StopSync();
         Debug::WriteIfError(rc);
     }
 
-    constexpr ReturnCode Initialize()
+    ReturnCode Initialize()
     {
+        CriticalSection criticalSection;
+
         if(IsInitialized())
         {
             return ReturnCode::Success;
-        }
-
-        if(IsScheduled())
-        {
-            auto rc = _work.Initialize();
-            CHECK_RETURN_CODE(rc);
-
-            rc = _work.Worker.Subscribe(OnWork, this);
-            CHECK_RETURN_CODE(rc);
         }
 
         k_timer_init(&_timer, OnExpiration, nullptr);
@@ -76,7 +67,7 @@ public:
         // An expiry between changing the kernel's timer and the state here would be taken for one from the wrong run.
         CriticalSection criticalSection;
 
-        if(_closing)
+        if(_stopping)
         {
             return ReturnCode::InvalidState;
         }
@@ -97,6 +88,7 @@ public:
         return ReturnCode::Success;
     }
 
+    // Doesn't wait for a handler that's running on a work queue, which can still restart the timer.
     ReturnCode Stop()
     {
         if(!IsInitialized())
@@ -108,6 +100,27 @@ public:
         StopTimer();
 
         return ReturnCode::Success;
+    }
+
+    // Waits for a handler that's running, and refuses to let it restart the timer. Not from the handler or an interrupt.
+    ReturnCode StopSync()
+    {
+        {
+            CriticalSection criticalSection;
+
+            _stopping = true;
+
+            if(IsInitialized())
+            {
+                StopTimer();
+            }
+        }
+
+        auto rc = _work.CancelSync();
+
+        _stopping = false;
+
+        return rc;
     }
 
     constexpr bool IsRunning() const
@@ -124,7 +137,7 @@ private:
     Work _work;
     uint32_t _generation = 0;
     uint32_t _expiredGeneration = 0;
-    bool _closing = false;
+    bool _stopping = false;
 
     constexpr bool IsInitialized() const
     {
@@ -193,10 +206,5 @@ private:
 
         // The kernel takes no result.
         (void) static_cast<Timer*>(ctx)->OnExpiration();
-    }
-
-    static ReturnCode OnWork(void* context)
-    {
-        return (static_cast<Timer*>(context))->OnWork();
     }
 };

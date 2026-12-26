@@ -57,6 +57,12 @@ public:
     Task TransferAsync(Span<const uint8_t> txBuffer, Span<uint8_t> rxBuffer)
     {
 #if defined(CONFIG_SPI_ASYNC)
+        // Zephyr would call it without looking.
+        if(static_cast<const spi_driver_api*>(_spec.bus->api)->transceive_async == nullptr)
+        {
+            return ReturnCode::NotSupported;
+        }
+
         TransferHandle handle;
         auto rc = _transfers.Acquire(handle);
         CHECK_RETURN_CODE(rc);

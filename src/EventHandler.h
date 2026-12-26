@@ -4,6 +4,7 @@
 #include <type_traits>
 #include "ReturnCode.h"
 #include "Array.h"
+#include "CriticalSection.h"
 #include "Debug.h"
 
 
@@ -35,32 +36,23 @@ public:
     {
     }
 
+    // Nothing unsubscribes, so whatever `context` points to has to outlive this.
     constexpr ReturnCode Subscribe(EventHandlerCallback callback, void* context = nullptr)
     {
-        for(auto& entry : _callbacks)
+        if(std::is_constant_evaluated())
         {
-            if(entry.callback == nullptr)
-            {
-                // Set before the callback, as an interrupt can invoke the handler at any point here.
-                entry.context = context;
-
-                if(!std::is_constant_evaluated())
-                {
-                    std::atomic_thread_fence(std::memory_order_release);
-                }
-
-                entry.callback = callback;
-                return ReturnCode::Success;
-            }
+            return Add(callback, context);
         }
 
+        auto rc = AddLocked(callback, context);
+
         // Reported here as well as returned, since a constructor that subscribes can't return it.
-        if(!std::is_constant_evaluated())
+        if(rc != ReturnCode::Success)
         {
             ReportFull();
         }
 
-        return ReturnCode::OutOfMemory;
+        return rc;
     }
 
     template<auto Handler, typename T>
@@ -111,6 +103,35 @@ private:
     };
 
     Array<CallbackEntry, MaxCallbackCount> _callbacks = {};
+
+    constexpr ReturnCode Add(EventHandlerCallback callback, void* context)
+    {
+        for(auto& entry : _callbacks)
+        {
+            if(entry.callback == nullptr)
+            {
+                // Set before the callback, as another core can invoke the handler at any point here.
+                entry.context = context;
+
+                if(!std::is_constant_evaluated())
+                {
+                    std::atomic_thread_fence(std::memory_order_release);
+                }
+
+                entry.callback = callback;
+                return ReturnCode::Success;
+            }
+        }
+
+        return ReturnCode::OutOfMemory;
+    }
+
+    // Two threads subscribing at once could otherwise take the same entry.
+    ReturnCode AddLocked(EventHandlerCallback callback, void* context)
+    {
+        CriticalSection criticalSection;
+        return Add(callback, context);
+    }
 };
 
 

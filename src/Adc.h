@@ -41,32 +41,24 @@ public:
         return ReturnCode::Success;
     }
 
+    // NotSupported at 16 bits unless the channel is differential, as the upper half of the range wouldn't fit.
     ReturnCode Sample(int16_t& sample) override
     {
-        auto rc = Initialize();
-        CHECK_RETURN_CODE(rc);
+        if(IsUnsigned())
+        {
+            return ReturnCode::NotSupported;
+        }
 
-	    struct adc_sequence sequence = {
-            .buffer = &sample,
-            /* buffer size in bytes, not number of samples */
-            .buffer_size = sizeof(sample)
-        };
-
-        auto err = adc_sequence_init_dt(&_adc, &sequence);
-        rc = ErrorConverter::Convert(err);
-        CHECK_RETURN_CODE(rc);
-
-        err = adc_read(_adc.dev, &sequence);
-        return ErrorConverter::Convert(err);
+        return Read(sample);
     }
 
     ReturnCode Sample(Voltage& voltage) override
     {
         int16_t sample;
-        auto rc = Sample(sample);
+        auto rc = Read(sample);
         CHECK_RETURN_CODE(rc);
 
-        int32_t mv = sample;
+        int32_t mv = IsUnsigned() ? static_cast<uint16_t>(sample) : sample;
         auto err = adc_raw_to_millivolts_dt(&_adc, &mv);
         rc = ErrorConverter::Convert(err);
         CHECK_RETURN_CODE(rc);
@@ -101,6 +93,31 @@ private:
     bool _initialized = false;
     const adc_dt_spec _adc;
     Voltage _max;
+
+    // Below 16 bits, a single-ended channel can still read a little below zero, as nRF's do.
+    constexpr bool IsUnsigned() const
+    {
+        return _adc.resolution >= 16 && !_adc.channel_cfg.differential;
+    }
+
+    ReturnCode Read(int16_t& sample)
+    {
+        auto rc = Initialize();
+        CHECK_RETURN_CODE(rc);
+
+	    struct adc_sequence sequence = {
+            .buffer = &sample,
+            /* buffer size in bytes, not number of samples */
+            .buffer_size = sizeof(sample)
+        };
+
+        auto err = adc_sequence_init_dt(&_adc, &sequence);
+        rc = ErrorConverter::Convert(err);
+        CHECK_RETURN_CODE(rc);
+
+        err = adc_read(_adc.dev, &sequence);
+        return ErrorConverter::Convert(err);
+    }
 
     ReturnCode GetMax(Voltage& max)
     {

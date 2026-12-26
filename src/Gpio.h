@@ -32,7 +32,7 @@ public:
 
         if (!gpio_is_ready_dt(&_spec))
         {
-            return ReturnCode::InvalidArgument;
+            return ReturnCode::InvalidState;
         }
 
         auto flags = Convert(direction);
@@ -41,16 +41,24 @@ public:
         CHECK_RETURN_CODE(rc);
 
         _configured = true;
+        _isInput = (flags & GPIO_INPUT) != 0;
+        _isOutput = (flags & GPIO_OUTPUT) != 0;
 
         return ReturnCode::Success;
     }
 
+    // The first Set or read of a pin that isn't configured makes it an output or an input. InvalidState if it's the other.
     ReturnCode Set(bool value) override
     {
         if(!_configured)
         {
             auto rc = Configure(GpioDirection::OutInactive);
             CHECK_RETURN_CODE(rc);
+        }
+
+        if(!_isOutput)
+        {
+            return ReturnCode::InvalidState;
         }
 
         auto err = gpio_pin_set_dt(&_spec, (int) value);
@@ -111,10 +119,18 @@ protected:
 private:
     const gpio_dt_spec _spec;
     bool _configured = false;
+    bool _isInput = false;
+    bool _isOutput = false;
 
     ReturnCode ConfigureToRead()
     {
-        return _configured ? ReturnCode::Success : Configure(GpioDirection::In);
+        if(!_configured)
+        {
+            return Configure(GpioDirection::In);
+        }
+
+        // An output doesn't read as what it drives: many SoCs turn its input buffer off.
+        return _isInput ? ReturnCode::Success : ReturnCode::InvalidState;
     }
 
     constexpr bool IsSetIn(gpio_port_value_t levels) const

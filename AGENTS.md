@@ -17,6 +17,19 @@ Zephyr has a driver for, and can be tested on native_sim.
 
 Some older code here reaches past Zephyr; don't take it as the pattern.
 
+## Keep objects for as long as the program runs
+
+The kernel, a driver or an event keeps a pointer to an object that's been started or
+initialized, and to whatever has subscribed. Most classes don't take theirs back, so once
+one is in use, keep it, and its subscribers, until the program ends. A `PollingSensor`,
+for one, can't be destroyed once it's started.
+
+- `Timer`, `Work`, `GpioInterrupt`, `Button`, `Uart` and `QDec` can be destroyed, though
+  not by their own handlers, and a `Thread` once it's been joined.
+- Leave the rest as they are until an app has to destroy one.
+- A class that something else keeps a pointer to can't be copied or moved. Delete those
+  operations, and add it to `tests/Kernel/src/CopyTests.cpp`.
+
 ## Favor safe memory operations
 
 Changes here should heavily favor operations that are checked, or that can't go out of

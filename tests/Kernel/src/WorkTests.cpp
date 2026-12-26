@@ -93,6 +93,22 @@ ZTEST(work, test_a_destructor_waits_for_a_run_that_has_started)
     zassert_equal(worker.Finishes, 1, "destroyed while it ran");
 }
 
+ZTEST(work, test_one_that_has_not_run_can_be_cancelled)
+{
+    SlowWorker worker;
+    Work work(&queue);
+    zassert_equal(work.Worker.Subscribe<&SlowWorker::OnWork>(&worker), ReturnCode::Success);
+
+    zassert_equal(work.Cancel(), ReturnCode::Success);
+    zassert_equal(work.CancelSync(), ReturnCode::Success);
+    zassert_equal(work.Flush(), ReturnCode::Success);
+    zassert_equal(worker.Starts, 0);
+
+    zassert_equal(work.Run(), ReturnCode::Success);
+    zassert_equal(work.Flush(), ReturnCode::Success);
+    zassert_equal(worker.Finishes, 1);
+}
+
 // Before 4.5, Zephyr only wakes one of the threads that wait for the same work.
 #if ZEPHYR_VERSION_CODE >= ZEPHYR_VERSION(4, 5, 0)
 ZTEST(work, test_two_threads_can_cancel_at_once)

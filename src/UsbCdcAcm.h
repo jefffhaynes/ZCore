@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Timer.h"
 #include "Uart.h"
 
 #if !defined(CONFIG_USB_DEVICE_STACK_NEXT) || !defined(CONFIG_USBD_CDC_ACM_CLASS)
@@ -16,6 +17,13 @@ class UsbCdcAcm : public Uart
         UsbCdcAcm(const struct device* device, TimeSpan writeTimeout = TimeSpan::Zero())
             : Uart(device, writeTimeout)
         {
+            // Nobody else subscribes to it, so there's room.
+            (void) _retryTimer.Expired.Subscribe<&UsbCdcAcm::OnRetry>(this);
+        }
+
+        ~UsbCdcAcm()
+        {
+            Detach();
         }
 
         ReturnCode SetBaudRate(uint32_t baudRate) override
@@ -36,5 +44,26 @@ class UsbCdcAcm : public Uart
 #else
             return k_current_get() == k_work_queue_thread_get(&k_sys_work_q);
 #endif
+        }
+
+        // Zephyr 4.5's driver can say it has room when it's full, as while the bus is suspended. Left on, it would call
+        // back without a break, and hold up every thread below its work queue.
+        void OnNothingTaken() override
+        {
+            uart_irq_tx_disable(GetDevice());
+
+            auto rc = _retryTimer.Start(RetryInterval);
+            Debug::WriteIfError(rc);
+        }
+
+    private:
+        static constexpr TimeSpan RetryInterval = TimeSpan::FromMilliseconds(10);
+
+        Timer _retryTimer;
+
+        ReturnCode OnRetry()
+        {
+            uart_irq_tx_enable(GetDevice());
+            return ReturnCode::Success;
         }
 };
