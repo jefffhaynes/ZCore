@@ -4,6 +4,29 @@
 #include "BluetoothLECharacteristic.h"
 #include "Clock.h"
 #include "MemoryMarshal.h"
+#include "Setting.h"
+
+// A type of an app's own.
+enum class Mode : uint8_t
+{
+    Off,
+    On,
+    Automatic
+};
+
+template<>
+struct BluetoothLECodec<Mode>
+{
+    static constexpr uint8_t Encode(Mode mode)
+    {
+        return static_cast<uint8_t>(mode);
+    }
+
+    static constexpr Nullable<Mode> Decode(uint8_t data)
+    {
+        return data <= Encode(Mode::Automatic) ? Nullable<Mode>(static_cast<Mode>(data)) : Nullable<Mode>();
+    }
+};
 
 namespace
 {
@@ -34,6 +57,9 @@ namespace
         return *reinterpret_cast<Client*>(const_cast<bt_conn*>(connection));
     }
 
+    bool isSuspended;
+    uint32_t saves;
+
     bt_uuid_128 uuid = {};
     bt_gatt_attr attribute = {};
 
@@ -49,9 +75,10 @@ namespace
         return Characteristic(uuid, threshold, 0);
     }
 
-    float ReadBack(Characteristic& characteristic)
+    template<typename TData = float>
+    TData ReadBack(BluetoothLECharacteristicBase& characteristic)
     {
-        float value = 0;
+        TData value = 0;
         uint32_t read = 0;
 
         zassert_equal(characteristic.Read(MemoryMarshal::AsBytes(value), read, 0), ReturnCode::Success);
@@ -62,11 +89,12 @@ namespace
 
     void Reset(void*)
     {
+        saves = 0;
         phone = { .IsSubscribed = true };
         watch = { .IsSubscribed = true };
 
-        ImageManager::IsRunning = false;
-        BluetoothLECharacteristicBase::SetFindAttributeCallback(FindAttribute);
+        isSuspended = false;
+        BluetoothLECharacteristicBase::SetCallbacks(FindAttribute, [] { return isSuspended; });
         zassert_equal(BluetoothLEConnections.Set(0, phone.GetConnection()), ReturnCode::Success);
         zassert_equal(BluetoothLEConnections.Set(1, nullptr), ReturnCode::Success);
 
@@ -107,6 +135,17 @@ extern "C"
     }
 
     int bt_set_name(const char*)
+    {
+        return 0;
+    }
+
+    int settings_save_one(const char*, const void*, size_t)
+    {
+        saves++;
+        return 0;
+    }
+
+    int settings_delete(const char*)
     {
         return 0;
     }
@@ -335,29 +374,29 @@ ZTEST(bluetooth, test_a_client_that_subscribes_gets_a_change_nobody_was_sent)
     zassert_equal(phone.Last, 0.5F);
 }
 
-ZTEST(bluetooth, test_a_change_during_a_firmware_update_goes_after_it)
+ZTEST(bluetooth, test_a_change_while_suspended_goes_after_it)
 {
     auto characteristic = Create();
 
-    ImageManager::IsRunning = true;
+    isSuspended = true;
     zassert_equal(characteristic.Update(0.8F), ReturnCode::Success);
     zassert_equal(phone.Notifications, 0);
 
-    ImageManager::IsRunning = false;
+    isSuspended = false;
     zassert_equal(characteristic.Update(0.8F), ReturnCode::Success);
     zassert_equal(phone.Notifications, 1);
 }
 
-ZTEST(bluetooth, test_a_change_during_a_firmware_update_is_sent_if_the_update_ends)
+ZTEST(bluetooth, test_a_change_while_suspended_is_sent_without_another_update)
 {
     auto characteristic = Create();
 
-    ImageManager::IsRunning = true;
+    isSuspended = true;
     zassert_equal(characteristic.Update(0.8F), ReturnCode::Success);
     Clock::Sleep(TimeSpan::FromSeconds(3));
     zassert_equal(phone.Notifications, 0);
 
-    ImageManager::IsRunning = false;
+    isSuspended = false;
     Clock::Sleep(TimeSpan::FromSeconds(2));
     zassert_equal(phone.Notifications, 1);
     zassert_equal(phone.Last, 0.8F);
@@ -367,11 +406,11 @@ ZTEST(bluetooth, test_an_update_before_there_is_a_stack_is_no_error)
 {
     auto characteristic = Create();
 
-    BluetoothLECharacteristicBase::SetFindAttributeCallback(nullptr);
+    BluetoothLECharacteristicBase::SetCallbacks(nullptr, nullptr);
     zassert_equal(characteristic.Update(0.8F), ReturnCode::Success);
     zassert_equal(ReadBack(characteristic), 0.8F);
 
-    BluetoothLECharacteristicBase::SetFindAttributeCallback(FindAttribute);
+    BluetoothLECharacteristicBase::SetCallbacks(FindAttribute, nullptr);
     zassert_equal(characteristic.Update(0.8F), ReturnCode::Success);
     zassert_equal(phone.Notifications, 1);
 }
@@ -410,6 +449,65 @@ ZTEST(bluetooth, test_a_setting_without_a_setter_is_not_written)
 
     auto rc = characteristic.Write(MemoryMarshal::AsConstBytes(value), phone.GetConnection());
     zassert_equal(rc, ReturnCode::NotSupported);
+}
+
+ZTEST(bluetooth, test_a_setting_is_read_and_written_by_clients)
+{
+    static Setting<float> level("level", 0.5F, Range<float>(0, 1));
+    BluetoothLESettingCharacteristic<float> characteristic(uuid, level);
+    const float tooHigh = 1.5F;
+
+    zassert_equal(level.Reset(), ReturnCode::Success);
+    zassert_equal(BluetoothLEConnections.Set(1, watch.GetConnection()), ReturnCode::Success);
+    zassert_equal(ReadBack(characteristic), 0.5F);
+
+    auto data = MemoryMarshal::AsConstBytes(tooHigh);
+    zassert_equal(characteristic.Write(data, phone.GetConnection()), ReturnCode::Success);
+    zassert_equal(saves, 1);
+    zassert_equal(level.Get(), 1.0F);
+    zassert_equal(ReadBack(characteristic), 1.0F);
+    zassert_equal(watch.Last, 1.0F, "sent as it was written, not as it was saved");
+    zassert_equal(phone.Notifications, 0);
+
+    Clock::Sleep(PastCooldown);
+    zassert_equal(level.Set(0.2F), ReturnCode::Success);
+    zassert_equal(characteristic.TriggerUpdate(), ReturnCode::Success);
+    zassert_equal(phone.Last, 0.2F);
+}
+
+ZTEST(bluetooth, test_a_setting_of_a_unit_is_sent_in_that_unit)
+{
+    static Setting<Angle> angle("angle", Angle::FromDegrees(40));
+    BluetoothLESettingCharacteristic<Angle> characteristic(uuid, angle);
+    const float degrees = 90;
+
+    zassert_within(ReadBack(characteristic), 40.0F, 0.001F);
+
+    auto data = MemoryMarshal::AsConstBytes(degrees);
+    zassert_equal(characteristic.Write(data, phone.GetConnection()), ReturnCode::Success);
+    zassert_within(angle.Get().ToRadians(), 1.5708F, 0.001F);
+}
+
+ZTEST(bluetooth, test_a_type_of_the_apps_own_goes_by_its_codec)
+{
+    BluetoothLECharacteristic<Mode> characteristic(uuid, Mode::Off, Mode::Off);
+    const uint8_t automatic = 2;
+    const uint8_t unknown = 3;
+    const float tooLong = 1;
+
+    zassert_equal(characteristic.Update(Mode::On), ReturnCode::Success);
+    Clock::Sleep(PastCooldown);
+    zassert_equal(characteristic.Update(Mode::On), ReturnCode::Success);
+    zassert_equal(phone.Notifications, 1);
+    zassert_equal(ReadBack<uint8_t>(characteristic), 1);
+
+    auto connection = phone.GetConnection();
+    zassert_equal(characteristic.Write(MemoryMarshal::AsConstBytes(automatic), connection), ReturnCode::Success);
+    zassert_equal(ReadBack<uint8_t>(characteristic), 2);
+
+    zassert_equal(characteristic.Write(MemoryMarshal::AsConstBytes(unknown), connection), ReturnCode::InvalidData);
+    zassert_equal(characteristic.Write(MemoryMarshal::AsConstBytes(tooLong), connection), ReturnCode::InvalidLength);
+    zassert_equal(ReadBack<uint8_t>(characteristic), 2);
 }
 
 ZTEST(bluetooth, test_a_clients_write_goes_to_the_other_client)

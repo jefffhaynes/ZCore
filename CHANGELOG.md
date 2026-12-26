@@ -2,6 +2,14 @@
 
 What an app would notice when it updates ZCore. Versions are git tags, such as `v0.1.0`.
 
+## Unreleased
+
+- `BluetoothLECharacteristicBase::SetFindAttributeCallback` is now `SetCallbacks`, which also takes a
+  function that says when notifications have to wait. ZCore no longer includes an app's
+  `ImageManager.h` for that. Pass `ImageManager::IsUpdating` if you have one, or `nullptr`.
+- `BluetoothLESettingCharacteristic` can take a `Setting`, in place of two functions.
+- An app can add a type for its characteristics by specializing `BluetoothLECodec`.
+
 ## 0.2.0 (2026-12-26)
 
 - `CHECK_RETURN_CODE` can take a call, as in `CHECK_RETURN_CODE(timer.Start(period));`, and makes
