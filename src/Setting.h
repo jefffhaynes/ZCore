@@ -36,31 +36,25 @@ public:
     {
     }
 
-    constexpr T Get() const
+    // An 8-byte value could otherwise be read half changed.
+    T Get() const
     {
+        CriticalSection section;
+
         return _value;
     }
 
-    constexpr ReturnCode Set(T value)
+    ReturnCode Set(T value)
     {
         value = Constrain(value);
         auto data = MemoryMarshal::AsConstBytes(value);
-        auto rc = SettingBase::Save(data);
-        CHECK_RETURN_CODE(rc);
 
-        _value = value;
-
-        return ReturnCode::Success;
+        return SettingBase::Save(data, [&] { _value = value; });
     }
 
-    constexpr ReturnCode Reset() override
+    ReturnCode Reset() override
     {
-        auto rc = SettingBase::Clear();
-        CHECK_RETURN_CODE(rc);
-
-        _value = _defaultValue;
-
-        return ReturnCode::Success;
+        return SettingBase::Clear([this] { _value = _defaultValue; });
     }
 
 protected:
@@ -107,32 +101,26 @@ public:
     {
     }
 
-    constexpr T Get() const
+    // An 8-byte value could otherwise be read half changed.
+    T Get() const
     {
+        CriticalSection section;
+
         return _value;
     }
 
-    constexpr ReturnCode Set(T value)
+    ReturnCode Set(T value)
     {
         value = Constrain(value);
         auto rawValue = UnitHelper::ToRawValue(value);
         auto data = MemoryMarshal::AsConstBytes(rawValue);
-        auto rc = SettingBase::Save(data);
-        CHECK_RETURN_CODE(rc);
 
-        _value = value;
-
-        return ReturnCode::Success;
+        return SettingBase::Save(data, [&] { _value = value; });
     }
 
-    constexpr ReturnCode Reset() override
+    ReturnCode Reset() override
     {
-        auto rc = SettingBase::Clear();
-        CHECK_RETURN_CODE(rc);
-
-        _value = _defaultValue;
-
-        return ReturnCode::Success;
+        return SettingBase::Clear([this] { _value = _defaultValue; });
     }
 
 protected:
@@ -219,22 +207,12 @@ public:
         rc = writer.Write(Crc32<>::Calculate(values));
         CHECK_RETURN_CODE(rc);
 
-        rc = SettingBase::Save(stored.AsSpan());
-        CHECK_RETURN_CODE(rc);
-
-        Assign(value);
-
-        return ReturnCode::Success;
+        return SettingBase::Save(stored.AsSpan(), [&] { _value = value; });
     }
 
     ReturnCode Reset() override
     {
-        auto rc = SettingBase::Clear();
-        CHECK_RETURN_CODE(rc);
-
-        Assign(_defaultValue);
-
-        return ReturnCode::Success;
+        return SettingBase::Clear([this] { _value = _defaultValue; });
     }
 
 protected:
@@ -267,7 +245,10 @@ protected:
         rc = values.CopyTo(MemoryMarshal::AsBytesUnsafe(value));
         CHECK_RETURN_CODE(rc);
 
-        Assign(Constrain(value));
+        value = Constrain(value);
+
+        CriticalSection section;
+        _value = value;
 
         return ReturnCode::Success;
     }
@@ -280,12 +261,5 @@ private:
     T Constrain(T value) const
     {
         return _constrain != nullptr ? _constrain(value) : value;
-    }
-
-    void Assign(const T& value)
-    {
-        CriticalSection section;
-
-        _value = value;
     }
 };
