@@ -30,7 +30,10 @@ public:
     }
 
 protected:
-    static constexpr uint32_t MaxValueLength = 64;
+    // Some of Zephyr's storage can't take more.
+    static constexpr uint32_t MaxValueLength = SETTINGS_MAX_VAL_LEN;
+
+    static constexpr uint32_t ShortValueLength = 64;
 
     constexpr SettingBase(StringLiteral key, bool throttle) : _key(key), _throttle(throttle)
     {
@@ -117,6 +120,63 @@ protected:
         return ReturnCode::Success;
     }
 
+    // This and SaveValue use a buffer on the stack. For a value over ShortValueLength, override both with a longer one.
+    virtual int LoadValue(settings_read_cb read, void* argument)
+    {
+        Array<uint8_t, ShortValueLength> buffer;
+        return LoadThrough(buffer, read, argument);
+    }
+
+    virtual ReturnCode SaveValue()
+    {
+        Array<uint8_t, ShortValueLength> buffer;
+        return SaveThrough(buffer);
+    }
+
+    int LoadThrough(Span<uint8_t> buffer, settings_read_cb read, void* argument)
+    {
+        auto length = GetValueLength();
+        auto aside = buffer.Take(length);
+
+        // A longer value is read where it lies.
+        auto destination = aside.GetLength() == length ? aside
+            : Span<uint8_t>(static_cast<uint8_t*>(GetValuePointer()), length);
+        auto count = read(argument, destination.GetData(), length);
+
+        if(count < 0)
+        {
+            return static_cast<int>(count);
+        }
+
+        if(static_cast<uint32_t>(count) != length)
+        {
+            return 0;
+        }
+
+        if(aside.GetLength() != length)
+        {
+            Sanitize();
+        }
+        else if(TakeLoaded(aside) != ReturnCode::Success)
+        {
+            return -EBADMSG;
+        }
+
+        _stored = true;
+
+        return 0;
+    }
+
+    ReturnCode SaveThrough(Span<uint8_t> buffer)
+    {
+        auto value = buffer.Take(GetValueLength());
+
+        auto rc = CopyValue(value);
+        CHECK_RETURN_CODE(rc);
+
+        return SaveImpl(value);
+    }
+
     virtual uint32_t GetValueLength() = 0;
     virtual void* GetValuePointer() = 0;
 
@@ -150,37 +210,7 @@ private:
 
         _stored = false;
 
-        auto length = GetValueLength();
-        Array<uint8_t, MaxValueLength> buffer;
-        auto aside = buffer.Take(length);
-
-        // A longer value is read where it lies.
-        auto destination = aside.GetLength() == length ? aside
-            : Span<uint8_t>(static_cast<uint8_t*>(GetValuePointer()), length);
-        auto count = read(argument, destination.GetData(), length);
-
-        if(count < 0)
-        {
-            return static_cast<int>(count);
-        }
-
-        if(static_cast<uint32_t>(count) != length)
-        {
-            return 0;
-        }
-
-        if(aside.GetLength() != length)
-        {
-            Sanitize();
-        }
-        else if(TakeLoaded(aside) != ReturnCode::Success)
-        {
-            return -EBADMSG;
-        }
-
-        _stored = true;
-
-        return 0;
+        return LoadValue(read, argument);
     }
 
     void EndBackoff()
@@ -230,13 +260,7 @@ private:
             version = _version;
         }
 
-        Array<uint8_t, MaxValueLength> buffer;
-        auto value = buffer.Take(GetValueLength());
-
-        auto rc = CopyValue(value);
-        CHECK_RETURN_CODE(rc);
-
-        rc = SaveImpl(value);
+        auto rc = SaveValue();
         CHECK_RETURN_CODE(rc);
 
         CriticalSection section;

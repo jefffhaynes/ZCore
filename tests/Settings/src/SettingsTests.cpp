@@ -13,7 +13,7 @@ namespace
     struct Entry
     {
         String Key;
-        Array<uint8_t, 64> Value;
+        Array<uint8_t, SETTINGS_MAX_VAL_LEN> Value;
         uint32_t Length = 0;
     };
 
@@ -237,13 +237,14 @@ namespace
     Setting<Limits> limits("app/limits", { 10, 20 }, Constrain);
 
     // As long as a setting can be, with its CRC.
-    typedef Array<uint8_t, 60> Table;
-    Setting<Table> table("app/table", Table(), true);
+    typedef Array<uint8_t, SETTINGS_MAX_VAL_LEN - sizeof(uint32_t)> Table;
+    Setting<Table> table("app/table", Table());
+    Setting<Table> throttledTable("app/throttledtable", Table(), true);
 
     // The nested settings come before the one whose key ends the same, so that a match on the key's
     // last part alone would find them first.
     SettingBase* all[] = { &leftGain, &rightGain, &gain, &mode, &bare, &looseTrim, &level, &balance,
-        &runTime, &calibration, &throttledCalibration, &limits, &table };
+        &runTime, &calibration, &throttledCalibration, &limits, &table, &throttledTable };
 
     class AppSettings : public SettingsBase
     {
@@ -731,13 +732,29 @@ ZTEST(settings, test_the_longest_values_are_saved_and_loaded)
     }
 
     zassert_equal(table.Set(values), ReturnCode::Success);
-    zassert_equal(SettingsBase::FlushAll(), ReturnCode::Success);
-    zassert_true(Storage::GetBytes("app/table").Take(values.GetLength()).SequenceEquals(values.AsSpan()));
+    zassert_equal(throttledTable.Set(values), ReturnCode::Success);
+    zassert_equal(Storage::Writes, 1);
+
+    WaitForAutoSave();
+    zassert_equal(Storage::Writes, 2);
+
+    for(auto key : { StringLiteral("app/table"), StringLiteral("app/throttledtable") })
+    {
+        zassert_equal(Storage::GetBytes(key).GetLength(), SETTINGS_MAX_VAL_LEN);
+        zassert_true(Storage::GetBytes(key).Take(values.GetLength()).SequenceEquals(values.AsSpan()));
+    }
 
     values.Fill(7);
     Storage::PutChecked("app/table", values);
+    Storage::PutChecked("app/throttledtable", values);
     zassert_equal(AppSettings::Load(), ReturnCode::Success);
     zassert_true(table.Get().SequenceEquals(values.AsSpan()));
+    zassert_true(throttledTable.Get().SequenceEquals(values.AsSpan()));
+
+    Storage::Damage("app/table");
+    zassert_equal(AppSettings::Load(), ReturnCode::Success);
+    zassert_false(table.IsStored());
+    zassert_true(throttledTable.IsStored());
 }
 
 // A change to what's stored would lose the values that earlier firmware saved.
