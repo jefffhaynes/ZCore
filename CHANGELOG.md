@@ -2,6 +2,19 @@
 
 What an app would notice when it updates ZCore. Versions are git tags, such as `v0.1.0`.
 
+## Unreleased
+
+- `Timer()` and `GpioInterrupt(spec)` now run their handlers on the system work queue. Pass
+  `HandlerContext::Interrupt` where a handler has to run in the interrupt. 0.2.0 warns about each one
+  that doesn't say, except where the standard library makes it, as in
+  `std::optional<GpioInterrupt> pin(std::in_place, spec)`.
+- `TimerOptions` and `GpioInterrupt`'s `bool` are deprecated, and still work. Leave out
+  `TimerOptions::Scheduled` and `true`, and replace `TimerOptions::None` and `false` with
+  `HandlerContext::Interrupt`.
+- `QDec` takes a `HandlerContext`. `QDec(device)` is deprecated because it doesn't say. Its handlers
+  still run in an interrupt, but in a later version they'll run on the system work queue.
+  `QDecOptions` works as before.
+
 ## 0.2.0 (2026-12-26)
 
 - `CHECK_RETURN_CODE` can take a call, as in `CHECK_RETURN_CODE(timer.Start(period));`, and makes

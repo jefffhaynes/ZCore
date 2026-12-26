@@ -92,7 +92,8 @@ ZTEST(timer, test_expires_in_an_interrupt_or_on_a_work_queue)
     Timer direct(HandlerContext::Interrupt);
     Timer scheduled(HandlerContext::SystemWorkQueue);
     Timer queued(queue);
-    Array<Listener, 3> listeners = {};
+    Timer unspecified;
+    Array<Listener, 4> listeners = {};
 
     Expire(direct, listeners.Get<0>());
     zassert_true(listeners.Get<0>().IsInInterrupt);
@@ -104,26 +105,27 @@ ZTEST(timer, test_expires_in_an_interrupt_or_on_a_work_queue)
     Expire(queued, listeners.Get<2>());
     zassert_false(listeners.Get<2>().IsInInterrupt);
     zassert_not_equal(listeners.Get<2>().Thread, k_work_queue_thread_get(&k_sys_work_q));
+
+    Expire(unspecified, listeners.Get<3>());
+    zassert_false(listeners.Get<3>().IsInInterrupt);
+    zassert_equal(listeners.Get<3>().Thread, k_work_queue_thread_get(&k_sys_work_q));
 }
 
 ZTEST(timer, test_older_forms_expire_where_they_did)
 {
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wdeprecated-declarations"
-    Timer unspecified;
-#pragma GCC diagnostic pop
     Timer direct(TimerOptions::None);
     Timer scheduled(TimerOptions::Scheduled);
-    Array<Listener, 3> listeners = {};
+#pragma GCC diagnostic pop
+    Array<Listener, 2> listeners = {};
 
-    Expire(unspecified, listeners.Get<0>());
+    Expire(direct, listeners.Get<0>());
     zassert_true(listeners.Get<0>().IsInInterrupt);
 
-    Expire(direct, listeners.Get<1>());
-    zassert_true(listeners.Get<1>().IsInInterrupt);
-
-    Expire(scheduled, listeners.Get<2>());
-    zassert_equal(listeners.Get<2>().Thread, k_work_queue_thread_get(&k_sys_work_q));
+    Expire(scheduled, listeners.Get<1>());
+    zassert_false(listeners.Get<1>().IsInInterrupt);
+    zassert_equal(listeners.Get<1>().Thread, k_work_queue_thread_get(&k_sys_work_q));
 }
 
 ZTEST(timer, test_repeating_expires_until_stopped)

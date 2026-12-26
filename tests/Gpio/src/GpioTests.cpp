@@ -606,15 +606,17 @@ ZTEST(gpio, test_an_interrupt_is_handled_at_once_or_on_a_work_queue)
     GpioInterrupt direct(OnPort(1), HandlerContext::Interrupt);
     GpioInterrupt scheduled(OnPort(1), HandlerContext::SystemWorkQueue);
     GpioInterrupt queued(OnPort(1), queue);
-    Array<Listener, 3> listeners = {};
+    GpioInterrupt unspecified(OnPort(1));
+    Array<Listener, 4> listeners = {};
 
     zassert_equal(direct.Interrupt.Subscribe<&Listener::OnInterrupt>(&listeners.Get<0>()), ReturnCode::Success);
     zassert_equal(scheduled.Interrupt.Subscribe<&Listener::OnInterrupt>(&listeners.Get<1>()), ReturnCode::Success);
     zassert_equal(queued.Interrupt.Subscribe<&Listener::OnInterrupt>(&listeners.Get<2>()), ReturnCode::Success);
+    zassert_equal(unspecified.Interrupt.Subscribe<&Listener::OnInterrupt>(&listeners.Get<3>()), ReturnCode::Success);
 
     // The first read configures the pin, as Configure does.
     bool isSet = false;
-    for(auto* gpio : { &direct, &scheduled, &queued })
+    for(auto* gpio : { &direct, &scheduled, &queued, &unspecified })
     {
         zassert_equal(gpio->IsSet(isSet), ReturnCode::Success);
         zassert_equal(gpio->ConfigureInterrupt(), ReturnCode::Success);
@@ -630,23 +632,23 @@ ZTEST(gpio, test_an_interrupt_is_handled_at_once_or_on_a_work_queue)
     zassert_equal(listeners.Get<2>().Count, 1);
     zassert_not_equal(listeners.Get<2>().Thread, k_current_get());
     zassert_not_equal(listeners.Get<2>().Thread, k_work_queue_thread_get(&k_sys_work_q));
+    zassert_equal(listeners.Get<3>().Count, 1);
+    zassert_equal(listeners.Get<3>().Thread, k_work_queue_thread_get(&k_sys_work_q));
 }
 
 ZTEST(gpio, test_older_forms_handle_an_interrupt_where_they_did)
 {
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wdeprecated-declarations"
-    GpioInterrupt unspecified(OnPort(1));
-#pragma GCC diagnostic pop
     GpioInterrupt direct(OnPort(1), false);
     GpioInterrupt scheduled(OnPort(1), true);
-    Array<Listener, 3> listeners = {};
+#pragma GCC diagnostic pop
+    Array<Listener, 2> listeners = {};
 
-    zassert_equal(unspecified.Interrupt.Subscribe<&Listener::OnInterrupt>(&listeners.Get<0>()), ReturnCode::Success);
-    zassert_equal(direct.Interrupt.Subscribe<&Listener::OnInterrupt>(&listeners.Get<1>()), ReturnCode::Success);
-    zassert_equal(scheduled.Interrupt.Subscribe<&Listener::OnInterrupt>(&listeners.Get<2>()), ReturnCode::Success);
+    zassert_equal(direct.Interrupt.Subscribe<&Listener::OnInterrupt>(&listeners.Get<0>()), ReturnCode::Success);
+    zassert_equal(scheduled.Interrupt.Subscribe<&Listener::OnInterrupt>(&listeners.Get<1>()), ReturnCode::Success);
 
-    for(auto* gpio : { &unspecified, &direct, &scheduled })
+    for(auto* gpio : { &direct, &scheduled })
     {
         zassert_equal(gpio->Configure(GpioDirection::In), ReturnCode::Success);
         zassert_equal(gpio->ConfigureInterrupt(), ReturnCode::Success);
@@ -654,10 +656,9 @@ ZTEST(gpio, test_older_forms_handle_an_interrupt_where_they_did)
 
     port.Set(1, true);
     zassert_equal(listeners.Get<0>().Thread, k_current_get());
-    zassert_equal(listeners.Get<1>().Thread, k_current_get());
 
     Clock::Sleep(Debounce);
-    zassert_equal(listeners.Get<2>().Thread, k_work_queue_thread_get(&k_sys_work_q));
+    zassert_equal(listeners.Get<1>().Thread, k_work_queue_thread_get(&k_sys_work_q));
 }
 
 ZTEST(gpio, test_an_interrupt_configured_again_is_still_handled_once)
