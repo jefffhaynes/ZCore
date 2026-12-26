@@ -82,7 +82,7 @@ take it as the pattern.
 ## Test every change
 
 - A test that needs no kernel is a `static_assert` in `src/Testing`, in a header that
-  `CoreTests.cpp` includes. `tests/Core` builds them.
+  `CoreTests.cpp` includes. `tests/Core` builds them, and runs each one as well.
 - The rest use ztest on native_sim, in a folder of `tests/` for each area.
 - `tests/run-native.sh` runs every folder, or the ones named. Where pip can't install
   Zephyr's Python packages, run it from a virtual environment.
