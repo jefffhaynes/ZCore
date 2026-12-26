@@ -49,6 +49,11 @@ public:
         return ReturnCode::Success;
     }
 
+    constexpr void Cancel() override
+    {
+        Reset();
+    }
+
     constexpr ReturnCode Update(Span<const uint8_t> data) override
     {
         if(!_begun)
