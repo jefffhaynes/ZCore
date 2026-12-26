@@ -6,7 +6,6 @@
 #include "CallbackContainer.h"
 #include "GpioInterruptMode.h"
 #include "HandlerContext.h"
-#include "TaskAddress.h"
 
 
 class GpioInterrupt : public Gpio

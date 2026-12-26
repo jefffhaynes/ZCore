@@ -191,20 +191,9 @@ public:
     ReturnCode Set(T value)
     {
         value = Constrain(value);
-
-        // Stray bytes in the padding would make storage write values that haven't changed.
-#if __has_builtin(__builtin_clear_padding)
-        __builtin_clear_padding(&value);
-#endif
-
-        auto values = MemoryMarshal::AsConstBytesUnsafe(value);
         Array<uint8_t, StoredLength> stored;
-        SpanWriter<uint8_t> writer(stored);
 
-        auto rc = writer.Write(values);
-        CHECK_RETURN_CODE(rc);
-
-        rc = writer.Write(Crc32<>::Calculate(values));
+        auto rc = WriteStored(value, stored);
         CHECK_RETURN_CODE(rc);
 
         return SettingBase::Save(stored.AsSpan(), [&] { _value = value; });
@@ -225,6 +214,11 @@ protected:
     void* GetValuePointer() override
     {
         return nullptr;
+    }
+
+    ReturnCode CopyValue(Span<uint8_t> destination) override
+    {
+        return WriteStored(Get(), destination);
     }
 
     ReturnCode TakeLoaded(Span<const uint8_t> loaded) override
@@ -257,6 +251,22 @@ private:
     T _value;
     T _defaultValue;
     Constrainer _constrain;
+
+    static ReturnCode WriteStored(T value, Span<uint8_t> destination)
+    {
+        // Stray bytes in the padding would make storage write values that haven't changed.
+#if __has_builtin(__builtin_clear_padding)
+        __builtin_clear_padding(&value);
+#endif
+
+        auto values = MemoryMarshal::AsConstBytesUnsafe(value);
+        SpanWriter<uint8_t> writer(destination);
+
+        auto rc = writer.Write(values);
+        CHECK_RETURN_CODE(rc);
+
+        return writer.Write(Crc32<>::Calculate(values));
+    }
 
     T Constrain(T value) const
     {

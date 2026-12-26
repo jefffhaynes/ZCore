@@ -13,7 +13,8 @@ Zephyr has a driver for, and can be tested on native_sim.
   Zephyr's crypto API, for instance, and the STM32N6's CRYP has its driver in the app
   that needed it.
 - Only where Zephyr has no API at all should ZCore reach past it. Keep that part as small
-  as possible, and `#error` on SoCs it doesn't support.
+  as possible, and `#error` on SoCs it doesn't support. What only Nordic's chips have goes in
+  `src/Nordic`.
 
 Some older code here reaches past Zephyr; don't take it as the pattern.
 

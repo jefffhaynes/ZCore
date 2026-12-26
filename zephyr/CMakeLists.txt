@@ -10,4 +10,5 @@ target_include_directories(ZCore INTERFACE
     ../src
     ../src/Units
     ../src/Streams
+    ../src/Nordic
     )

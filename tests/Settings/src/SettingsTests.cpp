@@ -190,6 +190,9 @@ namespace
     Setting<int32_t> looseTrim("loose/trim", Default);
     Setting<int32_t> level("app/level", Default, true);
     Setting<int32_t> balance("app/balance", Default, true);
+    Setting<TimeSpan> runTime("app/runtime", TimeSpan::Zero(), true);
+
+    static_assert(sizeof(Setting<uint8_t>) < 64, "A setting holds a copy of what it saves");
 
     enum class Curve : uint8_t
     {
@@ -240,7 +243,7 @@ namespace
     // The nested settings come before the one whose key ends the same, so that a match on the key's
     // last part alone would find them first.
     SettingBase* all[] = { &leftGain, &rightGain, &gain, &mode, &bare, &looseTrim, &level, &balance,
-        &calibration, &throttledCalibration, &limits, &table };
+        &runTime, &calibration, &throttledCalibration, &limits, &table };
 
     class AppSettings : public SettingsBase
     {
@@ -604,7 +607,24 @@ ZTEST(settings, test_several_values_can_be_throttled)
 
     WaitForAutoSave();
     zassert_equal(Storage::Writes, 1);
-    zassert_equal(Storage::GetBytes("app/throttled").GetLength(), sizeof(Calibration) + sizeof(uint32_t));
+
+    zassert_equal(calibration.Set(NewCalibration), ReturnCode::Success);
+    zassert_true(Storage::GetBytes("app/throttled").SequenceEquals(Storage::GetBytes("app/calibration")));
+}
+
+ZTEST(settings, test_the_newest_of_several_throttled_values_is_saved)
+{
+    for(int64_t minutes = 1; minutes <= 3; minutes++)
+    {
+        zassert_equal(runTime.Set(TimeSpan::FromMinutes(minutes)), ReturnCode::Success);
+    }
+
+    zassert_equal(Storage::Writes, 0);
+    WaitForAutoSave();
+    zassert_equal(Storage::Writes, 1);
+
+    auto saved = UnitHelper::ToRawValue(TimeSpan::FromMinutes(3));
+    zassert_true(Storage::GetBytes("app/runtime").SequenceEquals(MemoryMarshal::AsConstBytes(saved)));
 }
 
 ZTEST(settings, test_several_values_reset_together)

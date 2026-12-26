@@ -4,9 +4,9 @@
 #error "Interconnect.h routes events to tasks over Nordic's (D)PPI; this SoC has no equivalent"
 #endif
 
-#include <ErrorConverter.h>
-#include <EventAddress.h>
-#include <TaskAddress.h>
+#include "ErrorConverter.h"
+#include "EventAddress.h"
+#include "TaskAddress.h"
 #include <helpers/nrfx_gppi.h>
 
 

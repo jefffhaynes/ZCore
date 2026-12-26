@@ -156,7 +156,12 @@ public:
         return x < _width && y < _height && _data[y * _stride + x] == value;
     }
 
-    constexpr auto Slice(uint32_t x, uint32_t y, uint32_t width, uint32_t height) const
+    constexpr Span2D<const T> Slice(uint32_t x, uint32_t y, uint32_t width, uint32_t height) const
+    {
+        return Span2D(*this).Slice(x, y, width, height);
+    }
+
+    constexpr Span2D<T> Slice(uint32_t x, uint32_t y, uint32_t width, uint32_t height)
     {
         x = x < _width ? x : _width;
         y = y < _height ? y : _height;
@@ -193,7 +198,7 @@ public:
         return ReturnCode::Success;
     }
 
-    constexpr bool SequenceEquals(Span2D<T> other) const
+    constexpr bool SequenceEquals(Span2D<const T> other) const
     {
         if(_width != other.GetWidth() || _height != other.GetHeight())
         {

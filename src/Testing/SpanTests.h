@@ -1,5 +1,7 @@
 #pragma once
 
+#include <type_traits>
+#include <utility>
 #include "Span.h"
 
 namespace SpanTests
@@ -261,6 +263,12 @@ namespace SpanTests
     static_assert(!std::is_convertible_v<Span<Derived>, Span<Base>>, "Span converted to a base class's");
     static_assert(!std::is_convertible_v<Span<Derived>, Span<const Base>>, "Span converted to a base class's");
     static_assert(!std::is_constructible_v<Span<const Derived>, Span<Base>>, "Span converted to a derived class's");
+    static_assert(std::is_same_v<decltype(std::declval<const Span<int>&>().Take(1)), Span<const int>>
+        && std::is_same_v<decltype(std::declval<const Span<int>&>().Skip(1)), Span<const int>>,
+        "Part of a const Span could be written to");
+    static_assert(std::is_same_v<decltype(std::declval<Span<int>&>().Take(1)), Span<int>>
+        && std::is_same_v<decltype(std::declval<Span<int>&>().Skip(1)), Span<int>>,
+        "Part of a Span couldn't be written to");
     static_assert(std::is_convertible_v<int(&)[2], Span<const int>>, "Span didn't view an array");
     static_assert(!std::is_convertible_v<const int(&)[2], Span<int>>, "Span viewed a const array as one that isn't");
     static_assert(!std::is_convertible_v<Derived(&)[2], Span<const Base>>, "Span viewed an array as a base class's");
