@@ -7,6 +7,7 @@
 #include "PidController.h"
 #include "Span2D.h"
 #include "Units/Angle.h"
+#include "RunTimeAssert.h"
 
 namespace
 {
@@ -18,6 +19,11 @@ ZTEST_SUITE(core, NULL, NULL, NULL, NULL, NULL);
 // The tests in src/Testing are static_asserts, so they've passed if this builds.
 ZTEST(core, test_static_asserts_compiled)
 {
+}
+
+ZTEST(core, test_static_asserts_hold_at_run_time)
+{
+    zassert_true(RunTimeAssert::CheckAll());
 }
 
 // Here rather than in src/Testing, as taking infinity from itself isn't a constant expression.
