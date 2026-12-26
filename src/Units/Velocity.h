@@ -3,6 +3,9 @@
 #include "Unit.h"
 #include <cmath>
 
+namespace ZCore
+{
+
 class Distance;
 
 struct Velocity final : public Unit<Velocity>
@@ -28,5 +31,7 @@ public:
     constexpr ValueType ToCentimetersPerSecond() const { return ToCentiunits(); }
     constexpr ValueType ToMetersPerSecond() const { return ToUnits(); }
 };
+
+}
 
 #include "UnitOperators.h"

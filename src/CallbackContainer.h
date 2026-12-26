@@ -1,5 +1,8 @@
 #pragma once
 
+namespace ZCore
+{
+
 template<typename TCallbackContext>
 struct CallbackContainer
 {
@@ -20,3 +23,5 @@ struct CallbackContainer
     TCallbackContext CallbackContext = {};
     void* Context;
 };
+
+}

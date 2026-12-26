@@ -6,6 +6,9 @@
 #include "Device.h"
 #include "ErrorConverter.h"
 
+namespace ZCore
+{
+
 // A clock that keeps the date, on a chip of its own or in the SoC, through Zephyr's RTC API. It's kept in UTC.
 class RealTimeClock : public Device
 {
@@ -79,3 +82,5 @@ private:
     static constexpr int FirstYear = 1900;
     static constexpr int Unknown = -1;
 };
+
+}

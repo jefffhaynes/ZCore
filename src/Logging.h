@@ -10,6 +10,9 @@
 
 #include "Debug.h"
 
+namespace ZCore
+{
+
 // The first line written after a reset starts the log over, so print the last run's before that.
 class Logging
 {
@@ -146,3 +149,5 @@ private:
 inline Mutex Logging::_mutex;
 inline std::optional<StorageOutputStream> Logging::_stream;
 inline uint32_t Logging::_length = 0;
+
+}

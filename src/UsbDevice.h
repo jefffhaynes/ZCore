@@ -18,6 +18,9 @@
 #include "UsbCdcAcm.h"
 #endif
 
+namespace ZCore
+{
+
 struct UsbDeviceOptions
 {
     // A product for sale needs numbers of its own. Zephyr's, 0x2FE3 and 0x0004, are for its examples.
@@ -232,3 +235,5 @@ private:
         }
     }
 };
+
+}

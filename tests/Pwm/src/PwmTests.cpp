@@ -4,6 +4,8 @@
 #include <zephyr/ztest.h>
 #include "Pwm.h"
 
+using namespace ZCore;
+
 namespace
 {
     constexpr uint32_t Channel = 2;

@@ -8,6 +8,9 @@
 #include "CoreString.h"
 #include "ReturnCode.h"
 
+namespace ZCore
+{
+
 class StringParser
 {
 public:
@@ -111,3 +114,5 @@ public:
         return Parse(text, value) == ReturnCode::Success;
     }
 };
+
+}

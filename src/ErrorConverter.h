@@ -8,6 +8,9 @@
 #include <drivers/nrfx_errors.h>
 #endif
 
+namespace ZCore
+{
+
 class ErrorConverter
 {
 public:
@@ -86,3 +89,5 @@ public:
     }
 #endif
 };
+
+}

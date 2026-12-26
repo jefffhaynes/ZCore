@@ -5,6 +5,9 @@
 #include "Span2D.h"
 #include "SpanTests.h"
 
+namespace ZCore
+{
+
 namespace Span2DTests
 {
     constexpr int Padding = -1;
@@ -155,4 +158,6 @@ namespace Span2DTests
         "Span2D didn't convert to a const one");
     static_assert(!std::is_convertible_v<Span2D<SpanTests::Derived>, Span2D<const SpanTests::Base>>,
         "Span2D converted to a base class's");
+}
+
 }

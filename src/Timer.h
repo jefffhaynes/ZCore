@@ -11,6 +11,9 @@
 #include "Flags.h"
 #include "TimeHelper.h"
 
+namespace ZCore
+{
+
 class Timer
 {
 public:
@@ -214,3 +217,5 @@ private:
         (void) static_cast<Timer*>(ctx)->OnExpiration();
     }
 };
+
+}

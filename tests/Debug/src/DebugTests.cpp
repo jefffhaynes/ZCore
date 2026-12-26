@@ -3,6 +3,8 @@
 #include "Debug.h"
 #include "SpanWriter.h"
 
+using namespace ZCore;
+
 namespace
 {
     constexpr float NotANumber = std::numeric_limits<float>::quiet_NaN();

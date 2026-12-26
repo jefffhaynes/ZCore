@@ -4,6 +4,9 @@
 #include "Streams/CrcInputStream.h"
 #include "Streams/MemoryStream.h"
 
+namespace ZCore
+{
+
 static_assert([]{
     Array<uint8_t, 5> testArray = { (uint8_t) 0x01, (uint8_t) 0x02, (uint8_t) 0x03, (uint8_t) 0x04, (uint8_t) 0x05 };
     MemoryStream testStream(testArray.AsSpan());
@@ -39,4 +42,6 @@ namespace CrcInputStreamTests
 
         return stream.Read(Span<uint8_t>(data), read) == ReturnCode::Busy && crc.GetValue() == initial;
     }(), "CrcInputStream counted a read that failed");
+}
+
 }

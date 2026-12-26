@@ -12,7 +12,8 @@
 #include "TimerTicks.h"
 #include <nrfx_timer.h>
 
-
+namespace ZCore
+{
 
 class Oscillator
 {
@@ -94,3 +95,5 @@ private:
         return ReturnCode::Success;
     }
 };
+
+}

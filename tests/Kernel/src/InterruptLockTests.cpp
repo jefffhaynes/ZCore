@@ -2,6 +2,8 @@
 #include <zephyr/ztest.h>
 #include "InterruptLock.h"
 
+using namespace ZCore;
+
 namespace
 {
     // One that nothing on native_sim uses.

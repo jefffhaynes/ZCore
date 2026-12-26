@@ -8,6 +8,8 @@
 #include "ThreadWatchdog.h"
 #include "TimerStartDelay.h"
 
+using namespace ZCore;
+
 namespace
 {
     constexpr TimeSpan Step = TimeSpan::FromMilliseconds(100);

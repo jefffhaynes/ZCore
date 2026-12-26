@@ -3,6 +3,9 @@
 #include "CoreString.h"
 #include <SEGGER_RTT.h>
 
+namespace ZCore
+{
+
 class DebugColors
 {
 public:
@@ -24,3 +27,5 @@ public:
     static constexpr StringLiteral BrightWhite = RTT_CTRL_TEXT_BRIGHT_WHITE;
     static constexpr StringLiteral Reset = RTT_CTRL_RESET;
 };
+
+}

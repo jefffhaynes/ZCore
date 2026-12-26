@@ -1,5 +1,7 @@
 #pragma once
 
+namespace ZCore
+{
 
 enum class [[nodiscard]] ReturnCode
 {
@@ -22,15 +24,16 @@ enum class [[nodiscard]] ReturnCode
     Disconnected
 };
 
+}
 
 // Callers pass a variable named rc, so the macro's own can't have that name.
 // The ... takes a call with a comma in its template arguments.
-#define CHECK_RETURN_CODE(...)              \
-    do                                      \
-    {                                       \
-        const auto rc_ = (__VA_ARGS__);     \
-        if (rc_ != ReturnCode::Success)     \
-        {                                   \
-            return rc_;                     \
-        }                                   \
+#define CHECK_RETURN_CODE(...)                      \
+    do                                              \
+    {                                               \
+        const auto rc_ = (__VA_ARGS__);             \
+        if (rc_ != ::ZCore::ReturnCode::Success)    \
+        {                                           \
+            return rc_;                             \
+        }                                           \
     } while (0)

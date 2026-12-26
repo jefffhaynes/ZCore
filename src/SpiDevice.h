@@ -7,6 +7,9 @@
 #include "Pool.h"
 #include "Task.h"
 
+namespace ZCore
+{
+
 class SpiDevice 
 {
 public:
@@ -150,3 +153,5 @@ private:
     }
 #endif
 };
+
+}

@@ -11,6 +11,9 @@
 #include <zephyr/drivers/clock_control/nrf_clock_control.h>
 #endif
 
+namespace ZCore
+{
+
 class Clock
 {
 public:
@@ -73,3 +76,5 @@ private:
     }
 #endif
 };
+
+}

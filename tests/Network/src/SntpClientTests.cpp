@@ -6,6 +6,8 @@
 #include "Testing/SntpPacketTests.h"
 #include "UdpClient.h"
 
+using namespace ZCore;
+
 namespace
 {
     constexpr IPEndPoint Server(IPAddress::Loopback(), SntpClient::Port);

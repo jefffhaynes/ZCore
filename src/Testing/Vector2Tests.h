@@ -2,6 +2,9 @@
 
 #include "Vector2.h"
 
+namespace ZCore
+{
+
 namespace Vector2Tests
 {
     constexpr Vector2<int> defaultVector;
@@ -29,4 +32,6 @@ namespace Vector2Tests
         "Scaling failed to compile");
     static_assert(!CanScale<Vector2<int>, float> && !CanScale<Vector2<int>, double>,
         "An integer vector scaled by a fraction");
+}
+
 }

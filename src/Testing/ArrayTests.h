@@ -2,6 +2,9 @@
 
 #include "Array.h"
 
+namespace ZCore
+{
+
 namespace ArrayTests
 {
     constexpr Array<const int, 5> testArray = {1, 2, 3, 4, 5};
@@ -164,4 +167,6 @@ namespace ArrayTests
 
         return copy.TryCompare(1, 2) && braced.TryCompare(1, 2);
     }(), "Copying failed");
+}
+
 }

@@ -7,6 +7,9 @@
 #include "Streams/NullOutputStream.h"
 #include "Array.h"
 
+namespace ZCore
+{
+
 static_assert([]{
     NullOutputStream nullStream;
     Crc8<> crc;
@@ -55,4 +58,6 @@ namespace CrcOutputStreamTests
         return stream.Write(data) == ReturnCode::OutOfMemory && stream.Write(data) == ReturnCode::Success
             && crc.GetValue() == 0xBC;
     }(), "CrcOutputStream counted data that wasn't written");
+}
+
 }

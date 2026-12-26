@@ -13,6 +13,8 @@
 #include "TimeSpan.h"
 #include "Uart.h"
 
+using namespace ZCore;
+
 namespace
 {
     // As big as Uart's own queues, unless it's given other sizes.

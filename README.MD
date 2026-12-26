@@ -54,6 +54,8 @@ and the button changes how fast:
 #include "Gpio.h"
 #include "Timer.h"
 
+using namespace ZCore;
+
 class Blinker
 {
 public:
@@ -100,6 +102,10 @@ int main()
     return 0;
 }
 ```
+
+Everything is in the namespace `ZCore`, apart from macros such as `CHECK_RETURN_CODE`. The examples
+from here on leave `using namespace ZCore;` out. If an app has a type of its own with the same name as
+one of ZCore's, such as `Timer`, the app's is `::Timer` and ZCore's is `ZCore::Timer`.
 
 ### Options
 
@@ -504,7 +510,7 @@ wait, as during a firmware update, and can be `nullptr`.
 | `BluetoothLECharacteristic` | A value that the app updates, such as a reading |
 | `BluetoothLESettingCharacteristic` | A `Setting`, or a value that two functions get and set |
 | `BluetoothLENameCharacteristic` | The device's name. Needs `CONFIG_BT_DEVICE_NAME_DYNAMIC` |
-| `BluetoothLECodec` | How each type is sent. An app can specialize it for a type of its own |
+| `BluetoothLECodec` | How each type is sent. An app can specialize it for a type of its own, as `ZCore::BluetoothLECodec<Mode>` |
 | `BluetoothLEConnections` | The connections to notify, which the app fills in |
 | `BluetoothLEUnit`, `BluetoothLEUnitFormat` | Bluetooth's numbers for units and formats |
 

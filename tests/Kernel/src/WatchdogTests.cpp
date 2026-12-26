@@ -3,6 +3,8 @@
 #include <zephyr/ztest.h>
 #include "Watchdog.h"
 
+using namespace ZCore;
+
 namespace
 {
     struct FakeWatchdog

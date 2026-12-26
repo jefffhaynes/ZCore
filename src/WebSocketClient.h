@@ -14,6 +14,9 @@
 #error "WebSocketClient needs a secure random generator: CONFIG_ENTROPY_GENERATOR, and a driver for it"
 #endif
 
+namespace ZCore
+{
+
 // Zephyr's own WebSocket client copies every message into heap memory to mask it, and needs mbedTLS for SHA-1.
 //
 // One thread may send while another receives. Call Connect and Close with neither under way.
@@ -460,3 +463,5 @@ private:
         return true;
     }
 };
+
+}

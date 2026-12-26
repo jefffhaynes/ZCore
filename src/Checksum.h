@@ -2,6 +2,9 @@
 
 #include <ICrc.h>
 
+namespace ZCore
+{
+
 class Checksum : public ICrc
 {
 public:
@@ -51,3 +54,5 @@ public:
 private:
     uint8_t _checksum = 0;
 };
+
+}

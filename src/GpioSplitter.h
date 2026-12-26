@@ -2,6 +2,9 @@
 
 #include "IGpio.h"
 
+namespace ZCore
+{
+
 class GpioSplitter : public IGpio
 {
 public:
@@ -21,3 +24,5 @@ private:
     IGpio& _gpio1;
     IGpio& _gpio2;
 };
+
+}

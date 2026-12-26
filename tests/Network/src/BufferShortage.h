@@ -3,6 +3,8 @@
 #include <zephyr/net/net_pkt.h>
 #include "NetworkInterface.h"
 
+using namespace ZCore;
+
 // Leaves the stack no buffers to send from.
 class BufferShortage
 {

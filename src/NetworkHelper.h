@@ -3,6 +3,9 @@
 #include <zephyr/net/net_ip.h>
 #include "IPEndPoint.h"
 
+namespace ZCore
+{
+
 class NetworkHelper
 {
 public:
@@ -33,3 +36,5 @@ public:
         return IPEndPoint(FromNative(native.sin_addr), ntohs(native.sin_port));
     }
 };
+
+}

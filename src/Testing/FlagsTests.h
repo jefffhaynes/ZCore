@@ -4,6 +4,9 @@
 
 #include <cstdint>
 
+namespace ZCore
+{
+
 namespace FlagsTests
 {
     enum class TestFlags : uint8_t
@@ -32,4 +35,6 @@ namespace FlagsTests
 
     static_assert(Flags::Combine(TestFlags::A, TestFlags::A) == TestFlags::A, "Combine failed for duplicate flags");
     static_assert(Flags::Combine(combinedAB, TestFlags::C) == TestFlags::All, "Combine failed for multiple flags");
+}
+
 }

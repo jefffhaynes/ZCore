@@ -14,6 +14,9 @@
 #error "AesGcm needs CONFIG_CRYPTO"
 #endif
 
+namespace ZCore
+{
+
 // AES-GCM (NIST SP 800-38D) through Zephyr's crypto API, with 96-bit nonces and 128-bit tags.
 //
 // A nonce must never repeat under one key: two messages sealed with the same one give away the XOR of their
@@ -169,3 +172,5 @@ private:
         return ErrorConverter::Convert(err);
     }
 };
+
+}

@@ -1,6 +1,8 @@
 #include <zephyr/ztest.h>
 #include "TimeHelper.h"
 
+using namespace ZCore;
+
 ZTEST_SUITE(time_helper, nullptr, nullptr, nullptr, nullptr, nullptr);
 
 ZTEST(time_helper, test_part_of_a_microsecond_rounds_up)

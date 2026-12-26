@@ -2,6 +2,9 @@
 
 #include "InterruptControl.h"
 
+namespace ZCore
+{
+
 class CriticalSection
 {
 public:
@@ -23,3 +26,5 @@ public:
 private:
     int _key;
 };
+
+}

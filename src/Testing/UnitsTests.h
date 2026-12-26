@@ -21,6 +21,9 @@
 #include <limits>
 #include <cmath>
 
+namespace ZCore
+{
+
 constexpr float Epsilon = std::numeric_limits<float>::epsilon();
 
 namespace CurrentTests
@@ -475,4 +478,6 @@ namespace UnitComparisonTests
 namespace FrequencyTests
 {
     static_assert(Frequency::Zero().ToHertz() == 0, "Zero failed");
+}
+
 }

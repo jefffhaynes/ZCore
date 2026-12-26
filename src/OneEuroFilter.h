@@ -8,6 +8,9 @@
 #include "Units/UnitHelper.h"
 #include <numbers>
 
+namespace ZCore
+{
+
 // One Euro Filter — adaptive low-pass filter that suppresses jitter at rest while
 // remaining responsive to fast movements.
 //
@@ -106,3 +109,5 @@ private:
             return static_cast<float>(CoreMath::Abs(value));
     }
 };
+
+}

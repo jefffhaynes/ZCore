@@ -5,6 +5,9 @@
 #include "BinaryPrimitives.h"
 #include "NullOutputStream.h"
 
+namespace ZCore
+{
+
 class StreamReader
 {
 public:
@@ -126,3 +129,5 @@ private:
     InputStream& _stream;
     Endianness _endianness;
 };
+
+}

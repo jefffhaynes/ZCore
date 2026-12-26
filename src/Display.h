@@ -13,6 +13,9 @@
 #error "Display needs CONFIG_DISPLAY"
 #endif
 
+namespace ZCore
+{
+
 // TPixel is one whole pixel of the display's format: uint16_t or Rgb565 for RGB565, say.
 class Display : public Device
 {
@@ -151,3 +154,5 @@ private:
             : ReturnCode::InvalidArgument;
     }
 };
+
+}

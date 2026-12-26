@@ -9,6 +9,8 @@
 #include "TaskAddress.h"
 #include <helpers/nrfx_gppi.h>
 
+namespace ZCore
+{
 
 class InterconnectChannel
 {
@@ -147,3 +149,5 @@ private:
     }
 #endif
 };
+
+}

@@ -3,6 +3,8 @@
 #include "Clock.h"
 #include "Performance.h"
 
+using namespace ZCore;
+
 ZTEST_SUITE(performance, nullptr, nullptr, nullptr, nullptr, nullptr);
 
 ZTEST(performance, test_utilization_is_since_the_last_call)

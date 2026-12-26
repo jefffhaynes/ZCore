@@ -9,6 +9,9 @@
 #include "Temperature.h"
 #include "TimeSpan.h"
 
+namespace ZCore
+{
+
 // How a characteristic's value is sent: as the bytes of the number that Encode returns. An app can specialize it for
 // a type of its own, whose Decode can return a Nullable, empty to refuse what a client wrote.
 template<typename TValue>
@@ -70,3 +73,5 @@ struct BluetoothLECodec<TimeSpan>
     static constexpr uint32_t Encode(TimeSpan value) { return static_cast<uint32_t>(value.ToSeconds()); }
     static constexpr TimeSpan Decode(uint32_t seconds) { return TimeSpan::FromSeconds(seconds); }
 };
+
+}

@@ -4,6 +4,9 @@
 #include "TimeSpan.h"
 #include <zephyr/kernel.h>
 
+namespace ZCore
+{
+
 class TimeHelper
 {
     public:
@@ -32,3 +35,5 @@ class TimeHelper
             return Z_TIMEOUT_NO_WAIT;
         }
 };
+
+}

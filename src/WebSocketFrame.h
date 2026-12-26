@@ -11,6 +11,9 @@
 #include "SpanWriter.h"
 #include "ReturnCode.h"
 
+namespace ZCore
+{
+
 enum class WebSocketOpcode : uint8_t
 {
     Continuation = 0x0,
@@ -223,3 +226,5 @@ private:
         return static_cast<uint8_t>(value);
     }
 };
+
+}

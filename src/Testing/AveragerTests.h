@@ -5,6 +5,9 @@
 #include "Units/Temperature.h"
 #include "Vector3.h"
 
+namespace ZCore
+{
+
 // initialization test
 static_assert([]{
     Averager<float> averager;
@@ -166,4 +169,6 @@ namespace AveragerTests
 
     static_assert(CanAverage<float> && CanAverage<TimeSpan> && CanAverage<Vector3<float>> && !CanAverage<int>,
         "Averager took integers");
+}
+
 }

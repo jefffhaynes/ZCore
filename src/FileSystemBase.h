@@ -5,6 +5,9 @@
 
 #include "CoreString.h"
 
+namespace ZCore
+{
+
 class FileSystemBase
 {
 public:
@@ -77,3 +80,5 @@ private:
     struct fs_mount_t _mount = {};
     bool _mounted = false;
 };
+
+}

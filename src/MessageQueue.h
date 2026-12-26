@@ -7,6 +7,9 @@
 #include "ErrorConverter.h"
 #include "TimeHelper.h"
 
+namespace ZCore
+{
+
 template<typename T, uint32_t Count>
 class MessageQueue
 {
@@ -45,3 +48,5 @@ private:
     struct k_msgq _queue;
     T _buffer[Count];
 };
+
+}

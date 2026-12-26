@@ -2,6 +2,9 @@
 
 #include "Mutex.h"
 
+namespace ZCore
+{
+
 class Lock
 {
 public:
@@ -24,3 +27,5 @@ public:
 private:
     Mutex& _mutex;
 };
+
+}

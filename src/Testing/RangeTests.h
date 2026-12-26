@@ -6,6 +6,9 @@
 #include "Range.h"
 #include "Units/Voltage.h"
 
+namespace ZCore
+{
+
 constexpr Range<float> TestRange{0.0f, 10.0f};
 
 // Test cases for Min and Max methods
@@ -93,4 +96,6 @@ namespace RangeTests
     static_assert(KeepsSteps(Range<float>(-90, 90), 11), "A step below zero moved");
     static_assert(KeepsSteps(Range<float>(1000, 0), 3), "A step of a reversed range moved");
     static_assert(KeepsSteps(Range<Voltage>(Voltage::FromVolts(0), Voltage::FromVolts(48)), 19), "A step of a unit moved");
+}
+
 }

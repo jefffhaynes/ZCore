@@ -4,6 +4,9 @@
 #include "OutputStream.h"
 #include "Flags.h"
 
+namespace ZCore
+{
+
 class StorageOutputStream : public StorageStreamBase, public OutputStream
 {
 public:
@@ -62,3 +65,5 @@ public:
         return rc;
     }
 };
+
+}

@@ -3,6 +3,9 @@
 #include "TemperatureDelta.h"
 #include "Unit.h"
 
+namespace ZCore
+{
+
 class Temperature final : public Unit<Temperature, false>
 {
 public:
@@ -53,5 +56,7 @@ private:
     static constexpr ValueType FahrenheitToCelsiusFactor = 5.0 / 9.0;
     static constexpr ValueType CelsiusToFahrenheitFactor = 9.0 / 5.0;
 };
+
+}
 
 #include "UnitOperators.h"

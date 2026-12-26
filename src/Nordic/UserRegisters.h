@@ -14,6 +14,9 @@
 #error "UserRegisters.h needs the nRF UICR OTP words (nRF53/nRF91); this SoC has no equivalent"
 #endif
 
+namespace ZCore
+{
+
 class UserRegisters
 {
 public:
@@ -50,3 +53,5 @@ public:
 private:
     static const uint32_t RegisterCount = 192;
 };
+
+}

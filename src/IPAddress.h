@@ -7,6 +7,9 @@
 #include "SpanWriter.h"
 #include "StringParser.h"
 
+namespace ZCore
+{
+
 // Its bytes are in network order.
 struct IPAddress
 {
@@ -150,3 +153,5 @@ private:
 };
 
 static_assert(sizeof(IPAddress) == IPAddress::Length, "IPAddress must be exactly its four bytes");
+
+}

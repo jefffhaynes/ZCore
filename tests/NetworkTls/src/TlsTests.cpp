@@ -10,6 +10,8 @@
 #include "WebSocketClient.h"
 #include "WebSocketPeer.h"
 
+using namespace ZCore;
+
 namespace
 {
     constexpr uint8_t Authority[] = {

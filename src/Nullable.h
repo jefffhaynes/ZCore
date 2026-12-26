@@ -4,6 +4,9 @@
 #include <concepts>
 #include <type_traits>
 
+namespace ZCore
+{
+
 template<typename T>
 class Nullable
 {
@@ -89,3 +92,5 @@ private:
     bool _hasValue;
     T _value;
 };
+
+}

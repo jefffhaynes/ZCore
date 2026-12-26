@@ -5,6 +5,9 @@
 #include "ErrorConverter.h"
 #include "Debug.h"
 
+namespace ZCore
+{
+
 class Bootloader
 {
 public:
@@ -52,3 +55,5 @@ private:
 };
 
 inline bool Bootloader::_isConfirmed = false;
+
+}

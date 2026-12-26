@@ -7,6 +7,9 @@
 #include "Debug.h"
 #include "WorkQueue.h"
 
+namespace ZCore
+{
+
 class Work
 {
 public:
@@ -94,3 +97,5 @@ private:
         static_cast<Work*>(container->Context)->OnWork();
     }
 };
+
+}

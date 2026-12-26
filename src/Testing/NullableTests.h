@@ -4,6 +4,9 @@
 #include "Nullable.h"
 #include "Vector3.h"
 
+namespace ZCore
+{
+
 namespace NullableTests
 {
     constexpr Nullable<int> empty;
@@ -57,4 +60,6 @@ namespace NullableTests
         other = value;
         return other == String("Hello");
     }(), "Assigning what converts to the type failed");
+}
+
 }

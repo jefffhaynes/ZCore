@@ -2,6 +2,9 @@
 
 #include "InterruptControl.h"
 
+namespace ZCore
+{
+
 // Locks on the same interrupt can nest, but not overlap from different threads: the first to end would enable it.
 class InterruptLock
 {
@@ -28,3 +31,5 @@ private:
     int _irq;
     bool _wasEnabled;
 };
+
+}

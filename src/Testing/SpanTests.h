@@ -4,6 +4,9 @@
 #include <utility>
 #include "Span.h"
 
+namespace ZCore
+{
+
 namespace SpanTests
 {
     constexpr int testArray[5] = {1, 2, 3, 4, 5};
@@ -280,4 +283,6 @@ namespace SpanTests
         "Aggregate dropped the seed of an empty span");
     static_assert(testSpan.Aggregate([](int a, int b) constexpr { return a * b; }) == 120,
         "Aggregate failed for a span of const");
+}
+
 }

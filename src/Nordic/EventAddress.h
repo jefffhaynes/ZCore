@@ -2,6 +2,9 @@
 
 #include <stdint.h>
 
+namespace ZCore
+{
+
 class EventAddress
 {
 public:
@@ -21,3 +24,5 @@ public:
 private:
     uint32_t _address;
 };
+
+}

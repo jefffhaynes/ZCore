@@ -8,6 +8,8 @@
 #include "QDec.h"
 #include "TimeHelper.h"
 
+using namespace ZCore;
+
 namespace
 {
     // As Zephyr's nRF driver does since 4.0, it signals new data from an interrupt, but gives only what the last fetch

@@ -2,6 +2,9 @@
 
 #include <CoreMath.h>
 
+namespace ZCore
+{
+
 template<typename T, uint32_t Alignment = 4>
 struct Aligned
 {
@@ -9,3 +12,5 @@ struct Aligned
     
     alignas(Alignment) T Value;
 };
+
+}

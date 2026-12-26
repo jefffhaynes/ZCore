@@ -4,6 +4,9 @@
 #include "MemoryMarshal.h"
 #include "BinaryPrimitives.h"
 
+namespace ZCore
+{
+
 template<typename T>
 class SpanReader
 {
@@ -116,3 +119,5 @@ private:
     uint32_t _offset;
     Endianness _endianness;
 };
+
+}

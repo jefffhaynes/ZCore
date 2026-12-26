@@ -4,6 +4,9 @@
 #include "InputStream.h"
 #include "Flags.h"
 
+namespace ZCore
+{
+
 class StorageInputStream : public StorageStreamBase, public InputStream
 {
 public:
@@ -61,3 +64,5 @@ public:
 private:
     bool _endOfStream = false;
 };
+
+}

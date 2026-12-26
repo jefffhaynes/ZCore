@@ -2,6 +2,9 @@
 
 #include "ReturnCode.h"
 
+namespace ZCore
+{
+
 class IGpio
 {
 public:
@@ -9,3 +12,5 @@ public:
 
     virtual ReturnCode Set(bool value) = 0;
 };
+
+}

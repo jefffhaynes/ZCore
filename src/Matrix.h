@@ -4,6 +4,9 @@
 
 #include <Span.h>
 
+namespace ZCore
+{
+
 template<typename T, uint32_t Rows, uint32_t Columns>
 class Matrix
 {
@@ -67,3 +70,4 @@ private:
     T _data[Rows][Columns];
 };
 
+}

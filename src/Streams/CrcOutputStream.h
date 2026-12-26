@@ -3,6 +3,9 @@
 #include <Streams/OutputStream.h>
 #include <ICrc.h>
 
+namespace ZCore
+{
+
 class CrcOutputStream : public OutputStream
 {
 public:
@@ -29,3 +32,5 @@ private:
     OutputStream& _stream;
     ICrc& _crc;
 };
+
+}

@@ -4,6 +4,8 @@
 #include "InputStream.h"
 #include "TimeSpan.h"
 
+using namespace ZCore;
+
 static_assert(__cplusplus == 202002L);
 static_assert(EventHandler<>::MaxCallbackCount == 6);
 

@@ -3,6 +3,9 @@
 #include <type_traits>
 #include <utility>
 
+namespace ZCore
+{
+
 template<typename T>
 struct DifferenceType
 {
@@ -19,3 +22,5 @@ struct DifferenceType<T>
 // What taking one T from another gives, which for a Temperature is a TemperatureDelta.
 template<typename T>
 using Difference = typename DifferenceType<T>::Type;
+
+}

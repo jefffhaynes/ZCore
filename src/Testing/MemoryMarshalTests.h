@@ -2,6 +2,9 @@
 
 #include "MemoryMarshal.h"
 
+namespace ZCore
+{
+
 namespace MemoryMarshalTests
 {
     enum class TestEnum : uint8_t
@@ -17,4 +20,6 @@ namespace MemoryMarshalTests
 
     static_assert(Safe<int> && Safe<float> && Safe<bool> && Safe<TestEnum>, "Safe failed for numbers and enums");
     static_assert(!Safe<TestStruct> && !Safe<Span<uint8_t>> && !Safe<int*>, "Safe accepted a struct, span or pointer");
+}
+
 }

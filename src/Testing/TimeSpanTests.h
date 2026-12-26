@@ -2,6 +2,9 @@
 
 #include "TimeSpan.h"
 
+namespace ZCore
+{
+
 namespace TimeSpanTests
 {
     static_assert(TimeSpan::FromNanoseconds(1).ToNanoseconds() == 1, "FromNanoseconds failed");
@@ -38,4 +41,6 @@ namespace TimeSpanTests
     static_assert((TimeSpan::FromMilliseconds(500) * 2).ToMilliseconds() == 1000, "Multiplication operator failed");
 
     static_assert(TimeSpan::Zero().ToMilliseconds() == 0, "Zero static member failed");
+}
+
 }

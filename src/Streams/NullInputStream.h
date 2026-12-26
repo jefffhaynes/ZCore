@@ -2,6 +2,9 @@
 
 #include "InputStream.h"
 
+namespace ZCore
+{
+
 class NullInputStream : public InputStream
 {
 public:
@@ -18,3 +21,5 @@ public:
         return true;
     }
 };
+
+}

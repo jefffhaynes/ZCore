@@ -2,6 +2,9 @@
 
 #include "IgnorableReturnCode.h"
 
+namespace ZCore
+{
+
 namespace IgnorableReturnCodeTests
 {
     constexpr IgnorableReturnCode Fail()
@@ -21,4 +24,6 @@ namespace IgnorableReturnCodeTests
     static_assert(Fail() == ReturnCode::Busy);
     static_assert(PassOn(Fail()) == ReturnCode::Busy);
     static_assert(PassOn(ReturnCode::Success) == ReturnCode::NotFound);
+}
+
 }

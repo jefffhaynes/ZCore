@@ -11,6 +11,9 @@
 #include "FixedSpan.h"
 #include "Span.h"
 
+namespace ZCore
+{
+
 static_assert(std::contiguous_iterator<Iterator<int>>);
 static_assert(std::contiguous_iterator<ConstIterator<int>>);
 static_assert(std::is_same_v<ConstIterator<int>, Iterator<const int>>);
@@ -158,3 +161,5 @@ static_assert([]() constexpr
         && *iterator++ == 1 && *iterator == 2 && *++iterator == 3 && *iterator-- == 3 && *--iterator == 1
         && *(end - 1) == 3 && end[-3] == 1;
 }(), "Stepping an iterator or comparing two failed");
+
+}

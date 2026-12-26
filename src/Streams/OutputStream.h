@@ -2,6 +2,9 @@
 
 #include "Span.h"
 
+namespace ZCore
+{
+
 class OutputStream
 {
 public:
@@ -13,3 +16,5 @@ public:
         return ReturnCode::Success;
     }
 };
+
+}

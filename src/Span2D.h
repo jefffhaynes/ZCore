@@ -7,6 +7,9 @@
 #include "Span.h"
 #include "ReturnCode.h"
 
+namespace ZCore
+{
+
 // Rows are counted, not pointed at, so no pointer is formed past the last row.
 template<typename T>
 class RowIterator
@@ -245,3 +248,5 @@ private:
         return static_cast<uint64_t>(height - 1) * stride + width;
     }
 };
+
+}

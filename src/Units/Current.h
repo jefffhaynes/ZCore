@@ -2,6 +2,9 @@
 
 #include "Unit.h"
 
+namespace ZCore
+{
+
 struct Current final : public Unit<Current>
 {
 public:
@@ -20,5 +23,7 @@ public:
     constexpr ValueType ToMilliamperes() const { return ToMilliunits(); }
     constexpr ValueType ToMicroamperes() const { return ToMicrounits(); }
 };
+
+}
 
 #include "UnitOperators.h"

@@ -6,6 +6,9 @@
 #include "Streams/StreamWriter.h"
 #include "Array.h"
 
+namespace ZCore
+{
+
 static_assert([]{
     NullOutputStream nullStream;
     Array<uint8_t, 10> buffer;
@@ -121,4 +124,6 @@ namespace BufferedOutputStreamTests
 
         return target.Writes == 1 && target.Flushes == 0;
     }(), "BufferedOutputStream didn't pass on what it held when it was destroyed");
+}
+
 }

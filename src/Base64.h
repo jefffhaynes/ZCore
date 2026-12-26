@@ -5,6 +5,9 @@
 #include "SpanWriter.h"
 #include "ReturnCode.h"
 
+namespace ZCore
+{
+
 // RFC 4648's standard alphabet, padded with '='.
 class Base64
 {
@@ -75,3 +78,5 @@ private:
         return value == 2 * Letters + Digits ? '+' : '/';
     }
 };
+
+}

@@ -5,6 +5,9 @@
 #include <numbers>
 #include <stdint.h>
 
+namespace ZCore
+{
+
 // here because we need constexpr for unit tests
 // switch to std when available
 
@@ -92,3 +95,5 @@ private:
         return std::bit_cast<float>((power + 127) << 23);
     }
 };
+
+}

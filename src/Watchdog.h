@@ -6,6 +6,9 @@
 #include "ErrorConverter.h"
 #include "TimeSpan.h"
 
+namespace ZCore
+{
+
 // Resets the SoC unless Feed() comes within the timeout. On some SoCs (nRF, for one) it keeps
 // counting through a soft reset, so the bootloader has to feed it too.
 class Watchdog : public Device
@@ -87,3 +90,5 @@ private:
         return ReturnCode::Success;
     }
 };
+
+}

@@ -3,6 +3,9 @@
 #include "Array.h"
 #include "TimeSpan.h"
 
+namespace ZCore
+{
+
 template<typename T, uint32_t Size>
 class Bucket
 {
@@ -59,3 +62,5 @@ private:
         return ReturnCode::Success;
     }
 };
+
+}

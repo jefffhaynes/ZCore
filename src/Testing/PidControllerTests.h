@@ -2,6 +2,9 @@
 
 #include "PidController.h"
 
+namespace ZCore
+{
+
 // Two updates inside the same clock tick must not produce a non-finite output.
 // (Before the dt guard, dt == 0 made the derivative inf/NaN, and inf * 0 gain
 // is still NaN, which callers that accumulate the output could never recover
@@ -55,4 +58,6 @@ namespace PidControllerTests
 
         return first != first && bad != bad && isSame;
     }(), "NaN changed the outputs after it");
+}
+
 }

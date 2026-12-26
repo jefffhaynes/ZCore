@@ -7,6 +7,8 @@
 #include "Adc.h"
 #include "Array.h"
 
+using namespace ZCore;
+
 namespace
 {
     const struct device* const emulator = DEVICE_DT_GET(DT_NODELABEL(adc0));

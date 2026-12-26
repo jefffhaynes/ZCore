@@ -4,6 +4,9 @@
 #include "TimeSpan.h"
 #include "CoreMath.h"
 
+namespace ZCore
+{
+
 class AveragerHelper
 {
 public:
@@ -39,3 +42,5 @@ public:
         return -CoreMath::ExpM1(-timeInterval / timeConstant);
     }
 };
+
+}

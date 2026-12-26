@@ -16,6 +16,8 @@
 #include "Illuminance.h"
 #include "Temperature.h"
 
+namespace ZCore
+{
 
 /* Time */
 [[nodiscard]] constexpr Frequency::ValueType operator*(Frequency f, TimeSpan period)
@@ -356,4 +358,6 @@
 [[nodiscard]] constexpr Temperature operator"" _degF(long double fahrenheit)
 {
     return Temperature::FromFahrenheit(static_cast<Temperature::ValueType>(fahrenheit));
+}
+
 }

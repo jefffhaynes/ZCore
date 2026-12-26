@@ -8,6 +8,9 @@
 #include "ErrorConverter.h"
 #include "FilePath.h"
 
+namespace ZCore
+{
+
 // Lists the files and directories in a directory, but not what's in those.
 class DirectoryReader
 {
@@ -87,3 +90,5 @@ private:
         return ReturnCode::Success;
     }
 };
+
+}

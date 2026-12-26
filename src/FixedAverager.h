@@ -4,6 +4,9 @@
 #include "AveragerHelper.h"
 #include "RunningAverage.h"
 
+namespace ZCore
+{
+
 // Not for integers, whose average would stick wherever a step is less than one.
 template<typename T = float>
     requires (!std::integral<T>)
@@ -53,3 +56,5 @@ private:
     float _alpha;
     RunningAverage<T> _average;
 };
+
+}

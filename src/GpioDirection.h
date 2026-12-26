@@ -1,5 +1,8 @@
 #pragma once
 
+namespace ZCore
+{
+
 enum class GpioDirection
 {
     In,
@@ -10,3 +13,5 @@ enum class GpioDirection
     OutActive,
     Disconnected
 };
+
+}

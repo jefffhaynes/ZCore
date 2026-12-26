@@ -15,6 +15,9 @@
 #error "Socket needs CONFIG_NET_SOCKETS and CONFIG_NET_IPV4"
 #endif
 
+namespace ZCore
+{
+
 class Socket
 {
 public:
@@ -221,3 +224,5 @@ private:
         return timeout == TimeSpan::PositiveInfinity() ? SYS_FOREVER_MS : RoundUp(timeout.ToMilliseconds());
     }
 };
+
+}

@@ -4,6 +4,8 @@
 #include "ReturnCode.h"
 #include "Thread.h"
 
+using namespace ZCore;
+
 // The other end of a test's connection. A failed zassert ends a test only from the test's own thread, so the work
 // returns what the test is to check.
 class Peer

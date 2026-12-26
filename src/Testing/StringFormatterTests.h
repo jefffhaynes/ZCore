@@ -5,6 +5,9 @@
 #include "StringFormatter.h"
 #include "CoreString.h"
 
+namespace ZCore
+{
+
 namespace StringFormatterTests
 {
      static_assert([]{
@@ -661,4 +664,6 @@ namespace StringFormatterTests
         Array<char, 16> buffer;
         return StringFormatter::Format(buffer, "%.2lf|%lf", 1.5, 2.0) == String("1.50|2.000000");
     }(), "A long float specifier failed");
+}
+
 }

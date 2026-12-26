@@ -13,6 +13,9 @@
 #include "SpanWriter.h"
 #include "UnitHelper.h"
 
+namespace ZCore
+{
+
 // A persisted value. An optional Range is enforced at every boundary the value
 // can cross: Set() clamps before persisting (so a bad write can never be stored)
 // and Sanitize() clamps what was loaded from storage (so a stale or corrupt
@@ -333,3 +336,5 @@ private:
         return _constrain != nullptr ? _constrain(value) : value;
     }
 };
+
+}

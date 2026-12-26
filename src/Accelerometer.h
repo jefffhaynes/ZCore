@@ -5,6 +5,9 @@
 #include "ErrorConverter.h"
 #include "IAccelerometer.h"
 
+namespace ZCore
+{
+
 class Accelerometer : public Device, public IAccelerometer
 {
 public:
@@ -48,3 +51,5 @@ private:
         return Acceleration::FromMetersPerSecondSquared(sensor_value_to_float(&value));
     }
 };
+
+}

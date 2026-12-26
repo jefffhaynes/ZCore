@@ -2,6 +2,9 @@
 
 #include "Timer.h"
 
+namespace ZCore
+{
+
 class PollingSensor
 {
 public:
@@ -51,3 +54,5 @@ private:
         return sensor->OnRefresh();
     }
 };
+
+}

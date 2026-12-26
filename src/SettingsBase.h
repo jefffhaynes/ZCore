@@ -4,6 +4,9 @@
 #include "SettingBase.h"
 #include "Timer.h"
 
+namespace ZCore
+{
+
 class SettingsBase
 {
 public:
@@ -197,3 +200,5 @@ private:
 inline bool SettingsBase::_initialized = false;
 inline Span<SettingBase*> SettingsBase::_settings;
 inline Timer SettingsBase::_autoSaveTimer = Timer(HandlerContext::SystemWorkQueue);
+
+}

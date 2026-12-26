@@ -2,6 +2,9 @@
 
 #include "Unit.h"
 
+namespace ZCore
+{
+
 struct Acceleration final : public Unit<Acceleration>
 {
 public:
@@ -29,5 +32,7 @@ public:
 };
 
 constexpr Acceleration Acceleration::EarthGravity = Acceleration::FromGees(1);
+
+}
 
 #include "UnitOperators.h"

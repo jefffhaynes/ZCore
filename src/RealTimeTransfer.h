@@ -7,6 +7,9 @@
 #include "Timer.h"
 #include "MemoryMarshal.h"
 
+namespace ZCore
+{
+
 class RealTimeTransfer
 {
 public:
@@ -88,3 +91,5 @@ inline bool RealTimeTransfer::IsInitialized = false;
 inline Array<char, RealTimeTransfer::TxBufferSize> RealTimeTransfer::TxBuffer;
 inline Array<char, RealTimeTransfer::RxBufferSize> RealTimeTransfer::RxBuffer;
 inline Timer RealTimeTransfer::PollTimer = Timer(HandlerContext::SystemWorkQueue);
+
+}

@@ -3,6 +3,9 @@
 #include "SpanWriter.h"
 #include "Array.h"
 
+namespace ZCore
+{
+
 static_assert([]() constexpr
 {
     int data[3] = { 0 };
@@ -253,3 +256,5 @@ static_assert([]() constexpr
 
     return writer.Write(name, "\r\n") == ReturnCode::Success && String(writer.GetWrittenSpan()) == String("abc\r\n");
 }(), "A buffer's text was written with what follows its terminator");
+
+}

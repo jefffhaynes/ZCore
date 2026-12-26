@@ -2,6 +2,8 @@
 
 #include <zephyr/sys/reboot.h>
 
+namespace ZCore
+{
 
 class System
 {
@@ -12,3 +14,5 @@ public:
         sys_reboot(SYS_REBOOT_WARM);
     }
 };
+
+}

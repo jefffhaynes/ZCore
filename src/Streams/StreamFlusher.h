@@ -3,6 +3,9 @@
 #include "Debug.h"
 #include "OutputStream.h"
 
+namespace ZCore
+{
+
 class StreamFlusher
 {
 public:
@@ -18,3 +21,5 @@ public:
 private:
     OutputStream& _stream;
 };
+
+}

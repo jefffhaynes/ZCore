@@ -2,6 +2,9 @@
 
 #include <atomic>
 
+namespace ZCore
+{
+
 template<typename T>
 class Atomic
 {
@@ -40,3 +43,5 @@ public:
 private:
     std::atomic<T> _value;
 };
+
+}

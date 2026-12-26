@@ -2,6 +2,9 @@
 
 #include "Unit.h"
 
+namespace ZCore
+{
+
 struct Resistance final : public Unit<Resistance>
 {
 public:
@@ -20,5 +23,7 @@ public:
     constexpr ValueType ToKiloohms() const { return ToKilounits(); }
     constexpr ValueType ToMegaohms() const { return ToMegaunits(); }
 };
+
+}
 
 #include "UnitOperators.h"

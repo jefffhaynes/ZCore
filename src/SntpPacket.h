@@ -6,6 +6,9 @@
 #include "Span.h"
 #include "SpanWriter.h"
 
+namespace ZCore
+{
+
 // SNTP's packet (RFC 4330).
 class SntpPacket
 {
@@ -144,3 +147,5 @@ private:
         return static_cast<int64_t>((static_cast<uint64_t>(interval) * MicrosecondsPerSecond) >> 16);
     }
 };
+
+}

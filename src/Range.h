@@ -8,6 +8,9 @@
 #include "Difference.h"
 #include "VectorScalar.h"
 
+namespace ZCore
+{
+
 template<typename T = float>
 class Range
 {
@@ -162,3 +165,5 @@ constexpr Range<T> Range<T>::ZeroToOne = Range<T>(0, 1);
 
 template<typename T>
 constexpr Range<T> Range<T>::NegativeOneToOne = Range<T>(-1, 1);
+
+}

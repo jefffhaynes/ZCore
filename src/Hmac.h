@@ -7,6 +7,9 @@
 #include "ReturnCode.h"
 #include "Span.h"
 
+namespace ZCore
+{
+
 // HMAC (RFC 2104) over any IHash. It needs the hash to itself until Finish, or until it's destroyed: two at once on one
 // hash can give a wrong MAC.
 class Hmac
@@ -179,3 +182,5 @@ private:
         }
     }
 };
+
+}

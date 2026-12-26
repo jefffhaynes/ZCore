@@ -7,6 +7,8 @@
 #include "CriticalSection.h"
 #include "Debug.h"
 
+namespace ZCore
+{
 
 // Not a template, so that an app has one copy of it.
 class EventHandlerBase
@@ -167,3 +169,5 @@ public:
 private:
     EventHandler<Args...>& _handler;
 };
+
+}

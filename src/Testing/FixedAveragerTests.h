@@ -4,7 +4,8 @@
 #include "Testing/TestSupport.h"
 #include "Vector3.h"
 
-
+namespace ZCore
+{
 
 constexpr auto fa_delta = []{
     FixedAverager<> averager;
@@ -57,4 +58,6 @@ namespace FixedAveragerTests
 
         return AreAlmostEqual(averager.GetValue() - 1000, 0.00995f, 0.0001f);
     }(), "FixedAverager stuck");
+}
+
 }

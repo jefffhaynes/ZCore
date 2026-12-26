@@ -5,6 +5,9 @@
 #include "Array.h"
 #include "Clock.h"
 
+namespace ZCore
+{
+
 class InputStream
 {
 public:
@@ -153,3 +156,5 @@ private:
         return ReturnCode::Success;
     }
 };
+
+}

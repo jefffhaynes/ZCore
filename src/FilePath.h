@@ -4,6 +4,9 @@
 #include "CoreString.h"
 #include "ReturnCode.h"
 
+namespace ZCore
+{
+
 // A path as Zephyr's file APIs take it: null-terminated, which a String needn't be.
 class FilePath
 {
@@ -35,3 +38,5 @@ public:
 private:
     Array<char, MaxLength + 1> _text;
 };
+
+}

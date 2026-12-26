@@ -3,6 +3,9 @@
 #include "Span.h"
 #include <type_traits>
 
+namespace ZCore
+{
+
 // #pragma GCC push_options
 // #pragma GCC optimize ("O0")
 
@@ -165,5 +168,7 @@ private:
     uint32_t _write;
     uint32_t _count;
 };
+
+}
 
 // #pragma GCC pop_options

@@ -4,6 +4,9 @@
 #include "Range.h"
 #include "Voltage.h"
 
+namespace ZCore
+{
+
 class IAdc
 { 
 public:
@@ -35,3 +38,5 @@ public:
         return SampleVoltage(sample);
     }
 };
+
+}

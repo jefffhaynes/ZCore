@@ -4,6 +4,9 @@
 #include <Vector2.h>
 #include <Vector3.h>
 
+namespace ZCore
+{
+
 template<typename T>
 class Quaternion
 {
@@ -102,3 +105,5 @@ public:
 
 template<typename T>
 constexpr Quaternion<T> Quaternion<T>::Identity = Quaternion<T>(0, 0, 0, 1);
+
+}

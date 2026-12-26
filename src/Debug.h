@@ -17,6 +17,9 @@
 #include <stdio.h>
 #include <algorithm>
 
+namespace ZCore
+{
+
 // #pragma GCC push_options
 // #pragma GCC optimize ("O0")
 
@@ -242,5 +245,7 @@ private:
         return StringLiteral();
     }
 };
+
+}
 
 // #pragma GCC pop_options

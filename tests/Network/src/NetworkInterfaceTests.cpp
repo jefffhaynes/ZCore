@@ -4,6 +4,8 @@
 #include "TcpListener.h"
 #include "Testing/IPAddressTests.h"
 
+using namespace ZCore;
+
 // In WireDevice.c.
 extern "C" struct net_if* wire_get_interface(void);
 

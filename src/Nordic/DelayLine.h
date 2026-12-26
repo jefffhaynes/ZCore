@@ -14,6 +14,8 @@
 #include "Flags.h"
 #include <nrfx_timer.h>
 
+namespace ZCore
+{
 
 class DelayLine
 {
@@ -64,3 +66,5 @@ public:
 private:
     nrfx_timer_t _timer;
 };
+
+}

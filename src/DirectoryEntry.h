@@ -4,6 +4,9 @@
 
 #include "CoreString.h"
 
+namespace ZCore
+{
+
 class DirectoryEntry
 {
 public:
@@ -33,3 +36,5 @@ private:
 
     struct fs_dirent _entry = {};
 };
+
+}

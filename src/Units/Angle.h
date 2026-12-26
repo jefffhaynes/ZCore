@@ -3,6 +3,9 @@
 #include "Unit.h"
 #include <numbers>
 
+namespace ZCore
+{
+
 struct Angle final : public Unit<Angle>
 {
 public:
@@ -37,5 +40,7 @@ private:
 
 constexpr Angle Angle::Pi = Angle::FromRadians(std::numbers::pi_v<Angle::ValueType>);
 constexpr Angle Angle::TwoPi = Angle::FromRadians(2 * std::numbers::pi_v<Angle::ValueType>);
+
+}
 
 #include "UnitOperators.h"

@@ -6,6 +6,8 @@
 #include "TcpListener.h"
 #include "WebSocketFrame.h"
 
+using namespace ZCore;
+
 class WebSocketPeer
 {
 public:

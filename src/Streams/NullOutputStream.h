@@ -2,6 +2,9 @@
 
 #include "OutputStream.h"
 
+namespace ZCore
+{
+
 class NullOutputStream : public OutputStream
 {
 public:
@@ -10,3 +13,5 @@ public:
         return ReturnCode::Success;
     }
 };
+
+}

@@ -6,6 +6,8 @@
 #include "Temperature.h"
 #include "TestSupport.h"
 
+namespace ZCore
+{
 
 namespace Vector3Tests
 {
@@ -47,8 +49,8 @@ namespace Vector3Tests
 
     constexpr bool AreAlmostEqual(const Vector3<double>& a, const Vector3<double>& b)
     {
-        return ::AreAlmostEqual(a.X, b.X, Epsilon) && ::AreAlmostEqual(a.Y, b.Y, Epsilon)
-            && ::AreAlmostEqual(a.Z, b.Z, Epsilon);
+        return ZCore::AreAlmostEqual(a.X, b.X, Epsilon) && ZCore::AreAlmostEqual(a.Y, b.Y, Epsilon)
+            && ZCore::AreAlmostEqual(a.Z, b.Z, Epsilon);
     }
 
     static_assert(Vector3<double>(2, 3, 6).LengthSquared() == 49, "LengthSquared failed");
@@ -84,11 +86,13 @@ namespace Vector3Tests
         const auto expected = vector.Rotate(Angle::FromRadians(rotation.Length()), rotation.Normalize());
         const auto actual = vector.Rotate(rotation);
 
-        return ::AreAlmostEqual(actual.X, expected.X, 1e-5f) && ::AreAlmostEqual(actual.Y, expected.Y, 1e-5f)
-            && ::AreAlmostEqual(actual.Z, expected.Z, 1e-5f);
+        return ZCore::AreAlmostEqual(actual.X, expected.X, 1e-5f) && ZCore::AreAlmostEqual(actual.Y, expected.Y, 1e-5f)
+            && ZCore::AreAlmostEqual(actual.Z, expected.Z, 1e-5f);
     }(), "Rotate by a rotation vector disagreed with Rotate(Angle, axis)");
 
     static_assert(Vector3<Acceleration>(Acceleration::FromMetersPerSecondSquared(3), Acceleration::FromMetersPerSecondSquared(0),
         Acceleration::FromMetersPerSecondSquared(4)).Length() == Acceleration::FromMetersPerSecondSquared(5),
         "Length failed for a unit");
+}
+
 }

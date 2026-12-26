@@ -3,6 +3,9 @@
 #include "Unit.h"
 #include "TimeSpan.h"
 
+namespace ZCore
+{
+
 struct Frequency final : public Unit<Frequency, false>
 {
 public:
@@ -33,5 +36,7 @@ public:
         return TimeSpan::FromSeconds(static_cast<ValueType>(1) / ToUnits());
     }
 };
+
+}
 
 #include "UnitOperators.h"

@@ -4,6 +4,8 @@
 #include "Array.h"
 #include "Display.h"
 
+using namespace ZCore;
+
 namespace
 {
     constexpr uint32_t Width = 16;

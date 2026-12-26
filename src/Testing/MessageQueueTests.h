@@ -3,6 +3,9 @@
 #include <type_traits>
 #include "MessageQueue.h"
 
+namespace ZCore
+{
+
 namespace MessageQueueTests
 {
     using Queue = MessageQueue<int, 4>;
@@ -14,4 +17,6 @@ namespace MessageQueueTests
 
     static_assert(requires(Queue& queue, int& item) { queue.Put(item); }, "Put needs a timeout");
     static_assert(requires(Queue& queue, int& item) { queue.Get(item); }, "Get needs a timeout");
+}
+
 }

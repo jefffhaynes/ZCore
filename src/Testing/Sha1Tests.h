@@ -2,6 +2,9 @@
 
 #include "Sha1.h"
 
+namespace ZCore
+{
+
 namespace Sha1Tests
 {
     template<uint32_t N>
@@ -28,4 +31,6 @@ namespace Sha1Tests
     static_assert(Hashes("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", { 0xCE, 0x43, 0x03, 0xF6, 0xB2,
         0x22, 0x57, 0xD9, 0xC9, 0xCF, 0x31, 0x4E, 0xF1, 0xDE, 0xE4, 0x70, 0x7C, 0x6E, 0x1C, 0x13 }),
         "A message of exactly one block failed");
+}
+
 }

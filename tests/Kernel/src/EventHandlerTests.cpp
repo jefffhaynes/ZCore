@@ -2,6 +2,8 @@
 
 #include "EventHandler.h"
 
+using namespace ZCore;
+
 // Subscribing a method goes through a void*, which can't be constant-evaluated, so these aren't static_asserts.
 
 namespace

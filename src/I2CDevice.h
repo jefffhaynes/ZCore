@@ -10,6 +10,9 @@
 
 #include <zephyr/drivers/i2c.h>
 
+namespace ZCore
+{
+
 class I2CDevice : public Device
 {
 public:
@@ -164,3 +167,5 @@ private:
         return writer.Write(static_cast<uint8_t>(reg));
     }
 };
+
+}

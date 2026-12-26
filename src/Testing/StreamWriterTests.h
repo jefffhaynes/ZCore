@@ -3,6 +3,9 @@
 #include "Streams/StreamWriter.h"
 #include "Streams/MemoryStream.h"
 
+namespace ZCore
+{
+
 namespace StreamWriterTests
 {
     static_assert([]{
@@ -51,4 +54,6 @@ namespace StreamWriterTests
 
         return writer.Write(source) == ReturnCode::Success && data[0] == 1 && data[1] == 2;
     }(), "StreamWriter failed for a mutable span");
+}
+
 }

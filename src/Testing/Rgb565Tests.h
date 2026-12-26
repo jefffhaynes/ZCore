@@ -2,6 +2,9 @@
 
 #include "Rgb565.h"
 
+namespace ZCore
+{
+
 namespace Rgb565Tests
 {
     static_assert(Rgb565().Value == 0, "Default constructor failed");
@@ -41,4 +44,6 @@ namespace Rgb565Tests
 
     static_assert(Rgb565::FromRgb(1, 2, 3) == Rgb565::FromRgb(1, 2, 3)
         && !(Rgb565::FromRgb(255, 0, 0) == Rgb565::FromRgb(0, 0, 255)), "Equality operator failed");
+}
+
 }

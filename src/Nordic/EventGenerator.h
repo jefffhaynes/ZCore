@@ -9,6 +9,8 @@
 #include "EventAddress.h"
 #include <nrfx_egu.h>
 
+namespace ZCore
+{
 
 class EventGenerator
 {
@@ -43,3 +45,5 @@ private:
     static inline const nrfx_egu_t _egu = NRFX_EGU_INSTANCE(0);
 #endif
 };
+
+}

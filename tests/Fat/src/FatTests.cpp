@@ -16,6 +16,8 @@
 #include "Streams/StorageInputStream.h"
 #include "Streams/StorageOutputStream.h"
 
+using namespace ZCore;
+
 namespace
 {
     constexpr StringLiteral File = "/SD:/FILE.BIN";

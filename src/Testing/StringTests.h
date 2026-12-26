@@ -4,6 +4,9 @@
 #include "CoreString.h"
 #include "Array.h"
 
+namespace ZCore
+{
+
 namespace StringTests
 {
     // Equality
@@ -95,4 +98,6 @@ namespace StringLiteralTests
         StringLiteral literal(data);
         return literal == StringLiteral("Hell");
     }(), "Dangerous string failed");
+}
+
 }

@@ -9,6 +9,9 @@
 #include "SpanReader.h"
 #include "SpanWriter.h"
 
+namespace ZCore
+{
+
 // Too weak to sign with, but the WebSocket handshake is built on it.
 class Sha1 : public IHash
 {
@@ -248,4 +251,6 @@ constexpr Array<uint8_t, Sha1::HashLength> Sha1::Compute(Span<const uint8_t> dat
     (void) sha1.IHash::Compute(data, hash);
 
     return hash;
+}
+
 }

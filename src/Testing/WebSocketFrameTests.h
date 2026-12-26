@@ -3,6 +3,9 @@
 #include "WebSocketFrame.h"
 #include "CoreString.h"
 
+namespace ZCore
+{
+
 namespace WebSocketFrameTests
 {
     constexpr uint8_t mask[] = { 0x37, 0xFA, 0x21, 0x3D };
@@ -153,4 +156,6 @@ namespace WebSocketFrameTests
         return String(key.AsSpan()) == String("dGhlIHNhbXBsZSBub25jZQ==")
             && String(accept.AsSpan()) == String("s3pPLMBiTxaQ9kYGzzhZRbK+xOo=");
     }(), "The handshake key or its accept failed");
+}
+
 }

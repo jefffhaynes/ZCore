@@ -3,6 +3,9 @@
 #include <stdint.h>
 #include "IPAddress.h"
 
+namespace ZCore
+{
+
 // The port is in host order.
 struct IPEndPoint
 {
@@ -22,3 +25,5 @@ struct IPEndPoint
         return Address == other.Address && Port == other.Port;
     }
 };
+
+}

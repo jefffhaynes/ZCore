@@ -5,6 +5,8 @@
 #include "Semaphore.h"
 #include "Thread.h"
 
+using namespace ZCore;
+
 namespace
 {
     constexpr uint32_t StackSize = 2048;

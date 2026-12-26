@@ -5,6 +5,8 @@
 #include "WebSocketClient.h"
 #include "WebSocketPeer.h"
 
+using namespace ZCore;
+
 namespace
 {
     constexpr uint16_t Port = 9002;
