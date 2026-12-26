@@ -276,9 +276,26 @@ ZTEST(bluetooth, test_a_forced_update_skips_the_cooldown)
 
     zassert_equal(characteristic.Update(0.5F), ReturnCode::Success);
     zassert_equal(characteristic.Update(0.8F), ReturnCode::Success);
-    zassert_equal(characteristic.Update(0.8F, nullptr, true), ReturnCode::Success);
+    zassert_equal(characteristic.Update(0.8F, UpdateMode::Force), ReturnCode::Success);
     zassert_equal(phone.Notifications, 2);
     zassert_equal(phone.Last, 0.8F);
+
+    zassert_equal(characteristic.Update(0.8F, phone.GetConnection(), UpdateMode::Force), ReturnCode::Success);
+    zassert_equal(phone.Notifications, 2, "sent back to the one it came from");
+}
+
+ZTEST(bluetooth, test_a_bool_still_forces_an_update)
+{
+    auto characteristic = Create();
+
+    zassert_equal(characteristic.Update(0.5F), ReturnCode::Success);
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+    zassert_equal(characteristic.Update(0.8F, nullptr, false), ReturnCode::Success);
+    zassert_equal(phone.Notifications, 1);
+    zassert_equal(characteristic.Update(0.8F, nullptr, true), ReturnCode::Success);
+#pragma GCC diagnostic pop
+    zassert_equal(phone.Notifications, 2);
 }
 
 ZTEST(bluetooth, test_a_change_the_stack_refuses_is_sent_once_it_can_be)
@@ -318,13 +335,13 @@ ZTEST(bluetooth, test_a_change_the_stack_refuses_goes_with_the_next_update)
 {
     auto characteristic = Create();
 
-    for(bool isForced : { false, true })
+    for(auto mode : { UpdateMode::Throttled, UpdateMode::Force })
     {
         phone.Notifications = 0;
         phone.Error = -ENOMEM;
-        float value = isForced ? 0.3F : 0.8F;
+        float value = mode == UpdateMode::Force ? 0.3F : 0.8F;
 
-        zassert_equal(characteristic.Update(value, nullptr, isForced), ReturnCode::Success,
+        zassert_equal(characteristic.Update(value, mode), ReturnCode::Success,
             "stopped its caller over a notification");
         zassert_equal(ReadBack(characteristic), value);
 

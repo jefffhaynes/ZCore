@@ -130,7 +130,7 @@ exception would, in plain sight:
 ReturnCode MeasureSupply(Adc& adc, Voltage& supply)
 {
     Voltage divided;
-    CHECK_RETURN_CODE(adc.Sample(divided));
+    CHECK_RETURN_CODE(adc.SampleVoltage(divided));
 
     supply = divided * 2;
 
@@ -282,9 +282,9 @@ public:
 
 After `AppSettings::Load()`, `Brightness.Get()` is the stored value, or the default if there's none.
 A setting that isn't in the list is never loaded. `Set` saves a new value, held within the range. For
-one that changes often, make the `Setting` with `true` as its last argument, and it's saved every few
-seconds instead of each time. A struct of up to 252 bytes can be a setting too, and is saved whole or
-not at all.
+one that changes often, make the `Setting` with `SaveMode::Throttled` as its last argument, and it's
+saved every few seconds instead of each time. A struct of up to 252 bytes can be a setting too, and is
+saved whole or not at all.
 
 This uses Zephyr's settings, so it needs `CONFIG_SETTINGS` and a place to keep them, such as
 `CONFIG_SETTINGS_NVS`.

@@ -6,6 +6,7 @@
 #include "CriticalSection.h"
 #include "Lock.h"
 #include "Mutex.h"
+#include "SaveMode.h"
 #include "TimeSpan.h"
 #include <algorithm>
 #include <zephyr/settings/settings.h>
@@ -35,8 +36,18 @@ protected:
 
     static constexpr uint32_t ShortValueLength = 64;
 
-    constexpr SettingBase(StringLiteral key, bool throttle) : _key(key), _throttle(throttle)
+    constexpr SettingBase(StringLiteral key, SaveMode saveMode) : _key(key), _throttle(saveMode == SaveMode::Throttled)
     {
+    }
+
+    [[deprecated("Pass a SaveMode.")]]
+    constexpr SettingBase(StringLiteral key, bool throttle) : SettingBase(key, ToSaveMode(throttle))
+    {
+    }
+
+    static constexpr SaveMode ToSaveMode(bool throttle)
+    {
+        return throttle ? SaveMode::Throttled : SaveMode::Immediate;
     }
 
     // Called after a value has been loaded from storage into GetValuePointer().

@@ -110,11 +110,11 @@ ZTEST(adc, test_a_sample_is_the_pins_voltage)
 
         zassert_equal(adc_emul_const_value_set(emulator, supply.channel_id, millivolts), 0);
 
-        zassert_equal(adc.Sample(voltage), ReturnCode::Success);
+        zassert_equal(adc.SampleVoltage(voltage), ReturnCode::Success);
         zassert_true(IsNear(voltage.ToVolts() * 1000, millivolts, 1.5F), "read %f V from %u mV",
             (double) voltage.ToVolts(), millivolts);
 
-        zassert_equal(adc.Sample(value), ReturnCode::Success);
+        zassert_equal(adc.SampleRatio(value), ReturnCode::Success);
         zassert_true(IsNear(value, millivolts / 1800.0F, 0.001F), "read %f of full scale from %u mV", (double) value,
             millivolts);
     }
@@ -128,10 +128,10 @@ ZTEST(adc, test_a_voltage_above_full_scale_reads_as_full_scale)
 
     zassert_equal(adc_emul_const_value_set(emulator, supply.channel_id, 3000), 0);
 
-    zassert_equal(adc.Sample(voltage), ReturnCode::Success);
+    zassert_equal(adc.SampleVoltage(voltage), ReturnCode::Success);
     zassert_true(IsNear(voltage.ToVolts(), 1.8F, 0.0015F), "%f V", (double) voltage.ToVolts());
 
-    zassert_equal(adc.Sample(value), ReturnCode::Success);
+    zassert_equal(adc.SampleRatio(value), ReturnCode::Success);
     zassert_true(value <= 1);
     zassert_true(IsNear(value, 1, 0.001F));
 }
@@ -145,7 +145,7 @@ ZTEST(adc, test_a_raw_sample_is_what_was_converted)
         int16_t sample = -1;
 
         zassert_equal(adc_emul_const_raw_value_set(emulator, internal.channel_id, raw), 0);
-        zassert_equal(adc.Sample(sample), ReturnCode::Success);
+        zassert_equal(adc.SampleRaw(sample), ReturnCode::Success);
         zassert_equal(sample, raw);
     }
 }
@@ -161,11 +161,11 @@ ZTEST(adc, test_the_upper_half_of_16_bits_is_not_negative)
 
         zassert_equal(adc_emul_const_value_set(emulator, wide.channel_id, millivolts), 0);
 
-        zassert_equal(adc.Sample(voltage), ReturnCode::Success);
+        zassert_equal(adc.SampleVoltage(voltage), ReturnCode::Success);
         zassert_true(IsNear(voltage.ToVolts() * 1000, millivolts, 1.5F), "read %f V from %u mV",
             (double) voltage.ToVolts(), millivolts);
 
-        zassert_equal(adc.Sample(value), ReturnCode::Success);
+        zassert_equal(adc.SampleRatio(value), ReturnCode::Success);
         zassert_true(IsNear(value, millivolts / 3300.0F, 0.001F), "read %f of full scale from %u mV", (double) value,
             millivolts);
     }
@@ -178,18 +178,18 @@ ZTEST(adc, test_a_raw_sample_of_16_bits_is_unsigned_unless_differential)
 
     Adc singleEnded(OnConverter(16, false));
     converter.Sample = static_cast<int16_t>(50000);
-    zassert_equal(singleEnded.Sample(wideSample), ReturnCode::Success);
+    zassert_equal(singleEnded.SampleRaw(wideSample), ReturnCode::Success);
     zassert_equal(wideSample, 50000);
-    zassert_equal(singleEnded.Sample(sample), ReturnCode::OutOfRange, "gave %d", sample);
+    zassert_equal(singleEnded.SampleRaw(sample), ReturnCode::OutOfRange, "gave %d", sample);
     zassert_equal(sample, 123);
 
     converter.Sample = INT16_MAX;
-    zassert_equal(singleEnded.Sample(sample), ReturnCode::Success);
+    zassert_equal(singleEnded.SampleRaw(sample), ReturnCode::Success);
     zassert_equal(sample, INT16_MAX);
 
     Adc differential(OnConverter(16, true));
     converter.Sample = -20000;
-    zassert_equal(differential.Sample(sample), ReturnCode::Success);
+    zassert_equal(differential.SampleRaw(sample), ReturnCode::Success);
     zassert_equal(sample, -20000);
 }
 
@@ -199,7 +199,7 @@ ZTEST(adc, test_a_differential_sample_can_be_negative)
     Voltage voltage;
 
     converter.Sample = -16384;
-    zassert_equal(adc.Sample(voltage), ReturnCode::Success);
+    zassert_equal(adc.SampleVoltage(voltage), ReturnCode::Success);
     zassert_true(IsNear(voltage.ToVolts(), -0.5F, 0.0015F), "%f V", (double) voltage.ToVolts());
 }
 
@@ -211,14 +211,39 @@ ZTEST(adc, test_a_single_ended_sample_a_little_below_zero_stays_there)
     float value = -1;
 
     converter.Sample = -41;
-    zassert_equal(adc.Sample(sample), ReturnCode::Success);
+    zassert_equal(adc.SampleRaw(sample), ReturnCode::Success);
     zassert_equal(sample, -41);
 
-    zassert_equal(adc.Sample(voltage), ReturnCode::Success);
+    zassert_equal(adc.SampleVoltage(voltage), ReturnCode::Success);
     zassert_true(IsNear(voltage.ToVolts(), -0.01F, 0.0015F), "%f V", (double) voltage.ToVolts());
 
-    zassert_equal(adc.Sample(value), ReturnCode::Success);
+    zassert_equal(adc.SampleRatio(value), ReturnCode::Success);
     zassert_equal(value, 0);
+}
+
+ZTEST(adc, test_the_older_name_samples_what_its_argument_asks_for)
+{
+    Adc adc(OnConverter(12, false));
+    IAdc& base = adc;
+    int32_t wideSample = 0;
+    int16_t sample = 0;
+    Voltage voltage;
+    float value = 0;
+
+    converter.Sample = 2048;
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+    zassert_equal(adc.Sample(wideSample), ReturnCode::Success);
+    zassert_equal(base.Sample(sample), ReturnCode::Success);
+    zassert_equal(base.Sample(voltage), ReturnCode::Success);
+    zassert_equal(base.Sample(value), ReturnCode::Success);
+    zassert_equal(adc.Sample(value), ReturnCode::Success);
+#pragma GCC diagnostic pop
+
+    zassert_equal(wideSample, 2048);
+    zassert_equal(sample, 2048);
+    zassert_true(voltage > Voltage::Zero());
+    zassert_true(IsNear(value, 0.5F, 0.001F));
 }
 
 ZTEST(adc, test_a_read_that_fails_is_an_error_and_leaves_the_value)
@@ -229,9 +254,9 @@ ZTEST(adc, test_a_read_that_fails_is_an_error_and_leaves_the_value)
     int16_t sample = 5;
 
     converter.ReadError = -EIO;
-    zassert_equal(adc.Sample(voltage), ReturnCode::IoError);
-    zassert_equal(adc.Sample(value), ReturnCode::IoError);
-    zassert_equal(adc.Sample(sample), ReturnCode::IoError);
+    zassert_equal(adc.SampleVoltage(voltage), ReturnCode::IoError);
+    zassert_equal(adc.SampleRatio(value), ReturnCode::IoError);
+    zassert_equal(adc.SampleRaw(sample), ReturnCode::IoError);
 
     zassert_true(voltage == Voltage::FromVolts(5));
     zassert_equal(value, 5);
@@ -244,12 +269,12 @@ ZTEST(adc, test_a_channel_is_set_up_once_and_again_after_an_error)
     Voltage voltage;
 
     converter.SetupError = -EIO;
-    zassert_equal(adc.Sample(voltage), ReturnCode::IoError);
+    zassert_equal(adc.SampleVoltage(voltage), ReturnCode::IoError);
     zassert_equal(converter.Reads, 0, "read a channel that isn't set up");
 
     converter.SetupError = 0;
-    zassert_equal(adc.Sample(voltage), ReturnCode::Success);
-    zassert_equal(adc.Sample(voltage), ReturnCode::Success);
+    zassert_equal(adc.SampleVoltage(voltage), ReturnCode::Success);
+    zassert_equal(adc.SampleVoltage(voltage), ReturnCode::Success);
     zassert_equal(converter.Setups, 2);
     zassert_equal(converter.Reads, 2);
 }

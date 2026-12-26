@@ -3,6 +3,7 @@
 #include <zephyr/net/net_if.h>
 #include "NetworkHelper.h"
 #include "Clock.h"
+#include "LinkLocalAddress.h"
 #include "ReturnCode.h"
 #include "Span.h"
 
@@ -168,7 +169,7 @@ public:
     // The one that CONFIG_NET_IPV4_AUTO made up (169.254.x.x) if there's no other.
     bool TryGetAddress(IPAddress& address) const
     {
-        return TryGetAddress(address, true);
+        return TryGetAddress(address, LinkLocalAddress::Accept);
     }
 
     ReturnCode GetAddress(IPAddress& address) const
@@ -176,12 +177,13 @@ public:
         return TryGetAddress(address) ? ReturnCode::Success : ReturnCode::NotFound;
     }
 
-    // Holds out for more than a 169.254 address unless `acceptsLinkLocal`, as DHCP may take longer than making one up.
-    ReturnCode WaitForAddress(IPAddress& address, TimeSpan timeout, bool acceptsLinkLocal = false) const
+    // Holds out for more than a 169.254 address unless told to accept one, as DHCP may take longer than making one up.
+    ReturnCode WaitForAddress(IPAddress& address, TimeSpan timeout,
+        LinkLocalAddress linkLocal = LinkLocalAddress::Ignore) const
     {
         auto start = Clock::GetUptime();
 
-        while(!IsUp() || !TryGetAddress(address, acceptsLinkLocal))
+        while(!IsUp() || !TryGetAddress(address, linkLocal))
         {
             if(Clock::GetUptime() - start > timeout)
             {
@@ -194,16 +196,22 @@ public:
         return ReturnCode::Success;
     }
 
+    [[deprecated("Pass a LinkLocalAddress, or nothing to ignore one.")]]
+    ReturnCode WaitForAddress(IPAddress& address, TimeSpan timeout, bool acceptsLinkLocal) const
+    {
+        return WaitForAddress(address, timeout, acceptsLinkLocal ? LinkLocalAddress::Accept : LinkLocalAddress::Ignore);
+    }
+
 private:
     static constexpr TimeSpan PollInterval = TimeSpan::FromMilliseconds(20);
 
     struct net_if* _interface;
 
-    bool TryGetAddress(IPAddress& address, bool acceptsLinkLocal) const
+    bool TryGetAddress(IPAddress& address, LinkLocalAddress linkLocal) const
     {
         auto* native = net_if_ipv4_get_global_addr(_interface, NET_ADDR_PREFERRED);
 
-        if(native == nullptr && acceptsLinkLocal)
+        if(native == nullptr && linkLocal == LinkLocalAddress::Accept)
         {
             native = net_if_ipv4_get_ll(_interface, NET_ADDR_PREFERRED);
         }

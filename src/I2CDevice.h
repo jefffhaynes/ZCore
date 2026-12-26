@@ -5,6 +5,7 @@
 #include "MemoryMarshal.h"
 #include "ErrorConverter.h"
 #include "I2CRegisterWidth.h"
+#include "I2CStop.h"
 #include "SpanWriter.h"
 
 #include <zephyr/drivers/i2c.h>
@@ -17,10 +18,10 @@ public:
     {
     }
 
-    // Without `stop`, NotSupported unless CONFIG_I2C_ALLOW_NO_STOP_TRANSACTIONS is on: Zephyr would add one.
-    ReturnCode Read(Span<uint8_t> buffer, bool stop = true) const
+    // With I2CStop::Omit, NotSupported unless CONFIG_I2C_ALLOW_NO_STOP_TRANSACTIONS is on: Zephyr would add one.
+    ReturnCode Read(Span<uint8_t> buffer, I2CStop stop = I2CStop::Send) const
     {
-        if(!stop && !CanOmitStop)
+        if(stop == I2CStop::Omit && !CanOmitStop)
         {
             return ReturnCode::NotSupported;
         }
@@ -31,7 +32,7 @@ public:
         msg.len = buffer.GetLength();
         msg.flags = I2C_MSG_READ;
 
-        if(stop)
+        if(stop == I2CStop::Send)
         {
             msg.flags |= I2C_MSG_STOP;
         }
@@ -40,9 +41,9 @@ public:
         return ErrorConverter::Convert(err);
     }
 
-    ReturnCode Write(Span<const uint8_t> buffer, bool stop = true) const
+    ReturnCode Write(Span<const uint8_t> buffer, I2CStop stop = I2CStop::Send) const
     {
-        if(!stop && !CanOmitStop)
+        if(stop == I2CStop::Omit && !CanOmitStop)
         {
             return ReturnCode::NotSupported;
         }
@@ -53,13 +54,25 @@ public:
         msg.len = buffer.GetLength();
         msg.flags = I2C_MSG_WRITE;
 
-        if(stop)
+        if(stop == I2CStop::Send)
         {
             msg.flags |= I2C_MSG_STOP;
         }
 
         auto err = i2c_transfer(GetDevice(), &msg, 1, _address);
         return ErrorConverter::Convert(err);
+    }
+
+    [[deprecated("Pass an I2CStop, or nothing to end with a stop.")]]
+    ReturnCode Read(Span<uint8_t> buffer, bool stop) const
+    {
+        return Read(buffer, stop ? I2CStop::Send : I2CStop::Omit);
+    }
+
+    [[deprecated("Pass an I2CStop, or nothing to end with a stop.")]]
+    ReturnCode Write(Span<const uint8_t> buffer, bool stop) const
+    {
+        return Write(buffer, stop ? I2CStop::Send : I2CStop::Omit);
     }
 
     // Here and below, InvalidArgument for a register whose address is too long for the device.

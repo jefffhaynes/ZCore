@@ -10,6 +10,7 @@
 #include "BluetoothLEConnections.h"
 #include "Nullable.h"
 #include "Timer.h"
+#include "UpdateMode.h"
 
 #include <algorithm>
 #include <concepts>
@@ -78,7 +79,7 @@ protected:
         return ReturnCode::Success;
     }
 
-    ReturnCode Notify(Span<const uint8_t> data, void* originator, bool force = false)
+    ReturnCode Notify(Span<const uint8_t> data, void* originator, UpdateMode mode = UpdateMode::Throttled)
     {
         _isDelivered = false;
         _notifyCount++;
@@ -108,7 +109,7 @@ protected:
 
         auto cooldown = _lastUpdate + _updateCooldown - Clock::GetUptime();
 
-        if(!force && cooldown > TimeSpan::Zero())
+        if(mode != UpdateMode::Force && cooldown > TimeSpan::Zero())
         {
             return HasSubscriber() ? ResendAfter(cooldown, originator) : ReturnCode::Success;
         }
@@ -135,6 +136,12 @@ protected:
         _lastUpdate = Clock::GetUptime();
 
         return isRefused ? ResendAfter(DefaultUpdateCooldown, originator) : ReturnCode::Success;
+    }
+
+    [[deprecated("Pass UpdateMode::Force in place of true, or nothing in place of false.")]]
+    ReturnCode Notify(Span<const uint8_t> data, void* originator, bool force)
+    {
+        return Notify(data, originator, force ? UpdateMode::Force : UpdateMode::Throttled);
     }
 
 private:
@@ -240,7 +247,7 @@ public:
         // For the other clients, unless a handler has done it.
         if (GetNotifyCount() == notifyCount)
         {
-            rc = Send(latest, (void*) connection, false);
+            rc = Send(latest, (void*) connection, UpdateMode::Throttled);
             Debug::WriteIfError(rc);
         }
 
@@ -267,9 +274,9 @@ protected:
     virtual ReturnCode GetValue(Nullable<TValue>& value) = 0;
     virtual ReturnCode SetValue(TValue value) = 0;
 
-    virtual ReturnCode Send(TValue value, void* originator, bool force)
+    virtual ReturnCode Send(TValue value, void* originator, UpdateMode mode)
     {
-        return Notify(value, originator, force);
+        return Notify(value, originator, mode);
     }
 
     ReturnCode Resend(void* originator) override
@@ -278,7 +285,7 @@ protected:
         auto rc = GetValue(value);
         CHECK_RETURN_CODE(rc);
 
-        return value.HasValue() ? Send(value.GetValue(), originator, true) : ReturnCode::Success;
+        return value.HasValue() ? Send(value.GetValue(), originator, UpdateMode::Force) : ReturnCode::Success;
     }
 
     static constexpr ReturnCode CopyExact(Span<const uint8_t> data, Span<uint8_t> valueData)
@@ -291,10 +298,16 @@ protected:
         return data.CopyTo(valueData);
     }
 
-    ReturnCode Notify(TValue value, void* connection, bool force = false)
+    ReturnCode Notify(TValue value, void* connection, UpdateMode mode = UpdateMode::Throttled)
     {
         auto data = Codec::Encode(value);
-        return BluetoothLECharacteristicBase::Notify(MemoryMarshal::AsConstBytes(data), connection, force);
+        return BluetoothLECharacteristicBase::Notify(MemoryMarshal::AsConstBytes(data), connection, mode);
+    }
+
+    [[deprecated("Pass UpdateMode::Force in place of true, or nothing in place of false.")]]
+    ReturnCode Notify(TValue value, void* connection, bool force)
+    {
+        return Notify(value, connection, force ? UpdateMode::Force : UpdateMode::Throttled);
     }
 
     static ReturnCode Convert(Span<const uint8_t> data, TValue& value)
@@ -326,24 +339,35 @@ public:
     }
 
     // A change within the cooldown, or that the stack refuses, is sent once it can be, unless there's a newer one by
-    // then. `force` skips the cooldown, and sends an unchanged value too.
-    ReturnCode Update(TValue value, void* originator = nullptr, bool force = false)
+    // then.
+    ReturnCode Update(TValue value, void* originator = nullptr, UpdateMode mode = UpdateMode::Throttled)
     {
         auto rc = SetValue(value);
         CHECK_RETURN_CODE(rc);
 
-        if (!force && this->IsDelivered() && IsNear(value, _sent))
+        if (mode != UpdateMode::Force && this->IsDelivered() && IsNear(value, _sent))
         {
             return ReturnCode::Success;
         }
 
-        return Send(value, originator, force);
+        return Send(value, originator, mode);
+    }
+
+    ReturnCode Update(TValue value, UpdateMode mode)
+    {
+        return Update(value, nullptr, mode);
+    }
+
+    [[deprecated("Pass UpdateMode::Force in place of true, or nothing in place of false.")]]
+    ReturnCode Update(TValue value, void* originator, bool force)
+    {
+        return Update(value, originator, force ? UpdateMode::Force : UpdateMode::Throttled);
     }
 
 protected:
-    ReturnCode Send(TValue value, void* originator, bool force) override
+    ReturnCode Send(TValue value, void* originator, UpdateMode mode) override
     {
-        auto rc = BluetoothLEValueCharacteristic<TValue>::Notify(value, originator, force);
+        auto rc = BluetoothLEValueCharacteristic<TValue>::Notify(value, originator, mode);
         CHECK_RETURN_CODE(rc);
 
         if (this->IsDelivered())
