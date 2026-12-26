@@ -25,7 +25,8 @@ if(NOT CONFIG_BT)
 endif()
 
 if(NOT CONFIG_HAS_NRFX)
-    list(REMOVE_ITEM HEADERS UserRegisters.h)
+    list(REMOVE_ITEM HEADERS DelayLine.h EventGenerator.h GpioTask.h Interconnect.h Oscillator.h Saadc.h
+        UserRegisters.h)
 endif()
 
 if(NOT CONFIG_NET_SOCKETS_SOCKOPT_TLS)
