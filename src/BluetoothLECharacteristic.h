@@ -6,21 +6,14 @@
 #include "CriticalSection.h"
 #include "CoreString.h"
 #include "EventHandler.h"
+#include "BluetoothLECodec.h"
 #include "BluetoothLEConnections.h"
-#include "Temperature.h"
-#include "Power.h"
-#include "Illuminance.h"
-#include "SignalStrength.h"
-#include "Angle.h"
 #include "Nullable.h"
 #include "Timer.h"
 
-// The app's own, if it has one.
-#if __has_include("ImageManager.h")
-#include "ImageManager.h"
-#endif
-
 #include <algorithm>
+#include <concepts>
+#include <utility>
 #include <zephyr/bluetooth/bluetooth.h>
 #include <zephyr/bluetooth/uuid.h>
 #include <zephyr/bluetooth/gatt.h>
@@ -29,6 +22,7 @@ class BluetoothLECharacteristicBase
 {
 public:
     typedef bt_gatt_attr* (*FindAttributeCallback)(const bt_uuid_128& uuid);
+    typedef bool (*IsSuspendedCallback)();
 
     static constexpr TimeSpan DefaultUpdateCooldown = TimeSpan::FromMilliseconds(50);
 
@@ -44,9 +38,11 @@ public:
     BluetoothLECharacteristicBase(BluetoothLECharacteristicBase&&) = delete;
     BluetoothLECharacteristicBase& operator=(BluetoothLECharacteristicBase&&) = delete;
 
-    static void SetFindAttributeCallback(FindAttributeCallback callback)
+    // Notifications wait while isSuspended returns true, as during a firmware update. It can be null.
+    static void SetCallbacks(FindAttributeCallback findAttribute, IsSuspendedCallback isSuspended)
     {
-        _findAttributeCallback = callback;
+        _findAttributeCallback = findAttribute;
+        _isSuspendedCallback = isSuspended;
     }
 
     virtual ReturnCode Read(Span<uint8_t> data, uint32_t& read, uint16_t offset) = 0;
@@ -105,9 +101,9 @@ protected:
             }
         }
 
-        if (IsUpdatingFirmware())
+        if (_isSuspendedCallback != nullptr && _isSuspendedCallback())
         {
-            return HasSubscriber() ? ResendAfter(FirmwareUpdateRetry, originator) : ReturnCode::Success;
+            return HasSubscriber() ? ResendAfter(SuspendedRetry, originator) : ReturnCode::Success;
         }
 
         auto cooldown = _lastUpdate + _updateCooldown - Clock::GetUptime();
@@ -142,9 +138,10 @@ protected:
     }
 
 private:
-    static constexpr TimeSpan FirmwareUpdateRetry = TimeSpan::FromSeconds(1);
+    static constexpr TimeSpan SuspendedRetry = TimeSpan::FromSeconds(1);
 
     static FindAttributeCallback _findAttributeCallback;
+    static IsSuspendedCallback _isSuspendedCallback;
 
     bt_uuid_128& _uuid;
     TimeSpan _updateCooldown;
@@ -179,15 +176,6 @@ private:
             [this](auto* connection) { return IsSubscribed(connection); });
     }
 
-    static bool IsUpdatingFirmware()
-    {
-#if __has_include("ImageManager.h")
-        return ImageManager::IsUpdating();
-#else
-        return false;
-#endif
-    }
-
     bt_gatt_attr* GetAttribute()
     {
         if (_findAttributeCallback == nullptr)
@@ -215,16 +203,13 @@ private:
 };
 
 inline BluetoothLECharacteristicBase::FindAttributeCallback BluetoothLECharacteristicBase::_findAttributeCallback = nullptr;
+inline BluetoothLECharacteristicBase::IsSuspendedCallback BluetoothLECharacteristicBase::_isSuspendedCallback = nullptr;
 
 template<typename TValue>
 class BluetoothLEValueCharacteristic : public BluetoothLECharacteristicBase
 {
-    typedef float TTemperature;
-    typedef float TPower;
-    typedef float TIlluminance;
-    typedef float TSignalStrength;
-    typedef float TAngle;
-    typedef uint32_t TTime;
+    typedef BluetoothLECodec<TValue> Codec;
+    typedef decltype(Codec::Encode(std::declval<TValue>())) TData;
 
 public:
     BluetoothLEValueCharacteristic(bt_uuid_128& uuid, TimeSpan updateCooldown = DefaultUpdateCooldown) : 
@@ -306,222 +291,26 @@ protected:
         return data.CopyTo(valueData);
     }
 
-
-    ReturnCode Notify(float value, void* connection, bool force = false)
+    ReturnCode Notify(TValue value, void* connection, bool force = false)
     {
-        auto data = MemoryMarshal::AsConstBytes(value);
-        return BluetoothLECharacteristicBase::Notify(data, connection, force);
+        auto data = Codec::Encode(value);
+        return BluetoothLECharacteristicBase::Notify(MemoryMarshal::AsConstBytes(data), connection, force);
     }
 
-    ReturnCode Notify(bool value, void* connection, bool force = false)
+    static ReturnCode Convert(Span<const uint8_t> data, TValue& value)
     {
-        auto data = MemoryMarshal::AsConstBytes(value);
-        return BluetoothLECharacteristicBase::Notify(data, connection, force);
-    }
-
-    ReturnCode Notify(uint32_t value, void* connection, bool force = false)
-    {
-        auto data = MemoryMarshal::AsConstBytes(value);
-        return BluetoothLECharacteristicBase::Notify(data, connection, force);
-    }
-
-    ReturnCode Notify(Power value, void* connection, bool force = false)
-    {
-        auto watts = (TPower) value.ToWatts();
-        auto data = MemoryMarshal::AsConstBytes(watts);
-        return BluetoothLECharacteristicBase::Notify(data, connection, force);
-    }
-
-    ReturnCode Notify(TimeSpan value, void* connection, bool force = false)
-    {
-	    auto seconds = (TTime) value.ToSeconds();
-        auto data = MemoryMarshal::AsConstBytes(seconds);
-        return BluetoothLECharacteristicBase::Notify(data, connection, force);
-    }
-
-    ReturnCode Notify(Angle value, void* connection, bool force = false)
-    {
-        auto degrees = value.ToDegrees();
-        auto data = MemoryMarshal::AsConstBytes(degrees);
-        return BluetoothLECharacteristicBase::Notify(data, connection, force);
-    }
-
-    ReturnCode Notify(Temperature value, void* connection, bool force = false)
-    {
-        auto celcius = (TTemperature) value.ToCelsius();
-        auto data = MemoryMarshal::AsConstBytes(celcius);
-        return BluetoothLECharacteristicBase::Notify(data, connection, force);
-    }
-    
-    ReturnCode Notify(SignalStrength value, void* connection, bool force = false)
-    {
-        auto db = (TSignalStrength) value.ToDecibels();
-        auto data = MemoryMarshal::AsConstBytes(db);
-        return BluetoothLECharacteristicBase::Notify(data, connection, force);
-    }
-
-    ReturnCode Notify(Illuminance value, void* connection, bool force = false)
-    {
-        auto lux = (TIlluminance) value.ToLux();
-        auto data = MemoryMarshal::AsConstBytes(lux);
-        return BluetoothLECharacteristicBase::Notify(data, connection, force);
-    }
-
-    static constexpr ReturnCode Convert(Span<const uint8_t> data, float& value)
-    {
-        auto valueData = MemoryMarshal::AsBytes(value);
-        return CopyExact(data, valueData);
-    }
-
-    static constexpr ReturnCode Convert(Span<const uint8_t> data, uint32_t& value)
-    {
-        auto valueData = MemoryMarshal::AsBytes(value);
-        return CopyExact(data, valueData);
-    }
-    
-    static constexpr ReturnCode Convert(Span<const uint8_t> data, bool& value)
-    {
-        // Copied straight into a bool, a client's 0x02 would be neither true nor false.
-        uint8_t byte = 0;
-        auto valueData = MemoryMarshal::AsBytes(byte);
-        auto rc = CopyExact(data, valueData);
+        TData encoded = {};
+        auto rc = CopyExact(data, MemoryMarshal::AsBytes(encoded));
         CHECK_RETURN_CODE(rc);
 
-        value = byte != 0;
-
-        return ReturnCode::Success;
+        Nullable<TValue> decoded = Codec::Decode(encoded);
+        return decoded.TryGetValue(value) ? ReturnCode::Success : ReturnCode::InvalidData;
     }
 
-    static constexpr ReturnCode Convert(Span<const uint8_t> data, Power& value)
+    static ReturnCode ConvertBack(TValue value, Span<uint8_t> data, uint32_t& read, uint16_t offset)
     {
-        TPower watts = 0;
-        auto valueData = MemoryMarshal::AsBytes(watts);
-        auto rc = CopyExact(data, valueData);
-        CHECK_RETURN_CODE(rc);
-
-        value = Power::FromWatts(watts);
-
-        return ReturnCode::Success;
-    }
-
-    static constexpr ReturnCode Convert(Span<const uint8_t> data, Illuminance& value)
-    {
-        TIlluminance lux = 0;
-        auto valueData = MemoryMarshal::AsBytes(lux);
-        auto rc = CopyExact(data, valueData);
-        CHECK_RETURN_CODE(rc);
-
-        value = Illuminance::FromLux(lux);
-
-        return ReturnCode::Success;
-    }
-
-    static constexpr ReturnCode Convert(Span<const uint8_t> data, Temperature& value)
-    {
-        TTemperature celsius = 0;
-        auto valueData = MemoryMarshal::AsBytes(celsius);
-        auto rc = CopyExact(data, valueData);
-        CHECK_RETURN_CODE(rc);
-
-        value = Temperature::FromCelsius(celsius);
-
-        return ReturnCode::Success;
-    }
-    
-    static constexpr ReturnCode Convert(Span<const uint8_t> data, SignalStrength& value)
-    {
-        TSignalStrength db = 0;
-        auto valueData = MemoryMarshal::AsBytes(db);
-        auto rc = CopyExact(data, valueData);
-        CHECK_RETURN_CODE(rc);
-
-        value = SignalStrength::FromDecibels(db);
-
-        return ReturnCode::Success;
-    }
-
-    static constexpr ReturnCode Convert(Span<const uint8_t> data, TimeSpan& value)
-    {
-        TTime seconds = 0;
-        auto valueData = MemoryMarshal::AsBytes(seconds);
-        auto rc = CopyExact(data, valueData);
-        CHECK_RETURN_CODE(rc);
-
-        value = TimeSpan::FromSeconds(seconds);
-
-        return ReturnCode::Success;
-    }
-
-    static constexpr ReturnCode Convert(Span<const uint8_t> data, Angle& value)
-    {
-        TAngle degrees = 0;
-        auto valueData = MemoryMarshal::AsBytes(degrees);
-        auto rc = CopyExact(data, valueData);
-        CHECK_RETURN_CODE(rc);
-
-        value = Angle::FromDegrees(degrees);
-
-        return ReturnCode::Success;
-    }
-
-    static ReturnCode ConvertBack(float value, Span<uint8_t> data, uint32_t& read, uint16_t offset)
-    {
-        auto valueData = MemoryMarshal::AsConstBytes(value);
-        return BluetoothLECharacteristicBase::ReadData(valueData, data, read, offset);
-    }
-
-    static ReturnCode ConvertBack(uint32_t value, Span<uint8_t> data, uint32_t& read, uint16_t offset)
-    {
-        auto valueData = MemoryMarshal::AsConstBytes(value);
-        return BluetoothLECharacteristicBase::ReadData(valueData, data, read, offset);
-    }
-
-    static ReturnCode ConvertBack(bool value, Span<uint8_t> data, uint32_t& read, uint16_t offset)
-    {
-        auto valueData = MemoryMarshal::AsConstBytes(value);
-        return BluetoothLECharacteristicBase::ReadData(valueData, data, read, offset);
-    }
-    
-    static ReturnCode ConvertBack(Temperature value, Span<uint8_t> data, uint32_t& read, uint16_t offset)
-    {
-        auto celsius = (TTemperature) value.ToCelsius();
-        auto valueData = MemoryMarshal::AsConstBytes(celsius);
-        return BluetoothLECharacteristicBase::ReadData(valueData, data, read, offset);
-    }
-
-    static ReturnCode ConvertBack(Power value, Span<uint8_t> data, uint32_t& read, uint16_t offset)
-    {
-        auto watts = (TPower) value.ToWatts();
-        auto valueData = MemoryMarshal::AsConstBytes(watts);
-        return BluetoothLECharacteristicBase::ReadData(valueData, data, read, offset);
-    }
-    
-    static ReturnCode ConvertBack(SignalStrength value, Span<uint8_t> data, uint32_t& read, uint16_t offset)
-    {
-        auto db = (TSignalStrength) value.ToDecibels();
-        auto valueData = MemoryMarshal::AsConstBytes(db);
-        return BluetoothLECharacteristicBase::ReadData(valueData, data, read, offset);
-    }
-
-    static ReturnCode ConvertBack(Illuminance value, Span<uint8_t> data, uint32_t& read, uint16_t offset)
-    {
-        auto lux = (TIlluminance) value.ToLux();
-        auto valueData = MemoryMarshal::AsConstBytes(lux);
-        return BluetoothLECharacteristicBase::ReadData(valueData, data, read, offset);
-    }
-    
-    static ReturnCode ConvertBack(TimeSpan value, Span<uint8_t> data, uint32_t& read, uint16_t offset)
-    {
-        auto seconds = (TTime) value.ToSeconds();
-        auto valueData = MemoryMarshal::AsConstBytes(seconds);
-        return BluetoothLECharacteristicBase::ReadData(valueData, data, read, offset);
-    }
-    
-    static ReturnCode ConvertBack(Angle value, Span<uint8_t> data, uint32_t& read, uint16_t offset)
-    {
-        auto degrees = (TAngle) value.ToDegrees();
-        auto valueData = MemoryMarshal::AsConstBytes(degrees);
-        return BluetoothLECharacteristicBase::ReadData(valueData, data, read, offset);
+        auto encoded = Codec::Encode(value);
+        return BluetoothLECharacteristicBase::ReadData(MemoryMarshal::AsConstBytes(encoded), data, read, offset);
     }
 };
 
@@ -589,7 +378,7 @@ private:
 
     constexpr bool IsNear(TValue first, TValue second) const
     {
-        if constexpr(std::is_same_v<TValue, bool>)
+        if constexpr(std::is_same_v<TValue, bool> || !requires { first + second; })
         {
             return first == second;
         }
@@ -614,36 +403,55 @@ public:
     {
     }
 
+    // For a Setting<TValue>. What a client writes is saved, limited to the setting's range.
+    template<typename TSetting>
+        requires requires(TSetting& setting, TValue value)
+        {
+            { setting.Get() } -> std::same_as<TValue>;
+            { setting.Set(value) } -> std::same_as<ReturnCode>;
+        }
+    BluetoothLESettingCharacteristic(bt_uuid_128& uuid, TSetting& setting,
+        TimeSpan updateCooldown = BluetoothLECharacteristicBase::DefaultUpdateCooldown) :
+            BluetoothLEValueCharacteristic<TValue>(uuid, updateCooldown), _setting(&setting),
+            _getSetting([](void* source) { return static_cast<TSetting*>(source)->Get(); }),
+            _setSetting([](void* target, TValue value) { return static_cast<TSetting*>(target)->Set(value); })
+    {
+    }
+
     ReturnCode TriggerUpdate(void* connection = nullptr)
     {
-        TValue value = _getter();
-        return BluetoothLEValueCharacteristic<TValue>::Notify(value, connection);
+        return BluetoothLEValueCharacteristic<TValue>::Notify(Get(), connection);
     }
 
 protected:
     ReturnCode GetValue(Nullable<TValue>& value) override
     {
-        value = _getter();
+        value = Get();
         return ReturnCode::Success;
     }
 
     ReturnCode SetValue(TValue value) override
     {
-        if(_setter == nullptr)
+        if(_setting != nullptr)
         {
-            return ReturnCode::NotSupported;
+            return _setSetting(_setting, value);
         }
 
-        return _setter(value);
+        return _setter != nullptr ? _setter(value) : ReturnCode::NotSupported;
     }
 
 private:
-    SettingGetter _getter;
-    SettingSetter _setter;
+    SettingGetter _getter = nullptr;
+    SettingSetter _setter = nullptr;
 
-    ReturnCode Notify(TValue value)
+    // Its type is known only to the constructor, so that an app without settings doesn't need storage for them.
+    void* _setting = nullptr;
+    TValue (*_getSetting)(void* source) = nullptr;
+    ReturnCode (*_setSetting)(void* target, TValue value) = nullptr;
+
+    TValue Get() const
     {
-        return BluetoothLEValueCharacteristic<TValue>::Notify(value, nullptr);
+        return _setting != nullptr ? _getSetting(_setting) : _getter();
     }
 };
 

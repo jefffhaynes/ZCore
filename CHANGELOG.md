@@ -14,6 +14,11 @@ What an app would notice when it updates ZCore. Versions are git tags, such as `
 - `QDec` takes a `HandlerContext`. `QDec(device)` is deprecated because it doesn't say. Its handlers
   still run in an interrupt, but in a later version they'll run on the system work queue.
   `QDecOptions` works as before.
+- `BluetoothLECharacteristicBase::SetFindAttributeCallback` is now `SetCallbacks`, which also takes a
+  function that says when notifications have to wait. ZCore no longer includes an app's
+  `ImageManager.h` for that. Pass `ImageManager::IsUpdating` if you have one, or `nullptr`.
+- `BluetoothLESettingCharacteristic` can take a `Setting`, in place of two functions.
+- An app can add a type for its characteristics by specializing `BluetoothLECodec`.
 
 ## 0.2.0 (2026-12-26)
 
