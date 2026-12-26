@@ -91,6 +91,9 @@ take it as the pattern.
 - `prj.conf` can't name an option that one of those versions lacks. Give it a default in the
   folder's `Kconfig`, as `tests/NetworkTls` does.
 - A header has to compile when it's the only one included.
+- Every pull request is built into Hawkeye, a private app. The public log leaves out its errors, so
+  run `tests/build-hawkeye.sh` with a clone of it to see them. If Hawkeye has to change too, put
+  that on a branch of it with the same name as yours, and CI builds that one.
 
 ## Keep the changelog
 

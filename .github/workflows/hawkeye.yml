@@ -1,0 +1,92 @@
+name: Hawkeye
+
+# Builds Hawkeye, an app that uses ZCore, with a pull request's ZCore. Its repository is private and this one
+# isn't, so none of it may reach the log, a cache or an artifact.
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hawkeye-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Hawkeye
+    # A fork's pull request doesn't get the key.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      ZCORE_HEADERS_DIR: /home/runner/headers
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      # The same cache as ci.yml's nrf5340-ncs job.
+      - name: Restore Zephyr
+        id: cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ env.ZCORE_HEADERS_DIR }}
+          key: headers-nrf5340-ncs-${{ hashFiles('tests/build-headers.sh') }}
+
+      - name: Fetch Zephyr
+        run: |
+          for attempt in 1 2 3; do
+            timeout 3m tests/build-hawkeye.sh --fetch && exit
+          done
+          exit 1
+
+      - name: Cache Zephyr
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ env.ZCORE_HEADERS_DIR }}
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+      # A branch of Hawkeye with the same name as this one, and not merged yet, has what it needs to build with this.
+      - name: Fetch Hawkeye
+        env:
+          KEY: ${{ secrets.HAWKEYE_DEPLOY_KEY }}
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -z "$KEY" ]; then
+            echo "::error::The HAWKEYE_DEPLOY_KEY secret isn't set."
+            exit 1
+          fi
+
+          key=$RUNNER_TEMP/key
+          trap 'rm -f "$key"' EXIT
+          (umask 077 && echo "$KEY" > "$key")
+          gh api meta --jq '.ssh_keys[] | "github.com " + .' > "$RUNNER_TEMP/known_hosts"
+          export GIT_SSH_COMMAND="ssh -i $key -o IdentitiesOnly=yes -o UserKnownHostsFile=$RUNNER_TEMP/known_hosts"
+
+          git clone -q --filter=blob:none --no-checkout git@github.com:HawkeyeSurgicalLighting/Hawkeye.git ~/hawkeye
+          cd ~/hawkeye
+
+          ref=origin/HEAD
+          if git rev-parse -q --verify "origin/$BRANCH" > /dev/null \
+              && ! git merge-base --is-ancestor "origin/$BRANCH" origin/HEAD; then
+            ref=origin/$BRANCH
+          fi
+
+          echo "Using $ref"
+          git checkout -q --detach "$ref"
+          git submodule update -q --init --depth 1 third_party
+
+      - name: Build Hawkeye
+        run: |
+          if ! tests/build-hawkeye.sh ~/hawkeye > /dev/null 2>&1; then
+            echo "::error::Hawkeye doesn't build with this. Its errors aren't shown, as anyone can read this log." \
+              "To see them, run tests/build-hawkeye.sh with a clone of Hawkeye."
+            exit 1
+          fi

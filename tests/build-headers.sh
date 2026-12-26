@@ -38,7 +38,8 @@ select_chip() {
         nrf5340-ncs) # On Hawkeye's SDK.
             board=nrf5340dk/nrf5340/cpuapp
             sdk=$NCS version=v3.2.1 folder=nrf
-            modules="$MODULES hal_nordic libmetal mcuboot nrfxlib oberon-psa-crypto open-amp zephyr" ;;
+            modules="$MODULES hal_nordic libmetal mcuboot nrfxlib oberon-psa-crypto open-amp zephyr"
+            modules="$modules cmsis-dsp cmsis-nn hal_st zcbor" ;; # Only for build-hawkeye.sh.
         *)
             echo "Unknown chip: $1" >&2
             exit 1 ;;
