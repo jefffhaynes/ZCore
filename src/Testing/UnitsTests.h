@@ -1,9 +1,13 @@
 #pragma once
 
 #include "Current.h"
+#include "Frequency.h"
 #include "Illuminance.h"
 #include "Mass.h"
 #include "Power.h"
+#include "Range.h"
+#include "Vector2.h"
+#include "Vector3.h"
 #include "Resistance.h"
 #include "SignalStrength.h"
 #include "Temperature.h"
@@ -171,10 +175,10 @@ namespace TemperatureTests
 
     static_assert([]() constexpr {
         auto t1 = Temperature::FromKelvin(200);
-        auto t2 = Temperature::FromKelvin(100);
-        t1 -= t2;
-        return std::abs(t1.ToKelvin() - 100) < Epsilon;
-    }(), "Subtraction assignment operator failed");
+        t1 -= TemperatureDelta::FromKelvin(100);
+        t1 += TemperatureDelta::FromKelvin(50);
+        return std::abs(t1.ToKelvin() - 150) < Epsilon;
+    }(), "Assignment operators failed for a difference");
 
     static_assert([]() constexpr {
         auto t1 = Temperature::FromKelvin(100);
@@ -191,6 +195,45 @@ namespace TemperatureTests
     // Friend operators
     // static_assert(std::abs((200 / Temperature::FromKelvin(100)).ToKelvin() - 2) < Epsilon, "Friend division operator failed");
     static_assert(std::abs((2 * Temperature::FromKelvin(100)).ToKelvin() - 200) < Epsilon, "Friend multiplication operator failed");
+}
+
+namespace TemperatureDeltaTests
+{
+    constexpr auto Rise = Temperature::FromCelsius(30) - Temperature::FromCelsius(20);
+
+    static_assert(AreAlmostEqual(Rise.ToKelvin(), 10) && AreAlmostEqual(Rise.ToCelsius(), 10)
+        && AreAlmostEqual(Rise.ToFahrenheit(), 18), "A difference took on the scales' offsets");
+    static_assert(TemperatureDelta::FromCelsius(10) == TemperatureDelta::FromKelvin(10)
+        && AreAlmostEqual(TemperatureDelta::FromFahrenheit(18).ToKelvin(), 10), "Conversion to kelvin failed");
+
+    static_assert(AreAlmostEqual((Temperature::FromCelsius(20) + Rise).ToCelsius(), 30.0f, 0.001f)
+        && AreAlmostEqual((Rise + Temperature::FromCelsius(20)).ToCelsius(), 30.0f, 0.001f)
+        && AreAlmostEqual((Temperature::FromCelsius(20) - Rise).ToCelsius(), 10.0f, 0.001f), "Applying a difference failed");
+    static_assert(Temperature::FromCelsius(20) - Temperature::FromCelsius(30) == -Rise
+        && (-Rise).Magnitude() == Rise, "A fall failed");
+
+    template<typename T>
+    concept CanSubtractFromItself = requires(T value) { value -= value; };
+
+    static_assert(!CanSubtractFromItself<Temperature> && CanSubtractFromItself<TemperatureDelta>,
+        "A difference was kept as a temperature");
+
+    constexpr Range<Temperature> Backoff(Temperature::FromKelvin(300), Temperature::FromKelvin(320));
+
+    static_assert(Backoff.Size() == TemperatureDelta::FromKelvin(20)
+        && Backoff.Center() == Temperature::FromKelvin(310)
+        && Backoff.ScaleTo(Range<float>::ZeroToOne, Temperature::FromKelvin(305)) == 0.25f
+        && Range<float>::ZeroToOne.ScaleTo(Backoff, 0.25f) == Temperature::FromKelvin(305), "Range failed");
+
+    using Point = Vector3<Temperature>;
+    constexpr Point Before(Temperature::FromKelvin(300), Temperature::FromKelvin(200), Temperature::FromKelvin(100));
+    constexpr Point After(Temperature::FromKelvin(301), Temperature::FromKelvin(202), Temperature::FromKelvin(103));
+
+    static_assert((After - Before).Z.ToCelsius() == 3 && Before + (After - Before) == After
+        && After - (After - Before) == Before, "Vector3 failed");
+
+    using Pair = Vector2<Temperature>;
+    static_assert((Pair(After.X, After.Y) - Pair(Before.X, Before.Y)).Y.ToCelsius() == 2, "Vector2 failed");
 }
 
 namespace VoltageTests
@@ -427,4 +470,9 @@ namespace UnitComparisonTests
     static_assert(Temperature::FromKelvin(2) > Temperature::FromKelvin(1), "Greater than failed");
     static_assert(Distance::FromMeters(1) <= Distance::FromMillimeters(1000), "Less than or equal failed");
     static_assert(Distance::FromMeters(1) >= Distance::FromMillimeters(1000), "Greater than or equal failed");
+}
+
+namespace FrequencyTests
+{
+    static_assert(Frequency::Zero().ToHertz() == 0, "Zero failed");
 }

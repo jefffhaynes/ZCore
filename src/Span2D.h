@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <stdint.h>
 #include <type_traits>
 #include "Concepts.h"
@@ -170,6 +171,7 @@ public:
         return Span2D(_data + y * _stride + x, width, height, _stride);
     }
 
+    // The two can overlap if they have the same stride and no row overlaps its own copy.
     constexpr ReturnCode CopyTo(Span2D<std::remove_const_t<T>> other) const
     {
         if(other.GetWidth() < _width || other.GetHeight() < _height)
@@ -177,8 +179,13 @@ public:
             return ReturnCode::InvalidLength;
         }
 
-        for(uint32_t y = 0; y < GetRowCount(); y++)
+        // Last row first where the copy is further on, so rows that move within one image are read before they're written.
+        auto isFurther = !std::is_constant_evaluated() && std::less<const T*>()(_data, other.GetData());
+        auto rows = GetRowCount();
+
+        for(uint32_t i = 0; i < rows; i++)
         {
+            auto y = isFurther ? rows - 1 - i : i;
             auto rc = GetRow(y).CopyTo(other.GetRow(y));
             CHECK_RETURN_CODE(rc);
         }

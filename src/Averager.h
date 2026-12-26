@@ -1,9 +1,13 @@
 #pragma once
 
+#include <concepts>
 #include "Clock.h"
 #include "AveragerHelper.h"
+#include "RunningAverage.h"
 
+// Not for integers, whose average would stick wherever a step is less than one.
 template<typename T = float>
+    requires (!std::integral<T>)
 class Averager
 {
 public:
@@ -13,17 +17,29 @@ public:
 
     constexpr T Update(T value, TimeSpan time = Clock::GetUptime())
     {
-        auto alpha = GetAlpha(time);
-        _state = _state + (value - _state) * alpha;
+        if(!AveragerHelper::CanAverage(value))
+        {
+            return value;
+        }
+
+        if(_initialized)
+        {
+            _average.Add(value, AveragerHelper::GetAlpha(time - _lastTime, _timeConstant));
+        }
+        else
+        {
+            _average.Set(value);
+            _initialized = true;
+        }
 
         _lastTime = time;
 
-        return _state;
+        return _average.GetValue();
     }
 
     constexpr T GetValue()
     {
-        return _state;
+        return _average.GetValue();
     }
 
     constexpr void SetTimeConstant(TimeSpan timeConstant)
@@ -45,17 +61,5 @@ private:
     bool _initialized = false;
     TimeSpan _timeConstant;
     TimeSpan _lastTime;
-    T _state = T();
-
-    constexpr float GetAlpha(TimeSpan time)
-    {
-        if(!_initialized)
-        {
-            _initialized = true;
-            return 1;
-        }
-
-        auto delta = time - _lastTime;
-        return AveragerHelper::GetAlpha(delta, _timeConstant);
-    }
+    RunningAverage<T> _average;
 };

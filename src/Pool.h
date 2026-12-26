@@ -138,7 +138,11 @@ class Pool : public IPool
 public:
     using Handle = PoolItemHandle<T>;
 
+    constexpr Pool() = default;
     constexpr ~Pool() = default;
+
+    Pool(const Pool&) = delete;
+    Pool& operator=(const Pool&) = delete;
 
     constexpr ReturnCode Acquire(PoolItemHandle<T>& outHandle)
     {

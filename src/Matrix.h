@@ -12,7 +12,7 @@ public:
     {
     }
 
-    constexpr Matrix(std::initializer_list<std::initializer_list<T>> init) 
+    constexpr Matrix(std::initializer_list<std::initializer_list<T>> init) : _data{}
     {
         std::size_t row = 0;
         for (auto& subList : init) 

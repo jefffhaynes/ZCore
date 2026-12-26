@@ -140,6 +140,7 @@ public:
 
     constexpr DateTime operator-(TimeSpan duration) const { return *this + -duration; }
 
+    // Over 17 years or more this can be a tick or so off. GetTicks and the Unix times are exact.
     constexpr TimeSpan operator-(const DateTime& other) const
     {
         return TimeSpan::FromSeconds(static_cast<TimeSpan::ValueType>(_ticks - other._ticks) / TicksPerSecond);

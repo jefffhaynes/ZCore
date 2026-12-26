@@ -1,6 +1,8 @@
 #pragma once
 
 #include <cassert>
+#include <concepts>
+#include <type_traits>
 
 template<typename T>
 class Nullable
@@ -14,9 +16,12 @@ public:
     {
     }
 
-    constexpr Nullable& operator=(T value) 
+    // Not for a scalar's own type, so that `= {}` clears it as it does any other.
+    template<typename U = T>
+        requires (std::convertible_to<U, T> && !(std::is_scalar_v<T> && std::same_as<std::remove_cvref_t<U>, T>))
+    constexpr Nullable& operator=(U&& value)
     {
-        _value = value;
+        _value = static_cast<T>(value);
         _hasValue = true;
         return *this;
     }

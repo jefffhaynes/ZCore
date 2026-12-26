@@ -1,5 +1,6 @@
 #pragma once
 
+#include <string_view>
 #include "Span.h"
 #include "Array.h"
 
@@ -10,12 +11,9 @@ public:
     {
     }
 
+    // The text up to its terminator, or all of it if there's none.
     template<uint32_t N>
-    constexpr String(const char (&string)[N]) : Span(string, N - 1)
-    {
-    }
-
-    constexpr String(const String& other) : Span(other)
+    constexpr String(const char (&string)[N]) : Span(string, GetTextLength(string, N))
     {
     }
 
@@ -31,12 +29,11 @@ public:
     template <typename T, typename = typename std::enable_if<std::is_pointer<T>::value>::type>
     String(T) = delete;
 
-    // assignment from const char (&)[N]
+    // Without this, Span's own would take the terminator too.
     template<uint32_t N>
-    String& operator=(const char (&string)[N])
+    constexpr String& operator=(const char (&string)[N])
     {
-        Span::operator=(string);
-        return *this;
+        return *this = String(string);
     }
 
     // An overload for StringLiteral would make quoted text ambiguous.
@@ -71,6 +68,13 @@ protected:
     {
     }
 
+    // Always inline, so that the compiler works it out for quoted text.
+    [[gnu::always_inline]] static constexpr uint32_t GetTextLength(const char* text, uint32_t length)
+    {
+        auto* end = std::char_traits<char>::find(text, length, '\0');
+        return end == nullptr ? length : static_cast<uint32_t>(end - text);
+    }
+
     static uint32_t constexpr GetStringLength(Span<char> string)
     {
         auto index = string.IndexOf('\0');
@@ -97,7 +101,7 @@ public:
     }
 
     template<uint32_t Length>
-    constexpr StringLiteral(const char (&string)[Length]) : String(string, Length - 1)
+    constexpr StringLiteral(const char (&string)[Length]) : String(string)
     {
     }
 

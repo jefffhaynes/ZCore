@@ -41,4 +41,18 @@ namespace PidControllerTests
     }
 
     static_assert(RunSpaced() == 1.0f, "PID: derivative term broken by the dt guard");
+
+    static_assert([]{
+        constexpr auto NotANumber = std::numeric_limits<float>::quiet_NaN();
+        constexpr auto Second = TimeSpan::FromSeconds(1);
+        auto controller = PidController(1.0f, 1.0f, 1.0f, 10.0f);
+        auto untouched = PidController(1.0f, 1.0f, 1.0f, 10.0f);
+
+        auto first = controller.Update(NotANumber, Second);
+        auto isSame = controller.Update(9.0f, Second * 2) == untouched.Update(9.0f, Second * 2);
+        auto bad = controller.Update(NotANumber, Second * 3);
+        isSame = isSame && controller.Update(8.0f, Second * 4) == untouched.Update(8.0f, Second * 4);
+
+        return first != first && bad != bad && isSame;
+    }(), "NaN changed the outputs after it");
 }

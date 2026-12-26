@@ -2,6 +2,7 @@
 
 #include <cmath>
 #include <concepts>
+#include "Difference.h"
 #include "VectorScalar.h"
 
 template<typename T>
@@ -29,9 +30,21 @@ public:
         return { X + other.X, Y + other.Y };
     }
 
-    constexpr Vector2 operator-(const Vector2& other) const
+    constexpr auto operator-(const Vector2& other) const
     {
-        return { X - other.X, Y - other.Y };
+        return Vector2<Difference<T>>{ X - other.X, Y - other.Y };
+    }
+
+    template<typename TDelta> requires (!std::same_as<TDelta, T> && std::same_as<TDelta, Difference<T>>)
+    constexpr Vector2 operator+(const Vector2<TDelta>& delta) const
+    {
+        return { X + delta.X, Y + delta.Y };
+    }
+
+    template<typename TDelta> requires (!std::same_as<TDelta, T> && std::same_as<TDelta, Difference<T>>)
+    constexpr Vector2 operator-(const Vector2<TDelta>& delta) const
+    {
+        return { X - delta.X, Y - delta.Y };
     }
 
     using Scalar = typename VectorScalar<T>::Type;

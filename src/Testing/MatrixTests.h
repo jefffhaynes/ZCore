@@ -42,4 +42,11 @@ namespace MatrixTests
         int value = 0;
         return matrix.Set(2, 0, 1) == ReturnCode::OutOfRange && matrix.Get(0, 2, value) == ReturnCode::OutOfRange;
     }(), "Out-of-range handling failed");
+
+    static_assert([]{
+        constexpr Matrix<int, 2, 2> matrix = { { { 1 } } };
+        int value = 1;
+        return matrix.Get(0, 1, value) == ReturnCode::Success && value == 0
+            && matrix.Get(1, 1, value) == ReturnCode::Success && value == 0;
+    }(), "A short list didn't leave zeros");
 }

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cmath>
 #include "TimeSpan.h"
 #include <zephyr/kernel.h>
 
@@ -14,7 +15,11 @@ class TimeHelper
                 return Forever();
             }
 
-            return Z_TIMEOUT_US(static_cast<int64_t>(duration.ToMicroseconds()));
+            // Up, so as not to wait less than asked. A whole number can come back from a TimeSpan a hair off
+            // either way, and a hair over isn't another microsecond.
+            constexpr double Hair = 0.0001;
+
+            return Z_TIMEOUT_US(static_cast<int64_t>(std::ceil(duration.ToMicroseconds() - Hair)));
         }
 
         static k_timeout_t Forever()

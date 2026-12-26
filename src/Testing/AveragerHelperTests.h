@@ -18,4 +18,7 @@ namespace AveragerHelperTests
 
     constexpr auto alpha500Ms = AveragerHelper::GetAlpha(TimeSpan::FromMilliseconds(500), TimeSpan::FromSeconds(1));
     static_assert(AreAlmostEqual(alpha500Ms, 0.39346934f), "500 ms alpha failed");
+
+    constexpr auto alpha1MsOf10Hours = AveragerHelper::GetAlpha(TimeSpan::FromMilliseconds(1), TimeSpan::FromHours(10));
+    static_assert(AreAlmostEqual(alpha1MsOf10Hours * 1e8f, 2.7777778f, 0.00001f), "A small alpha lost its digits");
 }

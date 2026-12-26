@@ -219,7 +219,7 @@ private:
         return ReturnCode::NotSupported;
     }
 
-    // %[+][0][width][.precision]f, or .* for `starPrecision`. The whole part and the fraction each
+    // %[+][0][width][.precision][l]f, or .* for `starPrecision`. The whole part and the fraction each
     // have to fit TBits.
     template<typename T, typename TBits = std::conditional_t<std::is_same_v<T, float>, uint32_t, uint64_t>>
     static constexpr ReturnCode WriteFloat(SpanWriter<char>& writer, Span<const char>& format, T value,
@@ -232,6 +232,9 @@ private:
         {
             precision = TrySkip(format, '*') ? starPrecision : ReadNumber(format);
         }
+
+        // The argument's type gives its size, so this changes nothing.
+        TrySkip(format, 'l');
 
         if (!TrySkip(format, 'f') || precision > std::numeric_limits<TBits>::digits10)
         {

@@ -13,6 +13,9 @@ public:
     {
     }
 
+    Bucket(const Bucket&) = delete;
+    Bucket& operator=(const Bucket&) = delete;
+
     constexpr ReturnCode Get(Span<T> items, uint32_t& count, TimeSpan timeout)
     {
         count = 0;
