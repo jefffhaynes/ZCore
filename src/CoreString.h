@@ -27,6 +27,15 @@ public:
     template <typename T, typename = typename std::enable_if<std::is_pointer<T>::value>::type>
     String(T) = delete;
 
+    // Quoted text comes without its terminator, and a full buffer whole.
+    template<uint32_t N>
+    constexpr String& operator=(const char (&text)[N])
+    {
+        auto span = Span<const char>(text);
+        Span::operator=(span.Take(span.TryCompare(N - 1, '\0') ? N - 1 : N));
+        return *this;
+    }
+
     // An overload for StringLiteral would make quoted text ambiguous.
     constexpr bool operator==(const String& other) const
     {

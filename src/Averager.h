@@ -3,7 +3,6 @@
 #include <concepts>
 #include "Clock.h"
 #include "AveragerHelper.h"
-#include "CoreMath.h"
 
 // Not for integers, whose average would stick wherever a step is less than one.
 template<typename T = float>
@@ -17,8 +16,7 @@ public:
 
     constexpr T Update(T value, TimeSpan time = Clock::GetUptime())
     {
-        // Averaged in, NaN or infinity would never leave.
-        if(!CoreMath::IsFinite(value))
+        if(!AveragerHelper::CanAverage(value))
         {
             return value;
         }

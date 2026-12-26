@@ -34,8 +34,7 @@ public:
 
     constexpr T Update(T value, TimeSpan time = Clock::GetUptime())
     {
-        // Filtered in, NaN or infinity would never leave.
-        if (!CoreMath::IsFinite(value))
+        if (!AveragerHelper::CanAverage(value))
         {
             return value;
         }

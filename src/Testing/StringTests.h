@@ -45,6 +45,13 @@ namespace StringTests
         return text.GetLength() == 5 && text == String("Hello");
     }(), "Assigning quoted text kept its terminator");
 
+    static_assert([]{
+        const char letters[] = { 'a', 'b', 'c' };
+        String text;
+        text = letters;
+        return text == String(Span<const char>(letters));
+    }(), "Assigning a full buffer dropped its last character");
+
     static_assert(std::is_trivially_copyable_v<String>, "A String can't go in a queue");
 }
 

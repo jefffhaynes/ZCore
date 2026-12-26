@@ -112,6 +112,20 @@ namespace AveragerTests
         return averager.Update(5, TimeSpan::FromMilliseconds(100)) == 5;
     }(), "NaN started the average");
 
+    struct Uncomparable
+    {
+        float Value = 0;
+
+        constexpr Uncomparable operator+(Uncomparable other) const { return { Value + other.Value }; }
+        constexpr Uncomparable operator-(Uncomparable other) const { return { Value - other.Value }; }
+        constexpr Uncomparable operator*(float scale) const { return { Value * scale }; }
+    };
+
+    static_assert([]{
+        Averager<Uncomparable> averager;
+        return averager.Update({ 5 }, TimeSpan::FromMilliseconds(100)).Value == 5;
+    }(), "Averager needs its type to have ==");
+
     template<typename T>
     concept CanAverage = requires { typename Averager<T>; };
 
