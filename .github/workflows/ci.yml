@@ -1,0 +1,99 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  tests:
+    name: Tests (Zephyr ${{ matrix.zephyr }}, GCC ${{ matrix.gcc }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        zephyr: [v4.3.0, v4.5.1]
+        gcc: [13, 14]
+    env:
+      ZEPHYR_VERSION: ${{ matrix.zephyr }}
+      ZCORE_NATIVE_DIR: /home/runner/native
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      # Zephyr looks for plain gcc and g++.
+      - name: Use GCC ${{ matrix.gcc }}
+        run: |
+          mkdir ~/gcc
+          for tool in gcc g++; do ln -s "$(command -v $tool-${{ matrix.gcc }})" ~/gcc/$tool; done
+          echo ~/gcc >> "$GITHUB_PATH"
+
+      - name: Restore Zephyr
+        id: cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ env.ZCORE_NATIVE_DIR }}
+          key: native-${{ matrix.zephyr }}-${{ hashFiles('tests/run-native.sh') }}
+
+      - name: Fetch Zephyr
+        run: tests/run-native.sh --fetch
+
+      # Before the tests, so that it's kept even if they fail.
+      - name: Cache Zephyr
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ env.ZCORE_NATIVE_DIR }}
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+      - name: Run the tests
+        run: tests/run-native.sh
+
+  headers:
+    name: Headers (${{ matrix.chip }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        chip: [stm32n6, imxrt1052, nrf5340, nrf5340-ncs]
+    env:
+      ZCORE_HEADERS_DIR: /home/runner/headers
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Restore Zephyr
+        id: cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ env.ZCORE_HEADERS_DIR }}
+          key: headers-${{ matrix.chip }}-${{ hashFiles('tests/build-headers.sh') }}
+
+      - name: Fetch Zephyr
+        run: tests/build-headers.sh --fetch ${{ matrix.chip }}
+
+      - name: Cache Zephyr
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ env.ZCORE_HEADERS_DIR }}
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+      - name: Compile the headers
+        run: tests/build-headers.sh ${{ matrix.chip }}
