@@ -2,7 +2,7 @@
 
 What an app would notice when it updates ZCore. Versions are git tags, such as `v0.1.0`.
 
-## Unreleased
+## 0.2.0 (2026-12-26)
 
 - `CHECK_RETURN_CODE` can take a call, as in `CHECK_RETURN_CODE(timer.Start(period));`, and makes
   it once. It used to make a call that failed a second time. `CHECK_RETURN_CODE(rc);` works as before.
