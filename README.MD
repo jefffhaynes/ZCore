@@ -33,6 +33,9 @@ above without the `CONFIG_`.
 
 It's tested on Zephyr 4.3.0 and 4.5.1, and on the Zephyr in nRF Connect SDK 3.2.1.
 
+Versions are git tags, such as `v0.1.0`, and [CHANGELOG.md](CHANGELOG.md) has what
+changed in each. Until 1.0, the middle number goes up when an app may have to change its code.
+
 ## Working on it
 
 `tests/run-native.sh` builds and runs the tests on Linux or WSL, without hardware.

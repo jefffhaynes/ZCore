@@ -23,11 +23,14 @@ enum class [[nodiscard]] ReturnCode
 };
 
 
-#define CHECK_RETURN_CODE(rc)               \
+// Callers pass a variable named rc, so the macro's own can't have that name.
+// The ... takes a call with a comma in its template arguments.
+#define CHECK_RETURN_CODE(...)              \
     do                                      \
     {                                       \
-        if ((rc) != ReturnCode::Success)    \
+        const auto rc_ = (__VA_ARGS__);     \
+        if (rc_ != ReturnCode::Success)     \
         {                                   \
-            return (rc);                    \
+            return rc_;                     \
         }                                   \
     } while (0)

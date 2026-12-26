@@ -92,6 +92,14 @@ take it as the pattern.
   folder's `Kconfig`, as `tests/NetworkTls` does.
 - A header has to compile when it's the only one included.
 
+## Keep the changelog
+
+- Add a line under Unreleased in `CHANGELOG.md` for a change an app would notice. If callers have
+  to change their code, say how.
+- To make a version, give Unreleased its number and date, then tag that commit on `main`, as in
+  `v0.2.0`. Until 1.0, raise the middle number if callers may have to change their code, and the
+  last one otherwise.
+
 ## Keep comments few and short
 
 Write a comment only for what the code can't say: why a line is needed, or what a caller
