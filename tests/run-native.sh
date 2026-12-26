@@ -7,16 +7,23 @@
 #
 # --fetch only downloads what the tests need.
 #
-# ZEPHYR_VERSION is the Zephyr tag to test against. ZEPHYR_SOURCE is a local Zephyr
-# repository to clone it from, if there is one, rather than GitHub. ZCORE_NATIVE_DIR is
-# where clones and builds are kept.
+# ZEPHYR_VERSION is the Zephyr tag to test against, or one such as ncs-v3.2.1 for nRF
+# Connect SDK's Zephyr. ZEPHYR_SOURCE is a local repository to clone it from, if there is
+# one, rather than GitHub. ZCORE_NATIVE_DIR is where clones and builds are kept.
 
 set -euo pipefail
 
 REPO=$(cd "$(dirname "$0")/.." && pwd)
 ROOT=${ZCORE_NATIVE_DIR:-/tmp/zcore-native}
-ZEPHYR_SOURCE=${ZEPHYR_SOURCE:-/mnt/c/zephyr/zephyr}
 ZEPHYR_VERSION=${ZEPHYR_VERSION:-v4.3.0}
+
+if [[ "$ZEPHYR_VERSION" == ncs-* ]]; then
+    ZEPHYR=https://github.com/nrfconnect/sdk-zephyr
+    ZEPHYR_SOURCE=${ZEPHYR_SOURCE:-}
+else
+    ZEPHYR=https://github.com/zephyrproject-rtos/zephyr
+    ZEPHYR_SOURCE=${ZEPHYR_SOURCE:-/mnt/c/zephyr/zephyr}
+fi
 
 if [[ "$ROOT" != /* ]]; then
     echo "ZCORE_NATIVE_DIR must be an absolute Linux path, not $ROOT: run this from PowerShell, not Git Bash" >&2
@@ -29,7 +36,7 @@ WORK=$ROOT/$ZEPHYR_VERSION
 mkdir -p "$WORK"
 
 if [ ! -d "$WORK/zephyr" ]; then
-    source=https://github.com/zephyrproject-rtos/zephyr
+    source=$ZEPHYR
     [ -d "$ZEPHYR_SOURCE" ] && source=file://$ZEPHYR_SOURCE
     echo "Cloning Zephyr $ZEPHYR_VERSION from $source"
     git -c core.autocrlf=false -c advice.detachedHead=false \
