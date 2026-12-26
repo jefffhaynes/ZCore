@@ -173,12 +173,19 @@ ZTEST(adc, test_the_upper_half_of_16_bits_is_not_negative)
 
 ZTEST(adc, test_a_raw_sample_of_16_bits_is_unsigned_unless_differential)
 {
-    int16_t sample = 0;
+    int16_t sample = 123;
+    int32_t wideSample = 0;
 
     Adc singleEnded(OnConverter(16, false));
     converter.Sample = static_cast<int16_t>(50000);
+    zassert_equal(singleEnded.Sample(wideSample), ReturnCode::Success);
+    zassert_equal(wideSample, 50000);
+    zassert_equal(singleEnded.Sample(sample), ReturnCode::OutOfRange, "gave %d", sample);
+    zassert_equal(sample, 123);
+
+    converter.Sample = INT16_MAX;
     zassert_equal(singleEnded.Sample(sample), ReturnCode::Success);
-    zassert_equal(static_cast<uint16_t>(sample), 50000);
+    zassert_equal(sample, INT16_MAX);
 
     Adc differential(OnConverter(16, true));
     converter.Sample = -20000;

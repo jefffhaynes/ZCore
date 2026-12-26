@@ -31,10 +31,18 @@ namespace
         // Whether it can interrupt on both edges, which not every port can.
         bool HasBothEdges = true;
 
+        // Whether an output's input buffer is off until it's configured as an input too, as on nRF.
+        bool HasInputBuffers = true;
+
+        // What it gives for a pin that's an output and an input.
+        int BothWaysError = 0;
+
         void Reset()
         {
             Error = 0;
             HasBothEdges = true;
+            HasInputBuffers = true;
+            BothWaysError = 0;
             Moving = 0;
             Reads = 0;
             _levels = 0;
@@ -52,14 +60,19 @@ namespace
             }
 
             Reads++;
-            levels = _levels;
+            levels = HasInputBuffers ? _levels & (_inputs | ~_outputs) : _levels;
             _levels ^= Moving;
 
             return 0;
         }
 
-        void Configure(gpio_pin_t pin, gpio_flags_t flags)
+        int Configure(gpio_pin_t pin, gpio_flags_t flags)
         {
+            if((flags & GPIO_INPUT) != 0 && (flags & GPIO_OUTPUT) != 0 && BothWaysError != 0)
+            {
+                return BothWaysError;
+            }
+
             WRITE_BIT(_inputs, pin, (flags & GPIO_INPUT) != 0);
             WRITE_BIT(_outputs, pin, (flags & GPIO_OUTPUT) != 0);
 
@@ -67,6 +80,8 @@ namespace
             {
                 WRITE_BIT(_levels, pin, (flags & GPIO_OUTPUT_INIT_HIGH) != 0);
             }
+
+            return 0;
         }
 
         void Write(gpio_port_pins_t pins, bool level)
@@ -157,8 +172,7 @@ namespace
 
     int Configure(const struct device* device, gpio_pin_t pin, gpio_flags_t flags)
     {
-        GetPort(device).Configure(pin, flags);
-        return 0;
+        return GetPort(device).Configure(pin, flags);
     }
 
     int Read(const struct device* device, gpio_port_value_t* levels)
@@ -417,23 +431,63 @@ ZTEST(gpio, test_pins_read_together_become_inputs_unless_configured)
 
     zassert_true(port.IsInput(1));
     zassert_true(port.IsInput(4));
-    zassert_false(port.IsInput(7), "configured a pin again");
+    zassert_true(port.IsOutput(7), "an output became an input");
 }
 
-// As this port leaves an output's input buffer on.
 ZTEST(gpio, test_an_output_can_be_read_back)
+{
+    for(int error : { 0, -ENOTSUP })
+    {
+        Gpio pin(OnPort(1));
+        Gpio other(OnPort(4));
+
+        // A port that refuses an output that's an input too has no input buffers to turn on.
+        port.BothWaysError = error;
+        port.HasInputBuffers = error == 0;
+
+        for(bool level : { true, false, true })
+        {
+            bool isSet = !level;
+            Array<bool, 2> set = { !level, level };
+
+            zassert_equal(pin.Set(level), ReturnCode::Success);
+            zassert_equal(other.Set(!level), ReturnCode::Success);
+
+            zassert_equal(pin.IsSet(isSet), ReturnCode::Success);
+            zassert_equal(isSet, level);
+
+            zassert_equal(Gpio::AreSet(set, pin, other), ReturnCode::Success);
+            zassert_equal(set.Get<0>(), level);
+            zassert_equal(set.Get<1>(), !level);
+
+            zassert_true(port.IsOutput(1), "stopped being an output");
+            zassert_true(port.IsOutput(4), "stopped being an output");
+        }
+    }
+}
+
+ZTEST(gpio, test_an_output_that_cannot_be_read_yet_is_an_error)
+{
+    Gpio pin(OnPort(1));
+    bool isSet = false;
+
+    zassert_equal(pin.Set(true), ReturnCode::Success);
+
+    port.BothWaysError = -EIO;
+    zassert_not_equal(pin.IsSet(isSet), ReturnCode::Success);
+
+    port.BothWaysError = 0;
+    zassert_equal(pin.IsSet(isSet), ReturnCode::Success);
+    zassert_true(isSet);
+}
+
+ZTEST(gpio, test_an_output_that_is_not_read_stays_only_an_output)
 {
     Gpio pin(OnPort(1));
 
-    for(bool level : { true, false })
-    {
-        bool isSet = !level;
-
-        zassert_equal(pin.Set(level), ReturnCode::Success);
-        zassert_equal(pin.IsSet(isSet), ReturnCode::Success);
-        zassert_equal(isSet, level);
-        zassert_true(port.IsOutput(1), "configured the output again");
-    }
+    zassert_equal(pin.Set(true), ReturnCode::Success);
+    zassert_equal(pin.Set(false), ReturnCode::Success);
+    zassert_false(port.IsInput(1));
 }
 
 ZTEST(gpio, test_an_input_is_not_written)

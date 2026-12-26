@@ -23,6 +23,7 @@ target_sources(app PRIVATE
     src/MessageQueueTests.cpp
     src/MutexTests.cpp
     src/PerformanceTests.cpp
+    src/PollingSensorTests.cpp
     src/SemaphoreTests.cpp
     src/ThreadTests.cpp
     src/ThreadWatchdogTests.cpp
