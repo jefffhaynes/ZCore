@@ -59,7 +59,7 @@ class UsbCdcAcm : public Uart
     private:
         static constexpr TimeSpan RetryInterval = TimeSpan::FromMilliseconds(10);
 
-        Timer _retryTimer;
+        Timer _retryTimer{HandlerContext::Interrupt};
 
         ReturnCode OnRetry()
         {

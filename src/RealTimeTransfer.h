@@ -87,4 +87,4 @@ inline EventHandler<Span<const uint8_t>> RealTimeTransfer::Received;
 inline bool RealTimeTransfer::IsInitialized = false;
 inline Array<char, RealTimeTransfer::TxBufferSize> RealTimeTransfer::TxBuffer;
 inline Array<char, RealTimeTransfer::RxBufferSize> RealTimeTransfer::RxBuffer;
-inline Timer RealTimeTransfer::PollTimer = Timer(TimerOptions::Scheduled);
+inline Timer RealTimeTransfer::PollTimer = Timer(HandlerContext::SystemWorkQueue);

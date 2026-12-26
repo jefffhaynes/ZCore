@@ -159,7 +159,7 @@ private:
     // The shaft must turn less than half a revolution between reads.
     static constexpr TimeSpan PollInterval = TimeSpan::FromMilliseconds(10);
 
-    Timer _pollTimer;
+    Timer _pollTimer{HandlerContext::Interrupt};
     Angle _position;
 
     ReturnCode OnPoll()

@@ -75,7 +75,7 @@ ZTEST(event, test_wait_all_needs_every_flag)
 ZTEST(event, test_an_infinite_timeout_waits)
 {
     Event event;
-    Timer timer;
+    Timer timer(HandlerContext::Interrupt);
     zassert_equal(timer.Expired.Subscribe(PostSecond, &event), ReturnCode::Success);
     zassert_equal(timer.Start(Delay), ReturnCode::Success);
 
