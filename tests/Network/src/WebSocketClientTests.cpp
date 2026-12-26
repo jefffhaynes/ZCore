@@ -31,7 +31,9 @@ namespace
         received.Fill(0);
     }
 
-    ReturnCode ReceiveBadFrame(Span<const uint8_t> frame)
+    // `patience` is how long the server then waits before it closes.
+    ReturnCode ReceiveBadFrame(Span<const uint8_t> frame, TimeSpan patience = TimeSpan::FromMilliseconds(100),
+        TimeSpan timeout = Patience)
     {
         TcpListener listener(Port);
         auto rc = listener.Start();
@@ -45,12 +47,12 @@ namespace
             CHECK_RETURN_CODE(rc);
 
             rc = server.Send(frame);
-            Clock::Sleep(TimeSpan::FromMilliseconds(100));
+            Clock::Sleep(patience);
 
             return rc;
         });
 
-        WebSocketClient client;
+        WebSocketClient client(timeout);
         rc = client.Connect(Server, "localhost", "/");
         CHECK_RETURN_CODE(rc);
 
@@ -223,4 +225,138 @@ ZTEST(web_socket_client, test_a_dropped_connection_isnt_a_message_too_long)
     zassert_equal(client.Receive(received, length, opcode, Patience), ReturnCode::Success);
     zassert_equal(length, 3);
     zassert_equal(peer.Join(), ReturnCode::Success);
+}
+
+ZTEST(web_socket_client, test_a_frame_that_stops_halfway_ends_the_connection)
+{
+    constexpr uint8_t Cut[] = { 0x82, 0x03, 'a' };
+    constexpr TimeSpan Timeout = TimeSpan::FromMilliseconds(300);
+
+    zassert_equal(ReceiveBadFrame(Cut, Timeout * 3, Timeout), ReturnCode::Disconnected);
+}
+
+ZTEST(web_socket_client, test_a_frame_that_trickles_in_takes_no_longer_than_the_timeout)
+{
+    constexpr uint8_t Start[] = { 0x82, 100 };
+    constexpr TimeSpan Timeout = TimeSpan::FromMilliseconds(500);
+    constexpr TimeSpan Pause = TimeSpan::FromMilliseconds(100);
+
+    TcpListener listener(Port);
+    zassert_equal(listener.Start(), ReturnCode::Success);
+
+    Peer peer([&]
+    {
+        WebSocketPeer server;
+
+        auto rc = server.Accept(listener);
+        CHECK_RETURN_CODE(rc);
+
+        rc = server.Send(Start);
+
+        for(uint32_t i = 0; i < 10 && rc == ReturnCode::Success; i++)
+        {
+            rc = server.Send(sent.Take(1));
+            Clock::Sleep(Pause);
+        }
+
+        return rc;
+    });
+
+    WebSocketClient client(Timeout);
+    zassert_equal(client.Connect(Server, "localhost", "/"), ReturnCode::Success);
+
+    uint32_t length = 0;
+    auto opcode = WebSocketOpcode::Continuation;
+
+    auto start = Clock::GetUptime();
+    zassert_equal(client.Receive(received, length, opcode, Patience), ReturnCode::Disconnected);
+
+    auto waited = Clock::GetUptime() - start;
+    zassert_true(waited < Timeout + Pause, "waited %d ms", static_cast<int>(waited.ToMilliseconds()));
+    zassert_false(client.IsOpen());
+}
+
+ZTEST(web_socket_client, test_a_slow_server_gets_no_longer_than_the_timeout)
+{
+    constexpr TimeSpan Timeout = TimeSpan::FromMilliseconds(500);
+    constexpr TimeSpan Pause = TimeSpan::FromMilliseconds(100);
+    static Array<uint8_t, 40000> message;
+
+    TcpListener listener(Port);
+    zassert_equal(listener.Start(), ReturnCode::Success);
+
+    Peer peer([&]
+    {
+        WebSocketPeer server;
+
+        auto rc = server.Accept(listener);
+        CHECK_RETURN_CODE(rc);
+
+        // A thousand bytes at a time, until the client gives up.
+        while(rc == ReturnCode::Success)
+        {
+            rc = server.Read(received.Take(1000));
+            Clock::Sleep(Pause);
+        }
+
+        return ReturnCode::Success;
+    });
+
+    WebSocketClient client(Timeout);
+    zassert_equal(client.Connect(Server, "localhost", "/"), ReturnCode::Success);
+
+    auto start = Clock::GetUptime();
+    zassert_equal(client.Send(message), ReturnCode::Timeout);
+
+    auto waited = Clock::GetUptime() - start;
+    zassert_true(waited >= Timeout && waited < Timeout + Pause, "waited %d ms", static_cast<int>(waited.ToMilliseconds()));
+    zassert_false(client.IsOpen());
+
+    (void) client.Close();
+    zassert_equal(peer.Join(), ReturnCode::Success);
+}
+
+ZTEST(web_socket_client, test_a_close_says_why)
+{
+    // 1008, a policy violation.
+    constexpr uint8_t Close[] = { 0x88, 0x05, 0x03, 0xF0, 'k', 'e', 'y' };
+    const auto reason = Span<const uint8_t>(Close).Skip(2);
+
+    for(auto room : { received.GetLength(), 2u, 0u })
+    {
+        TcpListener listener(Port);
+        zassert_equal(listener.Start(), ReturnCode::Success);
+
+        Peer peer([&]
+        {
+            WebSocketPeer server;
+            WebSocketFrame::Header header;
+
+            auto rc = server.Accept(listener);
+            CHECK_RETURN_CODE(rc);
+
+            rc = server.Send(Close);
+            CHECK_RETURN_CODE(rc);
+
+            Array<uint8_t, 8> echo;
+            rc = server.Receive(header, echo);
+            CHECK_RETURN_CODE(rc);
+
+            return header.Opcode == WebSocketOpcode::Close && header.Length == 2 && echo.Take(2).SequenceEquals(reason.Take(2))
+                ? ReturnCode::Success : ReturnCode::InvalidData;
+        });
+
+        WebSocketClient client;
+        zassert_equal(client.Connect(Server, "localhost", "/"), ReturnCode::Success);
+
+        uint32_t length = 0;
+        auto opcode = WebSocketOpcode::Continuation;
+
+        zassert_equal(client.Receive(received.Take(room), length, opcode, Patience), ReturnCode::Success);
+        zassert_equal(opcode, WebSocketOpcode::Close);
+        zassert_equal(length, std::min(room, reason.GetLength()));
+        zassert_true(received.Take(length).SequenceEquals(reason.Take(length)));
+        zassert_false(client.IsOpen());
+        zassert_equal(peer.Join(), ReturnCode::Success);
+    }
 }

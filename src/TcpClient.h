@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include "Socket.h"
 #include "Clock.h"
 #include "Streams/InputStream.h"
@@ -16,6 +17,8 @@
 class TcpClient : public Socket, public InputStream, public OutputStream
 {
 public:
+    // `writeTimeout` bounds each pause in a write, not the whole of it.
+    //
     // Leave CONFIG_NET_TCP_MAX_SEND_WINDOW_SIZE at its default: with more, one connection's data can fill all of the
     // stack's buffers, and its writes then time out for good.
     constexpr explicit TcpClient(TimeSpan writeTimeout = TimeSpan::FromSeconds(10)) : _writeTimeout(writeTimeout)
@@ -82,8 +85,31 @@ public:
         return err == -1 ? GetLastError() : ErrorConverter::Convert(err);
     }
 
+#if defined(CONFIG_NET_TCP_KEEPALIVE)
+    // Ends the connection once the peer has been quiet for `idle` and then left `probes` questions unanswered, one each
+    // `interval`. Without this, one that only reads never notices a peer that vanished. Times are rounded up to seconds.
+    ReturnCode SetKeepAlive(TimeSpan idle, TimeSpan interval, uint32_t probes)
+    {
+        if(!IsOpen())
+        {
+            return ReturnCode::InvalidState;
+        }
+
+        auto rc = SetOption(IPPROTO_TCP, TCP_KEEPIDLE, RoundUp(idle.ToSeconds()));
+        CHECK_RETURN_CODE(rc);
+
+        rc = SetOption(IPPROTO_TCP, TCP_KEEPINTVL, RoundUp(interval.ToSeconds()));
+        CHECK_RETURN_CODE(rc);
+
+        rc = SetOption(IPPROTO_TCP, TCP_KEEPCNT, static_cast<int>(probes));
+        CHECK_RETURN_CODE(rc);
+
+        return SetOption(SOL_SOCKET, SO_KEEPALIVE, 1);
+    }
+#endif
+
     // The peer closing counts as arriving, and so does the connection failing. Read then says which it was.
-    ReturnCode WaitForData(TimeSpan timeout) const
+    ReturnCode WaitForData(TimeSpan timeout) const override
     {
         return Wait(ZSOCK_POLLIN, timeout);
     }
@@ -120,35 +146,7 @@ public:
         return ReturnCode::Success;
     }
 
-    // Sleeps in poll until data arrives, where InputStream's retries.
-    ReturnCode Read(Span<uint8_t> data, TimeSpan timeout = TimeSpan::FromSeconds(1))
-    {
-        auto start = Clock::GetUptime();
-
-        while(!data.IsEmpty())
-        {
-            uint32_t read = 0;
-            auto rc = Read(data, read);
-            CHECK_RETURN_CODE(rc);
-
-            data = data.Skip(read);
-
-            if(data.IsEmpty())
-            {
-                break;
-            }
-
-            if(_isEndOfStream)
-            {
-                return GetEndOfStreamError();
-            }
-
-            rc = WaitForData(timeout - (Clock::GetUptime() - start));
-            CHECK_RETURN_CODE(rc);
-        }
-
-        return ReturnCode::Success;
-    }
+    using InputStream::Read;
 
     bool IsEndOfStream() override
     {
@@ -160,7 +158,26 @@ public:
         return ReturnCode::Disconnected;
     }
 
+    // Over TLS, Zephyr ends the connection when the stack is out of buffers, rather than let this wait for some. Give
+    // such an app plenty, with CONFIG_NET_BUF_TX_COUNT and CONFIG_NET_PKT_TX_COUNT.
     ReturnCode Write(Span<const uint8_t> data) override
+    {
+        return Write(data, _writeTimeout, TimeSpan::PositiveInfinity());
+    }
+
+    // `timeout` bounds the whole write.
+    ReturnCode Write(Span<const uint8_t> data, TimeSpan timeout)
+    {
+        return Write(data, timeout, Clock::GetUptime() + timeout);
+    }
+
+private:
+    friend class TcpListener;
+
+    TimeSpan _writeTimeout;
+    bool _isEndOfStream = false;
+
+    ReturnCode Write(Span<const uint8_t> data, TimeSpan longestPause, TimeSpan deadline)
     {
         if(!IsOpen())
         {
@@ -197,7 +214,7 @@ public:
                 stalledAt = now;
             }
 
-            auto left = _writeTimeout - (now - stalledAt);
+            auto left = std::min(stalledAt + longestPause, deadline) - now;
 
             if(left <= TimeSpan::Zero())
             {
@@ -219,13 +236,13 @@ public:
         return ReturnCode::Success;
     }
 
-private:
-    friend class TcpListener;
-
-    static constexpr TimeSpan BufferRetryInterval = TimeSpan::FromMilliseconds(10);
-
-    TimeSpan _writeTimeout;
-    bool _isEndOfStream = false;
+#if defined(CONFIG_NET_TCP_KEEPALIVE)
+    ReturnCode SetOption(int level, int option, int value) const
+    {
+        auto err = zsock_setsockopt(GetDescriptor(), level, option, &value, sizeof(value));
+        return err < 0 ? GetLastError() : ReturnCode::Success;
+    }
+#endif
 
 #if defined(CONFIG_NET_SOCKETS_SOCKOPT_TLS)
     TlsOptions _tls;

@@ -26,7 +26,7 @@ public:
     {
     }
 
-    // Busy if the server says to ask less often.
+    // Busy if the server says to ask less often, and InvalidData if it only answered some other question.
     ReturnCode Query(SntpTime& time, TimeSpan timeout) const
     {
         UdpClient socket;
@@ -41,8 +41,10 @@ public:
         rc = SntpPacket::WriteQuestion(packet, stamp);
         CHECK_RETURN_CODE(rc);
 
-        rc = socket.Send(packet, _server);
+        rc = socket.Send(packet, _server, timeout);
         CHECK_RETURN_CODE(rc);
+
+        auto missing = ReturnCode::Timeout;
 
         while(true)
         {
@@ -50,7 +52,7 @@ public:
 
             if(left <= TimeSpan::Zero())
             {
-                return ReturnCode::Timeout;
+                return missing;
             }
 
             uint32_t received = 0;
@@ -58,6 +60,11 @@ public:
 
             rc = socket.Receive(packet, received, from, left);
             auto answeredAt = Clock::GetUptime();
+
+            if(rc == ReturnCode::Timeout)
+            {
+                return missing;
+            }
 
             // An answer may carry more after its 48 bytes, such as a signature, which Receive calls InvalidLength.
             if(rc != ReturnCode::Success && rc != ReturnCode::InvalidLength)
@@ -67,6 +74,13 @@ public:
 
             if(from != _server)
             {
+                continue;
+            }
+
+            // It may be a late one, or somebody else's in the server's name.
+            if(!SntpPacket::IsAnswerTo(packet.Take(received), stamp))
+            {
+                missing = ReturnCode::InvalidData;
                 continue;
             }
 
