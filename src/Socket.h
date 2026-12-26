@@ -99,6 +99,9 @@ public:
     }
 
 protected:
+    // How soon to try again when the stack is out of buffers, which poll doesn't wait for.
+    static constexpr TimeSpan BufferRetryInterval = TimeSpan::FromMilliseconds(10);
+
     constexpr Socket()
     {
     }
@@ -137,20 +140,49 @@ protected:
     // `events` is ZSOCK_POLLIN or ZSOCK_POLLOUT.
     ReturnCode Wait(short events, TimeSpan timeout) const
     {
+        short ready = 0;
+        return Wait(events, timeout, ready);
+    }
+
+    // `ready` may also have ZSOCK_POLLERR, ZSOCK_POLLHUP or ZSOCK_POLLNVAL.
+    ReturnCode Wait(short events, TimeSpan timeout, short& ready) const
+    {
+        ready = 0;
+
         if(!IsOpen())
         {
             return ReturnCode::InvalidState;
         }
 
         auto descriptor = ToPollDescriptor(events);
-        auto ready = zsock_poll(&descriptor, 1, ToPollTimeout(timeout));
+        auto count = zsock_poll(&descriptor, 1, ToPollTimeout(timeout));
 
-        if(ready < 0)
+        if(count < 0)
         {
             return GetLastError();
         }
 
-        return ready == 0 ? ReturnCode::Timeout : ReturnCode::Success;
+        ready = descriptor.revents;
+
+        return count == 0 ? ReturnCode::Timeout : ReturnCode::Success;
+    }
+
+    // Rounded up, so that a time shorter than the stack's unit still counts as one.
+    static constexpr int RoundUp(double value)
+    {
+        if(value <= 0)
+        {
+            return 0;
+        }
+
+        if(value >= INT_MAX)
+        {
+            return INT_MAX;
+        }
+
+        auto whole = static_cast<int>(value);
+
+        return whole < value ? whole + 1 : whole;
     }
 
     static ReturnCode GetLastError()
@@ -179,28 +211,8 @@ private:
         return descriptor;
     }
 
-    // Rounded up, so a wait shorter than poll's millisecond still waits.
     static constexpr int ToPollTimeout(TimeSpan timeout)
     {
-        if(timeout == TimeSpan::PositiveInfinity())
-        {
-            return SYS_FOREVER_MS;
-        }
-
-        auto milliseconds = timeout.ToMilliseconds();
-
-        if(milliseconds <= 0)
-        {
-            return 0;
-        }
-
-        if(milliseconds >= INT_MAX)
-        {
-            return INT_MAX;
-        }
-
-        auto whole = static_cast<int>(milliseconds);
-
-        return whole < milliseconds ? whole + 1 : whole;
+        return timeout == TimeSpan::PositiveInfinity() ? SYS_FOREVER_MS : RoundUp(timeout.ToMilliseconds());
     }
 };

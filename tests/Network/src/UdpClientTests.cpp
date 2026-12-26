@@ -1,7 +1,10 @@
+#include <utility>
 #include <zephyr/ztest.h>
-#include <zephyr/net/dummy.h>
 #include <zephyr/version.h>
+#include "BufferShortage.h"
+#include "Cable.h"
 #include "MemoryMarshal.h"
+#include "Peer.h"
 #include "TcpListener.h"
 #include "UdpClient.h"
 
@@ -10,6 +13,7 @@ extern "C"
     // In WireDevice.c.
     struct net_if* wire_get_interface(void);
     int wire_send(const struct device* device, struct net_pkt* packet);
+    int wire_get_time(const struct device* device, struct net_ptp_time* time);
 }
 
 namespace
@@ -60,10 +64,11 @@ namespace
         // PTP's.
         bool HasStrays = false;
 
-        // How long after sending a packet the driver gives its time, which is LateDeparture then.
+        // How long after sending a packet the driver gives its time, which is what the clock says as it's sent.
         TimeSpan Delay = TimeSpan::Zero();
 
-        struct net_pkt* Delayed = nullptr;
+        // What the interface's PTP clock says.
+        int64_t Now = 0;
 
         static NetworkInterface GetInterface()
         {
@@ -91,13 +96,30 @@ namespace
 
     Wire wire;
 
-    void StampDelayed(struct k_work*)
+    struct Stamping
     {
-        Wire::Stamp(wire.Delayed, LateDeparture);
-        net_pkt_unref(wire.Delayed);
-    }
+        struct k_work_delayable Work;
+        struct net_pkt* Packet = nullptr;
+        int64_t Time = 0;
 
-    K_WORK_DELAYABLE_DEFINE(stampDelayed, StampDelayed);
+        void Start(struct net_pkt* packet, int64_t time, TimeSpan delay)
+        {
+            Packet = net_pkt_ref(packet);
+            Time = time;
+            k_work_init_delayable(&Work, Run);
+            k_work_schedule(&Work, TimeHelper::ToTimeout(delay));
+        }
+
+        static void Run(struct k_work* work)
+        {
+            auto stamping = CONTAINER_OF(k_work_delayable_from_work(work), Stamping, Work);
+            Wire::Stamp(stamping->Packet, stamping->Time);
+            net_pkt_unref(std::exchange(stamping->Packet, nullptr));
+        }
+    };
+
+    // One for each packet that can be waiting for its time.
+    Array<Stamping, 2> stampings;
 
     // A test that failed may have left the interface in its groups.
     void DropGroups()
@@ -199,6 +221,8 @@ namespace
 
     void CleanUp(void*)
     {
+        Cable::PutIn();
+
         auto address = NetworkHelper::ToNative(WireAddress);
 
         DropGroups();
@@ -219,9 +243,16 @@ int wire_send(const struct device*, struct net_pkt* packet)
 
     if(wire.Delay > TimeSpan::Zero())
     {
-        wire.Delayed = net_pkt_ref(packet);
-        k_work_schedule(&stampDelayed, TimeHelper::ToTimeout(wire.Delay));
-        return 0;
+        for(auto& stamping : stampings)
+        {
+            if(stamping.Packet == nullptr)
+            {
+                stamping.Start(packet, wire.Now, wire.Delay);
+                return 0;
+            }
+        }
+
+        return -EBUSY;
     }
 
     if(wire.HasStrays)
@@ -236,6 +267,12 @@ int wire_send(const struct device*, struct net_pkt* packet)
         Wire::StampStray(net_pkt_iface(packet));
     }
 
+    return 0;
+}
+
+int wire_get_time(const struct device*, struct net_ptp_time* time)
+{
+    *time = ns_to_net_ptp_time(wire.Now);
     return 0;
 }
 
@@ -314,6 +351,23 @@ ZTEST(udp_client, test_an_interface_has_room_for_so_many_groups)
     zassert_equal(socket.DropMulticastGroup(Other), ReturnCode::Success);
     zassert_equal(socket.JoinMulticastGroup(Third), ReturnCode::Success);
     zassert_true(IsInGroup(Group) && IsInGroup(Third));
+}
+
+ZTEST(udp_client, test_a_group_is_joined_without_a_cable)
+{
+    UdpClient socket;
+
+    zassert_equal(socket.Open(), ReturnCode::Success);
+    Cable::PullOut();
+
+    zassert_equal(socket.JoinMulticastGroup(Group), ReturnCode::Success);
+    zassert_equal(socket.JoinMulticastGroup(Other), ReturnCode::Success);
+    zassert_equal(socket.JoinMulticastGroup(Third), ReturnCode::OutOfMemory);
+
+    Cable::PutIn();
+    zassert_true(IsInGroup(Group) && IsInGroup(Other));
+    zassert_equal(socket.DropMulticastGroup(Group), ReturnCode::Success);
+    zassert_false(IsInGroup(Group));
 }
 
 ZTEST(udp_client, test_only_an_open_socket_joins_and_only_a_group)
@@ -518,6 +572,7 @@ ZTEST(udp_client, test_a_send_waits_for_the_time)
     Nullable<int64_t> timestamp;
 
     wire.Delay = Patience / 2;
+    wire.Now = LateDeparture;
 
     zassert_equal(Wire::GetInterface().SetAddress(WireAddress, WireMask), ReturnCode::Success);
     zassert_equal(sender.Open(), ReturnCode::Success);
@@ -537,6 +592,7 @@ ZTEST(udp_client, test_a_time_that_comes_too_late_is_dropped)
     Nullable<int64_t> timestamp;
 
     wire.Delay = Patience * 2;
+    wire.Now = LateDeparture;
 
     zassert_equal(Wire::GetInterface().SetAddress(WireAddress, WireMask), ReturnCode::Success);
     zassert_equal(sender.Open(), ReturnCode::Success);
@@ -549,6 +605,26 @@ ZTEST(udp_client, test_a_time_that_comes_too_late_is_dropped)
     // The loopback interface gives no time, so one here would be the late one.
     zassert_equal(sender.Send(Sent, IPEndPoint(IPAddress::Loopback(), Port), timestamp, Patience), ReturnCode::Success);
     zassert_false(timestamp.HasValue());
+}
+
+ZTEST(udp_client, test_a_time_that_comes_too_late_isnt_the_next_packet_s)
+{
+    UdpClient sender;
+    Nullable<int64_t> timestamp;
+
+    zassert_equal(Wire::GetInterface().SetAddress(WireAddress, WireMask), ReturnCode::Success);
+    zassert_equal(sender.Open(), ReturnCode::Success);
+
+    wire.Delay = Patience * 3 / 2;
+    wire.Now = Departure;
+    zassert_equal(sender.Send(Sent, Beyond, timestamp, Patience), ReturnCode::Success);
+    zassert_false(timestamp.HasValue());
+
+    // The first packet's time comes while this waits, and then this one's.
+    wire.Delay = Patience * 3 / 4;
+    wire.Now = LateDeparture;
+    zassert_equal(sender.Send(Sent, Beyond, timestamp, Patience), ReturnCode::Success);
+    zassert_true(timestamp == LateDeparture, "the time was %lld", static_cast<long long>(timestamp.GetValueOrDefault()));
 }
 
 ZTEST(udp_client, test_a_driver_that_takes_no_time_gives_none)
@@ -573,4 +649,42 @@ ZTEST(udp_client, test_a_driver_that_takes_no_time_gives_none)
 
     zassert_equal(reception.Receive(), ReturnCode::Success);
     zassert_true(reception.IsSent());
+}
+
+ZTEST(udp_client, test_a_send_waits_for_buffers_as_long_as_its_told)
+{
+    // The stack's own wait for one at each try.
+    constexpr TimeSpan Try = TimeSpan::FromSeconds(1);
+    constexpr TimeSpan Timeout = TimeSpan::FromSeconds(2);
+
+    Reception reception;
+    UdpClient sender;
+    IPEndPoint receiver(IPAddress::Loopback(), Port);
+
+    zassert_equal(reception.Receiver.Open(), ReturnCode::Success);
+    zassert_equal(sender.Open(), ReturnCode::Success);
+
+    BufferShortage shortage;
+
+    auto start = Clock::GetUptime();
+    zassert_equal(sender.Send(Sent, receiver, Timeout), ReturnCode::Timeout);
+
+    auto waited = Clock::GetUptime() - start;
+    zassert_true(waited >= Timeout && waited <= Timeout + Try, "waited %d ms", static_cast<int>(waited.ToMilliseconds()));
+
+    Peer peer([&]
+    {
+        Clock::Sleep(Timeout / 2);
+        shortage.End();
+
+        return ReturnCode::Success;
+    });
+
+    zassert_equal(sender.Send(Sent, receiver, Timeout), ReturnCode::Success);
+    zassert_equal(peer.Join(), ReturnCode::Success);
+    zassert_equal(reception.Receive(), ReturnCode::Success);
+    zassert_true(reception.IsSent());
+
+    static Array<uint8_t, 2000> tooLong;
+    zassert_equal(sender.Send(tooLong, receiver), ReturnCode::OutOfMemory, "more buffers wouldn't help");
 }

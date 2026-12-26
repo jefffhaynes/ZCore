@@ -22,6 +22,13 @@ public:
         return ReturnCode::InvalidLength;
     }
 
+    // Success once there may be more to read. A stream that can't sleep until then only pauses.
+    virtual ReturnCode WaitForData(TimeSpan timeout) const
+    {
+        Clock::Sleep(PollInterval);
+        return ReturnCode::Success;
+    }
+
     // From a live source this always returns Timeout, once nothing has arrived for that long.
     ReturnCode CopyTo(OutputStream& stream, TimeSpan timeout = DefaultTimeout)
     {
@@ -48,12 +55,15 @@ public:
                 return ReturnCode::Success;
             }
 
-            if (Clock::GetUptime() - lastRead > timeout)
+            auto left = timeout - (Clock::GetUptime() - lastRead);
+
+            if (left < TimeSpan::Zero())
             {
                 return ReturnCode::Timeout;
             }
 
-            Clock::Sleep(PollInterval);
+            rc = WaitForData(left);
+            CHECK_RETURN_CODE(rc);
         }
     }
 
@@ -68,13 +78,19 @@ public:
             auto readLength = remaining < block.GetLength() ? remaining : block.GetLength();
             auto readBlock = block.Take(readLength);
 
-            auto rc = Read(readBlock, timeout);
+            uint32_t blockRead = 0;
+            auto rc = Fill(readBlock, blockRead, timeout);
+
+            // What came before the source ended or went quiet is still passed on.
+            if (blockRead > 0)
+            {
+                auto writeRc = stream.Write(readBlock.Take(blockRead));
+                rc = rc == ReturnCode::Success ? writeRc : rc;
+            }
+
             CHECK_RETURN_CODE(rc);
 
-            rc = stream.Write(readBlock);
-            CHECK_RETURN_CODE(rc);
-
-            read += readBlock.GetLength();
+            read += blockRead;
         }
 
         return ReturnCode::Success;
@@ -82,7 +98,17 @@ public:
 
     constexpr ReturnCode Read(Span<uint8_t> data, TimeSpan timeout = DefaultTimeout)
     {
-        uint32_t totalRead = 0;
+        uint32_t read = 0;
+        return Fill(data, read, timeout);
+    }
+
+private:
+    static constexpr TimeSpan DefaultTimeout = TimeSpan::FromSeconds(1);
+    static constexpr TimeSpan PollInterval = TimeSpan::FromMicroseconds(10);
+
+    constexpr ReturnCode Fill(Span<uint8_t> data, uint32_t& totalRead, TimeSpan timeout)
+    {
+        totalRead = 0;
         bool waiting = false;
         auto start = TimeSpan::Zero();
 
@@ -104,24 +130,26 @@ public:
                 }
 
                 // The clock is read only when waiting, so reads that don't wait stay constexpr.
+                auto now = Clock::GetUptime();
+
                 if (!waiting)
                 {
-                    start = Clock::GetUptime();
+                    start = now;
                     waiting = true;
                 }
-                else if (Clock::GetUptime() - start > timeout)
+
+                auto left = timeout - (now - start);
+
+                if (left < TimeSpan::Zero())
                 {
                     return ReturnCode::Timeout;
                 }
 
-                Clock::Sleep(PollInterval);
+                rc = WaitForData(left);
+                CHECK_RETURN_CODE(rc);
             }
         }
 
         return ReturnCode::Success;
     }
-
-private:
-    static constexpr TimeSpan DefaultTimeout = TimeSpan::FromSeconds(1);
-    static constexpr TimeSpan PollInterval = TimeSpan::FromMicroseconds(10);
 };
