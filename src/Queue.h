@@ -138,6 +138,11 @@ public:
         return _count;
     }
 
+    constexpr uint32_t GetCapacity() const
+    {
+        return _buffer.GetLength();
+    }
+
     constexpr bool IsEmpty() const
     {
         return GetCount() == 0;

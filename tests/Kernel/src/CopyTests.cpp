@@ -42,7 +42,7 @@ namespace
 
     static_assert(StaysInPlace<Button>);
     static_assert(StaysInPlace<GpioInterrupt>);
-    static_assert(StaysInPlace<Uart>);
+    static_assert(StaysInPlace<Uart<>>);
     static_assert(StaysInPlace<Watchdog>);
 
     // A copy would configure the pin again.

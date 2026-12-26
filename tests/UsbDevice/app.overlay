@@ -1,0 +1,24 @@
+/* A simulated cable, with Zephyr's own USB host as the computer at its other end. */
+/delete-node/ &zephyr_udc0;
+
+/ {
+    zephyr_uhc0: computer {
+        compatible = "zephyr,uhc-virtual";
+
+        zephyr_udc0: board {
+            compatible = "zephyr,udc-virtual";
+            num-bidir-endpoints = <8>;
+            maximum-speed = "high-speed";
+
+            commands: commands {
+                compatible = "zephyr,cdc-acm-uart";
+                label = "Commands";
+            };
+
+            samples: samples {
+                compatible = "zephyr,cdc-acm-uart";
+                label = "Samples";
+            };
+        };
+    };
+};

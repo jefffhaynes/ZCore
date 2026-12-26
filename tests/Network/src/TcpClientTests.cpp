@@ -177,6 +177,11 @@ ZTEST(tcp_client, test_a_closed_client_says_so)
     zassert_equal(client.GetLocalEndPoint(endPoint), ReturnCode::InvalidState);
     zassert_equal(client.GetRemoteEndPoint(endPoint), ReturnCode::InvalidState);
     zassert_equal(client.SetNoDelay(true), ReturnCode::InvalidState);
+    zassert_equal(client.SetSendBufferSize(1000), ReturnCode::InvalidState);
+
+    uint32_t written = 1;
+    zassert_equal(client.Write(sent, written), ReturnCode::InvalidState);
+    zassert_equal(written, 0);
 }
 
 ZTEST(tcp_client, test_a_refused_connection_is_disconnected)
@@ -429,4 +434,120 @@ ZTEST(tcp_client, test_keep_alive_notices_a_peer_that_vanished)
 
     loopback_set_packet_drop_ratio(1);
     zassert_equal(pair.Client.Read(received.Take(1), Second * 5), ReturnCode::Disconnected);
+}
+
+ZTEST(tcp_client, test_a_write_can_take_only_what_there_is_room_for)
+{
+    Pair pair;
+    zassert_equal(pair.Open(), ReturnCode::Success);
+
+    uint32_t total = 0;
+    uint32_t written = 0;
+    auto start = Clock::GetUptime();
+    zassert_equal(pair.Client.Write(sent, total), ReturnCode::Success);
+    zassert_true(total > 0 && total < LongLength, "took %u", total);
+
+    // Until the peer's window is full too.
+    do
+    {
+        zassert_equal(pair.Client.Write(sent.Skip(total), written), ReturnCode::Success);
+        total += written;
+    }
+    while(written > 0);
+
+    zassert_true(total < LongLength, "took %u", total);
+    zassert_true(Clock::GetUptime() - start < TimeSpan::FromMilliseconds(5), "it waited");
+
+    Peer peer([&]
+    {
+        return pair.Connection.Read(received, Patience);
+    });
+
+    while(total < LongLength && Clock::GetUptime() - start < Patience)
+    {
+        Clock::Sleep(TimeSpan::FromMilliseconds(1));
+        zassert_equal(pair.Client.Write(sent.Skip(total), written), ReturnCode::Success);
+        total += written;
+    }
+
+    zassert_equal(peer.Join(), ReturnCode::Success);
+    zassert_true(received.SequenceEquals(sent), "something else arrived, or in another order");
+}
+
+ZTEST(tcp_client, test_a_write_of_what_there_is_room_for_reports_a_lost_connection)
+{
+    Pair pair;
+    zassert_equal(pair.Open(), ReturnCode::Success);
+    zassert_equal(pair.Connection.Close(), ReturnCode::Success);
+
+    auto rc = ReturnCode::Success;
+
+    for(uint32_t i = 0; i < 100 && rc == ReturnCode::Success; i++)
+    {
+        uint32_t written = 0;
+        rc = pair.Client.Write(sent.Take(1), written);
+        Clock::Sleep(TimeSpan::FromMilliseconds(10));
+    }
+
+    zassert_equal(rc, ReturnCode::Disconnected);
+}
+
+ZTEST(tcp_client, test_a_shortage_of_buffers_holds_up_a_write_only_briefly)
+{
+    Pair pair;
+    zassert_equal(pair.Open(), ReturnCode::Success);
+
+    BufferShortage shortage;
+    uint32_t written = 1;
+
+    auto start = Clock::GetUptime();
+    zassert_equal(pair.Client.Write(sent.Take(3), written), ReturnCode::Success);
+    zassert_equal(written, 0);
+    zassert_true(Clock::GetUptime() - start <= TimeSpan::FromMilliseconds(CONFIG_NET_TCP_PKT_ALLOC_TIMEOUT + 10));
+
+    shortage.End();
+    zassert_equal(pair.Client.Write(sent.Take(3), written), ReturnCode::Success);
+    zassert_equal(written, 3);
+    zassert_equal(pair.Connection.Read(received.Take(3), Patience), ReturnCode::Success);
+    zassert_true(received.Take(3).SequenceEquals(sent.Take(3)));
+}
+
+ZTEST(tcp_client, test_what_a_connection_queues_can_be_limited)
+{
+    constexpr uint32_t Limit = 1000;
+
+    Pair pair;
+    zassert_equal(pair.Open(), ReturnCode::Success);
+    zassert_equal(pair.Client.SetSendBufferSize(0), ReturnCode::OutOfRange);
+    zassert_equal(pair.Client.SetSendBufferSize(65536), ReturnCode::OutOfRange);
+    zassert_equal(pair.Client.SetSendBufferSize(Limit), ReturnCode::Success);
+
+    // The answer to this puts the limit into force.
+    zassert_equal(pair.Client.Write(sent.Take(1)), ReturnCode::Success);
+    zassert_equal(pair.Connection.Read(received.Take(1), Patience), ReturnCode::Success);
+    Clock::Sleep(Delay);
+
+    // Nothing is acknowledged, so all of it stays queued.
+    loopback_set_packet_drop_ratio(1);
+    uint32_t total = 1;
+    uint32_t written = 0;
+
+    do
+    {
+        zassert_equal(pair.Client.Write(sent.Skip(total), written), ReturnCode::Success);
+        total += written;
+    }
+    while(written > 0);
+
+    zassert_equal(total, 1 + Limit);
+    loopback_set_packet_drop_ratio(0);
+
+    Peer peer([&]
+    {
+        return pair.Connection.Read(received.Skip(1), Patience);
+    });
+
+    zassert_equal(pair.Client.Write(sent.Skip(total)), ReturnCode::Success);
+    zassert_equal(peer.Join(), ReturnCode::Success);
+    zassert_true(received.SequenceEquals(sent), "something else arrived, or in another order");
 }

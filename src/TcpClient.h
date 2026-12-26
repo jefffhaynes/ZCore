@@ -56,6 +56,7 @@ public:
         }
 
         _isEndOfStream = false;
+        SetUnfinished(0);
 
         return ReturnCode::Success;
     }
@@ -94,6 +95,27 @@ public:
         // This option's failure comes back as the error itself, not through errno.
         return err == -1 ? GetLastError() : ErrorConverter::Convert(err);
     }
+
+#if defined(CONFIG_NET_CONTEXT_SNDBUF)
+    // How much written data can wait to be sent and acknowledged, up to 65535 bytes. Connections share the stack's
+    // buffers, so this keeps one whose peer stops reading from taking them all. It holds from the peer's next packet on.
+    //
+    // With less than two packets' worth, a peer that puts off its acknowledgements slows the connection down.
+    ReturnCode SetSendBufferSize(uint32_t size)
+    {
+        if(!IsOpen())
+        {
+            return ReturnCode::InvalidState;
+        }
+
+        if(size == 0 || size > UINT16_MAX)
+        {
+            return ReturnCode::OutOfRange;
+        }
+
+        return SetOption(SOL_SOCKET, SO_SNDBUF, static_cast<int>(size));
+    }
+#endif
 
 #if defined(CONFIG_NET_TCP_KEEPALIVE)
     // Ends the connection once the peer has been quiet for `idle` and then left `probes` questions unanswered, one each
@@ -181,8 +203,52 @@ public:
         return Write(data, timeout, Clock::GetUptime() + timeout);
     }
 
+    // Writes as much as there's room for, which may be nothing, and doesn't wait for the peer to make more. Only when
+    // the stack is out of buffers can Zephyr hold this up, for about CONFIG_NET_TCP_PKT_ALLOC_TIMEOUT.
+    //
+    // Over TLS, what was left has to come first in the next write, as some of it may be on its way.
+    ReturnCode Write(Span<const uint8_t> data, uint32_t& written)
+    {
+        written = 0;
+
+        if(!IsOpen())
+        {
+            return ReturnCode::InvalidState;
+        }
+
+        while(written < data.GetLength())
+        {
+            uint32_t sent = 0;
+            auto result = Send(data.Skip(written), sent);
+
+            if(result == SendResult::Failed)
+            {
+                return GetConnectionError();
+            }
+
+            if(result != SendResult::Sent)
+            {
+                break;
+            }
+
+            written += sent;
+        }
+
+        return ReturnCode::Success;
+    }
+
 private:
     friend class TcpListener;
+
+    enum class SendResult
+    {
+        Sent,
+        PeerNotReading,
+        OutOfBuffers,
+
+        // errno says why.
+        Failed
+    };
 
     TimeSpan _writeTimeout;
     bool _isEndOfStream = false;
@@ -199,21 +265,19 @@ private:
 
         while(!data.IsEmpty())
         {
-            auto sent = zsock_send(GetDescriptor(), data.GetData(), data.GetLength(), ZSOCK_MSG_DONTWAIT);
+            uint32_t sent = 0;
+            auto result = Send(data, sent);
 
-            if(sent >= 0)
-            {
-                data = data.Skip(static_cast<uint32_t>(sent));
-                isStalled = false;
-                continue;
-            }
-
-            // EAGAIN is the peer not reading, and ENOBUFS the stack out of buffers.
-            auto isOutOfBuffers = errno == ENOBUFS;
-
-            if(errno != EAGAIN && !isOutOfBuffers)
+            if(result == SendResult::Failed)
             {
                 return GetConnectionError();
+            }
+
+            if(result == SendResult::Sent)
+            {
+                data = data.Skip(sent);
+                isStalled = false;
+                continue;
             }
 
             auto now = Clock::GetUptime();
@@ -231,7 +295,7 @@ private:
                 return ReturnCode::Timeout;
             }
 
-            if(isOutOfBuffers)
+            if(result == SendResult::OutOfBuffers)
             {
                 // Not poll, which only looks at the peer's window, and would call the socket writable.
                 Clock::Sleep(BufferRetryInterval);
@@ -246,7 +310,31 @@ private:
         return ReturnCode::Success;
     }
 
-#if defined(CONFIG_NET_TCP_KEEPALIVE)
+    SendResult Send(Span<const uint8_t> data, uint32_t& sent)
+    {
+        auto piece = LimitToUnfinished(data);
+        auto length = zsock_send(GetDescriptor(), piece.GetData(), piece.GetLength(), ZSOCK_MSG_DONTWAIT);
+
+        if(length >= 0)
+        {
+            sent = static_cast<uint32_t>(length);
+            SetUnfinished(0);
+
+            return SendResult::Sent;
+        }
+
+        switch(errno)
+        {
+            case EAGAIN:
+                SetUnfinished(piece.GetLength());
+                return SendResult::PeerNotReading;
+
+            case ENOBUFS: return SendResult::OutOfBuffers;
+            default: return SendResult::Failed;
+        }
+    }
+
+#if defined(CONFIG_NET_TCP_KEEPALIVE) || defined(CONFIG_NET_CONTEXT_SNDBUF)
     ReturnCode SetOption(int level, int option, int value) const
     {
         auto err = zsock_setsockopt(GetDescriptor(), level, option, &value, sizeof(value));
@@ -256,6 +344,21 @@ private:
 
 #if defined(CONFIG_NET_SOCKETS_SOCKOPT_TLS)
     TlsOptions _tls;
+
+    // How much was in the record that couldn't all be sent, or 0. Mbed TLS keeps it, and the next call sends the rest of
+    // it and nothing else, but says that it sent as much as that call was for. A listener's connections don't have _tls,
+    // so this goes for every connection.
+    uint32_t _unfinishedLength = 0;
+
+    constexpr Span<const uint8_t> LimitToUnfinished(Span<const uint8_t> data) const
+    {
+        return _unfinishedLength > 0 ? data.Take(_unfinishedLength) : data;
+    }
+
+    constexpr void SetUnfinished(uint32_t length)
+    {
+        _unfinishedLength = length;
+    }
 
     constexpr int GetProtocol() const
     {
@@ -267,6 +370,15 @@ private:
         return _tls.IsEnabled() ? _tls.Apply(GetDescriptor()) : ReturnCode::Success;
     }
 #else
+    static constexpr Span<const uint8_t> LimitToUnfinished(Span<const uint8_t> data)
+    {
+        return data;
+    }
+
+    static constexpr void SetUnfinished(uint32_t)
+    {
+    }
+
     static constexpr int GetProtocol()
     {
         return IPPROTO_TCP;
@@ -294,5 +406,6 @@ private:
     {
         Socket::Attach(descriptor);
         _isEndOfStream = false;
+        SetUnfinished(0);
     }
 };

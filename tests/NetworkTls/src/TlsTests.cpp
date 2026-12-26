@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <zephyr/net/net_mgmt.h>
 #include <zephyr/net/net_stats.h>
 #include <zephyr/ztest.h>
@@ -78,6 +79,41 @@ namespace
         CHECK_RETURN_CODE(rc);
 
         return Connect(listener, options);
+    }
+
+    // After a write that takes nothing, the next one is for more, as when an app adds to what it has to send. All of them
+    // are for less than a record, or TLS would cut them to the same length.
+    ReturnCode WriteAsRoomAppears(TcpClient& client, Span<const uint8_t> data, uint32_t& waits)
+    {
+        constexpr uint32_t Step = 100;
+
+        uint32_t offered = Step;
+        auto start = Clock::GetUptime();
+
+        while(!data.IsEmpty())
+        {
+            uint32_t written = 0;
+            auto rc = client.Write(data.Take(offered), written);
+            CHECK_RETURN_CODE(rc);
+
+            if(written > 0)
+            {
+                data = data.Skip(written);
+                offered = Step;
+                continue;
+            }
+
+            if(Clock::GetUptime() - start > Patience * 2)
+            {
+                return ReturnCode::Timeout;
+            }
+
+            waits++;
+            offered = std::min(offered + Step, 10 * Step);
+            Clock::Sleep(TimeSpan::FromMilliseconds(10));
+        }
+
+        return ReturnCode::Success;
     }
 
     uint32_t GetSegmentsSent()
@@ -173,6 +209,62 @@ ZTEST(tls, test_a_silent_client_is_a_timeout)
 
 #endif
 
+ZTEST(tls, test_a_write_of_what_there_is_room_for_loses_nothing)
+{
+    // More than the stack's windows hold, so that the peer's pause stops a write in the middle of a record.
+    static Array<uint8_t, 60000> sent;
+    static Array<uint8_t, sent.GetLength()> received;
+    uint32_t next = 0;
+
+    for(auto& byte : sent)
+    {
+        byte = static_cast<uint8_t>(next++ * 7 / 5);
+    }
+
+    for(bool isFromServer : { false, true })
+    {
+        received.Fill(0);
+
+        TcpListener listener(Port, TlsOptions(ServerTag, String()));
+        zassert_equal(listener.Start(), ReturnCode::Success);
+
+        uint32_t waits = 0;
+
+        auto pass = [&](TcpClient& client, bool isWriting)
+        {
+            if(isWriting)
+            {
+                return WriteAsRoomAppears(client, sent, waits);
+            }
+
+            Clock::Sleep(Patience / 4);
+            return client.Read(received, Patience);
+        };
+
+        Peer peer([&]
+        {
+            TcpClient connection;
+
+            auto rc = listener.Accept(connection, Patience);
+            CHECK_RETURN_CODE(rc);
+
+            rc = pass(connection, isFromServer);
+            CHECK_RETURN_CODE(rc);
+
+            // Or what it has just written could be lost.
+            Clock::Sleep(Patience / 4);
+            return ReturnCode::Success;
+        });
+
+        TcpClient client(TlsOptions(TrustedTag, Name));
+        zassert_equal(client.Connect(Server), ReturnCode::Success);
+        zassert_equal(pass(client, !isFromServer), ReturnCode::Success);
+        zassert_equal(peer.Join(), ReturnCode::Success);
+        zassert_true(received.SequenceEquals(sent), "something else arrived");
+        zassert_true(waits > 0, "there was always room");
+    }
+}
+
 ZTEST(tls, test_a_web_socket_fills_its_segments)
 {
     // How many the message takes. If the others spilled into a second there would be about twice as many. The stack
@@ -204,7 +296,7 @@ ZTEST(tls, test_a_web_socket_fills_its_segments)
     auto before = GetSegmentsSent();
     zassert_equal(client.Send(sent), ReturnCode::Success);
     zassert_equal(peer.Join(), ReturnCode::Success);
-    zassert_true(received.AsFixedSpan().SequenceEquals(sent.AsSpan()), "the server received something else");
+    zassert_true(received.SequenceEquals(sent), "the server received something else");
 
     auto count = GetSegmentsSent() - before;
     zassert_true(count >= Segments && count <= Segments + Acknowledgments, "%u segments", count);
