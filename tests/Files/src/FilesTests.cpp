@@ -355,6 +355,16 @@ ZTEST(files, test_a_files_length_counts_what_was_flushed)
     zassert_equal(length, 8);
 }
 
+ZTEST(files, test_a_folder_has_no_length)
+{
+    MakeFolder(Folder);
+
+    uint32_t length = 1;
+    zassert_equal(FileSystem::GetLength(Folder, length), ReturnCode::NotFound);
+    zassert_equal(FileSystem::GetLength("/logging", length), ReturnCode::NotFound);
+    zassert_equal(length, 1);
+}
+
 ZTEST(files, test_reading_starts_where_its_told_to)
 {
     WriteFile(File);

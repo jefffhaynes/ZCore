@@ -42,6 +42,17 @@ What an app would notice when it updates ZCore. Versions are git tags, such as `
 - A setting takes 68 bytes less RAM. A class derived from `SettingBase` that's throttled now has its
   value read when it's saved, not when it's set. Override `CopyValue` if what it saves isn't what's at
   `GetValuePointer()`.
+- A `Setting` of several values can take 252 bytes, where it used to be 60. Those already stored still load.
+  Saving one copies it to the stack, which for a throttled one is the system work queue's. A class derived
+  from `SettingBase` can have a throttled value of over 64 bytes if it overrides `SaveValue`.
+- `I2CDevice` can have register addresses of two bytes, with `I2CRegisterWidth::TwoBytes`. A register write
+  can be any length. Over 32 bytes with the address, nRF's TWIM needs a `zephyr,concat-buf-size` in the
+  devicetree that holds it all.
+- `NetworkInterface::GetTimeServer` and `TryGetTimeServer` give the time server that DHCP offered. They need
+  `CONFIG_SNTP`, as Zephyr doesn't ask for one without it.
+- `FileSystem::GetLength` gives `NotFound` for a folder. It used to give `Success` and a length of 0.
+- `IGpio` has a virtual destructor. That adds about 500 bytes of flash to an app with nothing else that
+  links `free`.
 
 ## 0.2.0 (2026-12-26)
 

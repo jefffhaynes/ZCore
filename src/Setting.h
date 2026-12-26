@@ -216,6 +216,18 @@ protected:
         return nullptr;
     }
 
+    int LoadValue(settings_read_cb read, void* argument) override
+    {
+        Array<uint8_t, StoredLength> buffer;
+        return LoadThrough(buffer, read, argument);
+    }
+
+    ReturnCode SaveValue() override
+    {
+        Array<uint8_t, StoredLength> buffer;
+        return SaveThrough(buffer);
+    }
+
     ReturnCode CopyValue(Span<uint8_t> destination) override
     {
         return WriteStored(Get(), destination);
