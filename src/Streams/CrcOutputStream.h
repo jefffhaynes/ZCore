@@ -12,8 +12,12 @@ public:
 
     constexpr ReturnCode Write(Span<const uint8_t> data) override
     {
+        auto rc = _stream.Write(data);
+        CHECK_RETURN_CODE(rc);
+
         _crc.Update(data);
-        return _stream.Write(data);
+
+        return ReturnCode::Success;
     }
 
     constexpr ReturnCode Flush() override

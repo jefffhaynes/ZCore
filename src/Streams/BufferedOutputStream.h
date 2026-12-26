@@ -4,6 +4,8 @@
 #include "OutputStream.h"
 #include "SpanWriter.h"
 
+// A write that fails loses what was in the buffer, as part of it may have been written. Every write and flush after it
+// gives the same error.
 class BufferedOutputStream : public OutputStream
 {
 public:
@@ -11,6 +13,11 @@ public:
         _stream(stream), _buffer(buffer), _writer(buffer)
     {
     }
+
+    BufferedOutputStream(const BufferedOutputStream&) = delete;
+    BufferedOutputStream& operator=(const BufferedOutputStream&) = delete;
+    BufferedOutputStream(BufferedOutputStream&&) = delete;
+    BufferedOutputStream& operator=(BufferedOutputStream&&) = delete;
 
     // A failure is only reported in the debug output, so call Flush first where it matters.
     constexpr ~BufferedOutputStream()
@@ -20,6 +27,8 @@ public:
 
     constexpr ReturnCode Write(Span<const uint8_t> data) override
     {
+        CHECK_RETURN_CODE(_error);
+
         if (_buffer.IsEmpty())
         {
             return _stream.Write(data);
@@ -50,6 +59,8 @@ public:
 
     constexpr ReturnCode Flush() override
     {
+        CHECK_RETURN_CODE(_error);
+
         auto rc = WriteBuffer();
         CHECK_RETURN_CODE(rc);
 
@@ -60,22 +71,21 @@ private:
     OutputStream& _stream;
     Span<uint8_t> _buffer;
     SpanWriter<uint8_t> _writer;
+    ReturnCode _error = ReturnCode::Success;
 
     constexpr ReturnCode WriteBuffer()
     {
         auto span = _writer.GetWrittenSpan();
 
-        // Even an empty write opens a file, which starts one over that was created and closed.
+        // Even an empty write opens a file, or fails on one that's been closed.
         if (span.IsEmpty())
         {
             return ReturnCode::Success;
         }
 
-        auto rc = _stream.Write(span);
-        CHECK_RETURN_CODE(rc);
-
+        _error = _stream.Write(span);
         _writer.Reset();
 
-        return ReturnCode::Success;
+        return _error;
     }
 };

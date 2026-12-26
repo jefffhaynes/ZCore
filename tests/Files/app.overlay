@@ -4,3 +4,15 @@
         zcore,file-partition = &scratch_partition;
     };
 };
+
+&flash0 {
+    partitions {
+        /* slot1_partition as an update might resize it. */
+        resized_partition: resized@75000 {
+            /* Zephyr versions after 4.3 need it. */
+            compatible = "zephyr,mapped-partition";
+            label = "resized";
+            reg = <0x00075000 0x00068000>;
+        };
+    };
+};
