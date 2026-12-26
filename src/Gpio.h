@@ -41,13 +41,12 @@ public:
         CHECK_RETURN_CODE(rc);
 
         _configured = true;
-        _isInput = (flags & GPIO_INPUT) != 0;
         _isOutput = (flags & GPIO_OUTPUT) != 0;
 
         return ReturnCode::Success;
     }
 
-    // The first Set or read of a pin that isn't configured makes it an output or an input. InvalidState if it's the other.
+    // InvalidState on an input, which is what reading a pin that isn't configured makes it.
     ReturnCode Set(bool value) override
     {
         if(!_configured)
@@ -65,6 +64,7 @@ public:
         return ErrorConverter::Convert(err);
     }
 
+    // An output only reads as its pin's level on chips that leave its input buffer on. On nRF it reads low.
     ReturnCode IsSet(bool& set)
     {
         auto rc = ConfigureToRead();
@@ -119,18 +119,11 @@ protected:
 private:
     const gpio_dt_spec _spec;
     bool _configured = false;
-    bool _isInput = false;
     bool _isOutput = false;
 
     ReturnCode ConfigureToRead()
     {
-        if(!_configured)
-        {
-            return Configure(GpioDirection::In);
-        }
-
-        // An output doesn't read as what it drives: many SoCs turn its input buffer off.
-        return _isInput ? ReturnCode::Success : ReturnCode::InvalidState;
+        return _configured ? ReturnCode::Success : Configure(GpioDirection::In);
     }
 
     constexpr bool IsSetIn(gpio_port_value_t levels) const

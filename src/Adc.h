@@ -41,21 +41,30 @@ public:
         return ReturnCode::Success;
     }
 
-    // NotSupported at 16 bits unless the channel is differential, as the upper half of the range wouldn't fit.
+    // At 16 bits, a sample that isn't differential is a uint16_t, so cast it to one.
     ReturnCode Sample(int16_t& sample) override
     {
-        if(IsUnsigned())
-        {
-            return ReturnCode::NotSupported;
-        }
+        auto rc = Initialize();
+        CHECK_RETURN_CODE(rc);
 
-        return Read(sample);
+	    struct adc_sequence sequence = {
+            .buffer = &sample,
+            /* buffer size in bytes, not number of samples */
+            .buffer_size = sizeof(sample)
+        };
+
+        auto err = adc_sequence_init_dt(&_adc, &sequence);
+        rc = ErrorConverter::Convert(err);
+        CHECK_RETURN_CODE(rc);
+
+        err = adc_read(_adc.dev, &sequence);
+        return ErrorConverter::Convert(err);
     }
 
     ReturnCode Sample(Voltage& voltage) override
     {
         int16_t sample;
-        auto rc = Read(sample);
+        auto rc = Sample(sample);
         CHECK_RETURN_CODE(rc);
 
         int32_t mv = IsUnsigned() ? static_cast<uint16_t>(sample) : sample;
@@ -98,25 +107,6 @@ private:
     constexpr bool IsUnsigned() const
     {
         return _adc.resolution >= 16 && !_adc.channel_cfg.differential;
-    }
-
-    ReturnCode Read(int16_t& sample)
-    {
-        auto rc = Initialize();
-        CHECK_RETURN_CODE(rc);
-
-	    struct adc_sequence sequence = {
-            .buffer = &sample,
-            /* buffer size in bytes, not number of samples */
-            .buffer_size = sizeof(sample)
-        };
-
-        auto err = adc_sequence_init_dt(&_adc, &sequence);
-        rc = ErrorConverter::Convert(err);
-        CHECK_RETURN_CODE(rc);
-
-        err = adc_read(_adc.dev, &sequence);
-        return ErrorConverter::Convert(err);
     }
 
     ReturnCode GetMax(Voltage& max)

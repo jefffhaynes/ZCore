@@ -171,13 +171,14 @@ ZTEST(adc, test_the_upper_half_of_16_bits_is_not_negative)
     }
 }
 
-ZTEST(adc, test_a_raw_sample_of_16_bits_is_not_supported_unless_differential)
+ZTEST(adc, test_a_raw_sample_of_16_bits_is_unsigned_unless_differential)
 {
-    int16_t sample = 123;
+    int16_t sample = 0;
 
     Adc singleEnded(OnConverter(16, false));
-    zassert_equal(singleEnded.Sample(sample), ReturnCode::NotSupported);
-    zassert_equal(sample, 123);
+    converter.Sample = static_cast<int16_t>(50000);
+    zassert_equal(singleEnded.Sample(sample), ReturnCode::Success);
+    zassert_equal(static_cast<uint16_t>(sample), 50000);
 
     Adc differential(OnConverter(16, true));
     converter.Sample = -20000;

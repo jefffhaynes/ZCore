@@ -39,7 +39,17 @@ public:
         auto rc = _gpio.Configure(GpioDirection::In);
         CHECK_RETURN_CODE(rc);
 
-        return _gpio.ConfigureInterrupt(GpioInterruptMode::Both);
+        rc = _gpio.ConfigureInterrupt(GpioInterruptMode::Both);
+
+        if(rc == ReturnCode::Success)
+        {
+            return ReturnCode::Success;
+        }
+
+        // Not every port can interrupt on both edges, and without the second one a release has to be polled for.
+        _pollsForRelease = true;
+
+        return _gpio.ConfigureInterrupt();
     }
 
     ReturnCode IsPressed(bool& pressed)
@@ -65,6 +75,7 @@ private:
 
     // As of the last debounce.
     bool _isPressed = false;
+    bool _pollsForRelease = false;
 
 
     // The timers drop what their handlers return, so the error is written out here.
@@ -114,6 +125,12 @@ private:
         // A read that fails counts as a release, or the next press could be missed.
         bool pressed = false;
         (void) Read(pressed);
+
+        if(pressed && _pollsForRelease)
+        {
+            auto rc = _debounceTimer.Start(DebounceTimeout);
+            CHECK_RETURN_CODE(rc);
+        }
 
         if(pressed == _isPressed)
         {
