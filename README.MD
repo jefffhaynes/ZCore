@@ -75,7 +75,7 @@ private:
 
     Gpio _led{GPIO_DT_SPEC_GET(DT_ALIAS(led0), gpios)};
     Button _button{GPIO_DT_SPEC_GET(DT_ALIAS(sw0), gpios)};
-    Timer _timer{HandlerContext::SystemWorkQueue};
+    Timer _timer;
     bool _isLit = false;
     bool _isFast = false;
 
@@ -181,17 +181,18 @@ error. There's no unsubscribing.
 
 ### Where handlers run
 
-A `Timer` or a `GpioInterrupt` can call its handlers in the interrupt itself, where they can't
-wait for anything, or on a work queue, where they can use a driver or take a lock:
+A `Timer` or a `GpioInterrupt` calls its handlers on a work queue, where they can use a driver or
+take a lock, unless it's told to call them in the interrupt itself, where they can't wait for
+anything:
 
 | Handlers run | `Timer` | `GpioInterrupt` |
 |---|---|---|
+| On the system work queue | `Timer timer;` | `GpioInterrupt pin{spec};` |
 | In the interrupt | `Timer timer{HandlerContext::Interrupt};` | `GpioInterrupt pin{spec, HandlerContext::Interrupt};` |
-| On the system work queue | `Timer timer{HandlerContext::SystemWorkQueue};` | `GpioInterrupt pin{spec, HandlerContext::SystemWorkQueue};` |
 | On a `WorkQueue` of the app's | `Timer timer{queue};` | `GpioInterrupt pin{spec, queue};` |
 
-`Timer()` and `GpioInterrupt(spec)` are deprecated, because they don't say where. Their handlers run
-in the interrupt for now, but will run on the system work queue in a later version.
+`QDec` takes a `HandlerContext` too. `QDec(device)`, without one, is deprecated: its handlers run in
+the interrupt for now, but will run on the system work queue in a later version.
 
 `Button` and `PollingSensor` use the system work queue.
 
