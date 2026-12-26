@@ -50,3 +50,4 @@ foreach(header ${HEADERS})
 endforeach()
 
 target_sources(app PRIVATE src/Main.cpp)
+target_sources_ifdef(CONFIG_NRFX_SAADC app PRIVATE src/Saadc.cpp)
