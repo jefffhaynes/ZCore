@@ -42,6 +42,7 @@ public:
 
         _configured = true;
         _isOutput = (flags & GPIO_OUTPUT) != 0;
+        _isReadable = !_isOutput;
 
         return ReturnCode::Success;
     }
@@ -64,7 +65,7 @@ public:
         return ErrorConverter::Convert(err);
     }
 
-    // An output only reads as its pin's level on chips that leave its input buffer on. On nRF it reads low.
+    // An output reads as its pin's level, which something else can hold on an open-drain one.
     ReturnCode IsSet(bool& set)
     {
         auto rc = ConfigureToRead();
@@ -120,10 +121,33 @@ private:
     const gpio_dt_spec _spec;
     bool _configured = false;
     bool _isOutput = false;
+    bool _isReadable = false;
 
     ReturnCode ConfigureToRead()
     {
-        return _configured ? ReturnCode::Success : Configure(GpioDirection::In);
+        if(!_configured)
+        {
+            return Configure(GpioDirection::In);
+        }
+
+        if(_isReadable)
+        {
+            return ReturnCode::Success;
+        }
+
+        // An output's input buffer can be off, as on nRF, and it would read low. This leaves its level alone.
+        auto err = gpio_pin_configure_dt(&_spec, GPIO_OUTPUT | GPIO_INPUT);
+
+        // Drivers with nothing to turn on tend to refuse the two together.
+        if(err != -ENOTSUP)
+        {
+            auto rc = ErrorConverter::Convert(err);
+            CHECK_RETURN_CODE(rc);
+        }
+
+        _isReadable = true;
+
+        return ReturnCode::Success;
     }
 
     constexpr bool IsSetIn(gpio_port_value_t levels) const

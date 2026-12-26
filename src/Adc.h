@@ -2,6 +2,7 @@
 
 #include "IAdc.h"
 #include "ErrorConverter.h"
+#include "Lock.h"
 #include "Range.h"
 
 #include <zephyr/device.h>
@@ -41,33 +42,51 @@ public:
         return ReturnCode::Success;
     }
 
-    // At 16 bits, a sample that isn't differential is a uint16_t, so cast it to one.
+    // OutOfRange over 32767, which 16 bits can reach. The one below takes every sample.
     ReturnCode Sample(int16_t& sample) override
+    {
+        int32_t wide;
+        auto rc = Sample(wide);
+        CHECK_RETURN_CODE(rc);
+
+        if(wide > INT16_MAX)
+        {
+            return ReturnCode::OutOfRange;
+        }
+
+        sample = static_cast<int16_t>(wide);
+
+        return ReturnCode::Success;
+    }
+
+    ReturnCode Sample(int32_t& sample)
     {
         auto rc = Initialize();
         CHECK_RETURN_CODE(rc);
 
-	    struct adc_sequence sequence = {
-            .buffer = &sample,
-            /* buffer size in bytes, not number of samples */
-            .buffer_size = sizeof(sample)
-        };
+        int16_t raw = 0;
 
-        auto err = adc_sequence_init_dt(&_adc, &sequence);
-        rc = ErrorConverter::Convert(err);
+#if defined(CONFIG_NOCACHE_MEMORY)
+        // Some drivers that use DMA refuse a buffer that can be cached, as one on the stack can.
+        Lock lock(_bufferMutex);
+        rc = Read(_buffer);
+        raw = _buffer;
+#else
+        rc = Read(raw);
+#endif
         CHECK_RETURN_CODE(rc);
 
-        err = adc_read(_adc.dev, &sequence);
-        return ErrorConverter::Convert(err);
+        sample = IsUnsigned() ? static_cast<uint16_t>(raw) : raw;
+
+        return ReturnCode::Success;
     }
 
     ReturnCode Sample(Voltage& voltage) override
     {
-        int16_t sample;
-        auto rc = Sample(sample);
+        int32_t mv;
+        auto rc = Sample(mv);
         CHECK_RETURN_CODE(rc);
 
-        int32_t mv = IsUnsigned() ? static_cast<uint16_t>(sample) : sample;
         auto err = adc_raw_to_millivolts_dt(&_adc, &mv);
         rc = ErrorConverter::Convert(err);
         CHECK_RETURN_CODE(rc);
@@ -103,10 +122,31 @@ private:
     const adc_dt_spec _adc;
     Voltage _max;
 
+#if defined(CONFIG_NOCACHE_MEMORY)
+    static inline Mutex _bufferMutex;
+    __nocache static inline int16_t _buffer = 0;
+#endif
+
     // Below 16 bits, a single-ended channel can still read a little below zero, as nRF's do.
     constexpr bool IsUnsigned() const
     {
         return _adc.resolution >= 16 && !_adc.channel_cfg.differential;
+    }
+
+    ReturnCode Read(int16_t& buffer)
+    {
+        struct adc_sequence sequence = {
+            .buffer = &buffer,
+            /* buffer size in bytes, not number of samples */
+            .buffer_size = sizeof(buffer)
+        };
+
+        auto err = adc_sequence_init_dt(&_adc, &sequence);
+        auto rc = ErrorConverter::Convert(err);
+        CHECK_RETURN_CODE(rc);
+
+        err = adc_read(_adc.dev, &sequence);
+        return ErrorConverter::Convert(err);
     }
 
     ReturnCode GetMax(Voltage& max)

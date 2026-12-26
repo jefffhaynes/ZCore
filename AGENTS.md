@@ -27,12 +27,12 @@ callers have to change.
 
 The kernel, a driver or an event keeps a pointer to an object that's been started or
 initialized, and to whatever has subscribed. Most classes don't take theirs back, so once
-one is in use, keep it, and its subscribers, until the program ends. A `PollingSensor`,
-for one, can't be destroyed once it's started.
+one is in use, keep it, and its subscribers, until the program ends.
 
 - `Timer`, `Work`, `GpioInterrupt`, `Button`, `Uart` and `QDec` can be destroyed, though
-  not by their own handlers, and a `Thread` once it's been joined.
-- Leave the rest as they are until an app has to destroy one.
+  not by their own handlers, and a `Thread` once it's been joined. A `PollingSensor` can
+  if its own class's destructor calls `StopSync`.
+- Leave the rest as they are until something has to destroy one.
 - A class that something else keeps a pointer to can't be copied or moved. Delete those
   operations, and add it to `tests/Kernel/src/CopyTests.cpp`.
 

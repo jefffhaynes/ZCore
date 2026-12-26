@@ -24,6 +24,13 @@ public:
         return _timer.Stop();
     }
 
+    // Waits for a read that's under way, so not from OnRefresh. A sensor that can be destroyed calls this in its own
+    // destructor, since a read could otherwise use members that are already gone.
+    ReturnCode StopSync()
+    {
+        return _timer.StopSync();
+    }
+
 protected:
     constexpr PollingSensor(TimeSpan period) : 
         _timer(TimerOptions::Scheduled), _period(period)
