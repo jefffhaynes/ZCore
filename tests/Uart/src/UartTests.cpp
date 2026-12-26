@@ -15,7 +15,7 @@
 
 namespace
 {
-    // As big as Uart's own transmit queue.
+    // As big as Uart's own queues, unless it's given other sizes.
     constexpr uint32_t QueueLength = 512;
 
     using Data = Array<uint8_t, QueueLength>;
@@ -333,7 +333,7 @@ namespace
 
     struct
     {
-        Uart* Port = nullptr;
+        UartBase* Port = nullptr;
         Span<const uint8_t> Data;
         TimeSpan Timeout = TimeSpan::Zero();
         uint32_t Written = 0;
@@ -347,7 +347,7 @@ namespace
     // Runs as soon as the test's own thread lets it.
     Thread<2048> otherThread(WriteOther, CONFIG_ZTEST_THREAD_PRIORITY - 1);
 
-    void StartOther(Uart& port, Span<const uint8_t> data, TimeSpan timeout)
+    void StartOther(UartBase& port, Span<const uint8_t> data, TimeSpan timeout)
     {
         other.Port = &port;
         other.Data = data;
@@ -360,7 +360,7 @@ namespace
 
     struct Receiver
     {
-        Uart& Port;
+        UartBase& Port;
         LongData Data = {};
         uint32_t Length = 0;
 
@@ -763,10 +763,10 @@ ZTEST(uart, test_a_write_that_waits_is_woken_by_a_driver_that_calls_back_from_a_
     zassert_true(wire.Sent(data), "sent something else");
 }
 
-class UartOnThread : public Uart
+class UartOnThread : public Uart<>
 {
 public:
-    using Uart::Uart;
+    using Uart<>::Uart;
 
     k_tid_t Sender = nullptr;
 
@@ -839,7 +839,7 @@ ZTEST(uart, test_with_a_write_timeout_an_interrupt_still_does_not_wait)
 {
     struct Written
     {
-        Uart& Port;
+        UartBase& Port;
         ReturnCode Fits;
         ReturnCode Refused;
     };
@@ -948,7 +948,7 @@ ZTEST(uart, test_sending_goes_on_while_the_receive_queue_is_full)
 
 ZTEST(uart, test_a_destroyed_uart_leaves_the_driver)
 {
-    std::optional<Uart> uart(std::in_place, DEVICE_GET(wire));
+    std::optional<Uart<>> uart(std::in_place, DEVICE_GET(wire));
 
     // Still sending, and with room to receive.
     zassert_equal(uart->Write(Long().Take(100)), ReturnCode::Success);
@@ -972,4 +972,43 @@ ZTEST(uart, test_a_uart_that_was_never_used_leaves_the_driver_to_another)
 
     zassert_true(wire.IsReceiveInterruptOn);
     zassert_not_null(wire.Callback);
+}
+
+ZTEST(uart, test_each_buffer_is_as_big_as_the_app_asks)
+{
+    constexpr uint32_t WriteLength = 1000;
+
+    static Uart<LongLength, WriteLength> uart(DEVICE_GET(wire));
+    const auto& data = Long();
+    LongData received = {};
+
+    zassert_equal(uart.Write(data.Take(WriteLength + 1)), ReturnCode::OutOfMemory);
+    zassert_equal(uart.Write(data.Take(WriteLength)), ReturnCode::Success);
+    wire.Room = LongLength;
+    wire.Run();
+    zassert_true(wire.Sent(data.Take(WriteLength)), "sent something else");
+
+    wire.Arrive(data);
+    wire.Run();
+    zassert_equal(uart.GetAvailable(), LongLength);
+    zassert_equal(uart.Read(received, TimeSpan::Zero()), ReturnCode::Success);
+    zassert_true(received.SequenceEquals(data), "received something else");
+}
+
+ZTEST(uart, test_a_byte_is_enough_for_a_buffer)
+{
+    static Uart<1> uart(DEVICE_GET(wire));
+    const auto& data = Long();
+    LongData received = {};
+
+    zassert_equal(uart.Initialize(), ReturnCode::Success);
+    wire.Arrive(data.Take(20));
+    wire.Start(1000);
+
+    zassert_equal(uart.Write(data.Take(20), Patience), ReturnCode::Success);
+    zassert_equal(uart.Read(received.Take(20), Patience), ReturnCode::Success);
+    wire.Finish();
+
+    zassert_true(wire.Sent(data.Take(20)), "sent something else");
+    zassert_true(received.Take(20).SequenceEquals(data.Take(20)), "received something else");
 }

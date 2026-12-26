@@ -30,26 +30,14 @@ struct uarte_nrfx_config2 {
 // #pragma GCC push_options
 // #pragma GCC optimize ("O0")
 
-class Uart : public Device, public OutputStream, public InputStreamWithDataReceived
+// A Uart with buffers of any size.
+class UartBase : public Device, public OutputStream, public InputStreamWithDataReceived
 {
 public:
-    // With a write timeout, Write(data) waits for room instead of refusing what doesn't fit.
-    Uart(const struct device* device, TimeSpan writeTimeout = TimeSpan::Zero())
-        : Device(device), _rxQueue(_rxBuffer), _txQueue(_txBuffer), _writeTimeout(writeTimeout)
-    {
-        // Nobody else subscribes to it, so there's room.
-        (void) _work.Worker.Subscribe<&Uart::OnWork>(this);
-    }
-
-    Uart(const Uart&) = delete;
-    Uart& operator=(const Uart&) = delete;
-    Uart(Uart&&) = delete;
-    Uart& operator=(Uart&&) = delete;
-
-    ~Uart()
-    {
-        Detach();
-    }
+    UartBase(const UartBase&) = delete;
+    UartBase& operator=(const UartBase&) = delete;
+    UartBase(UartBase&&) = delete;
+    UartBase& operator=(UartBase&&) = delete;
 
     ReturnCode Initialize()
     {
@@ -177,6 +165,18 @@ public:
     }
 
 protected:
+    UartBase(const struct device* device, Span<uint8_t> readBuffer, Span<uint8_t> writeBuffer, TimeSpan writeTimeout)
+        : Device(device), _rxQueue(readBuffer), _txQueue(writeBuffer), _writeTimeout(writeTimeout)
+    {
+        // Nobody else subscribes to it, so there's room.
+        (void) _work.Worker.Subscribe<&UartBase::OnWork>(this);
+    }
+
+    ~UartBase()
+    {
+        Detach();
+    }
+
     virtual ReturnCode OnInitialize()
     {
         return ReturnCode::Success;
@@ -211,8 +211,6 @@ protected:
 
 private:
     bool _initialized = false;
-    Array<uint8_t, 512> _rxBuffer;
-    Array<uint8_t, 512> _txBuffer;
     Queue<uint8_t> _rxQueue;
     bool _isReceivePaused = false;
     Queue<uint8_t> _txQueue;
@@ -403,7 +401,7 @@ private:
     // Waking the write for every byte the UART takes would cost a context switch each.
     constexpr uint32_t GetRoomWanted(uint32_t left) const
     {
-        auto half = _txBuffer.GetLength() / 2;
+        auto half = (_txQueue.GetCapacity() + 1) / 2;
         return left < half ? left : half;
     }
 
@@ -414,8 +412,30 @@ private:
 
     static void OnInterrupt(const struct device *device, void *ctx)
     {
-        auto uart = static_cast<Uart*>(ctx);
+        auto uart = static_cast<UartBase*>(ctx);
         uart->OnInterrupt();
+    }
+};
+
+// A base class, so that the buffers are there before the UART that uses them.
+template<uint32_t ReadBufferSize, uint32_t WriteBufferSize>
+class UartBuffers
+{
+    static_assert(ReadBufferSize > 0 && WriteBufferSize > 0, "A UART can't do without either buffer");
+
+protected:
+    Array<uint8_t, ReadBufferSize> _readBuffer;
+    Array<uint8_t, WriteBufferSize> _writeBuffer;
+};
+
+template<uint32_t ReadBufferSize = 512, uint32_t WriteBufferSize = ReadBufferSize>
+class Uart : private UartBuffers<ReadBufferSize, WriteBufferSize>, public UartBase
+{
+public:
+    // With a write timeout, Write(data) waits for room instead of refusing what doesn't fit.
+    Uart(const struct device* device, TimeSpan writeTimeout = TimeSpan::Zero())
+        : UartBase(device, this->_readBuffer, this->_writeBuffer, writeTimeout)
+    {
     }
 };
 

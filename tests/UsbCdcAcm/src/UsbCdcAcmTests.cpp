@@ -16,7 +16,7 @@
 
 namespace
 {
-    // As big as Uart's own transmit queue.
+    // As big as UsbCdcAcm's own transmit queue, unless it's given another size.
     constexpr uint32_t QueueLength = 512;
 
     // More than the queue holds.

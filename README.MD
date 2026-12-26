@@ -322,6 +322,30 @@ another. An app that also has settings in flash has to choose one, because they'
 
 `LittleFileSystem` mounts other partitions, and `FatFileSystem` a disk such as an SD card.
 
+### USB serial ports
+
+Each `zephyr,cdc-acm-uart` in the devicetree is a serial port on the computer, and its `label` is the
+port's name there. `usb.Start()` starts them all:
+
+```cpp
+UsbDevice usb(DEVICE_DT_GET(DT_NODELABEL(zephyr_udc0)),
+    {
+        .VendorId = 0x2FE3,
+        .ProductId = 0x0004,
+        .Manufacturer = "ZCore",
+        .Product = "Example",
+    });
+
+UsbCdcAcm commands(DEVICE_DT_GET(DT_NODELABEL(commands)));
+
+// With room for 64 bytes received and 8192 to send, rather than 512 of each.
+UsbCdcAcm<64, 8192> samples(DEVICE_DT_GET(DT_NODELABEL(samples)));
+```
+
+`IsOpen` says whether a program on the computer has the port open. A member that has the usual buffers
+is a `UsbCdcAcm<>`, and a function that takes a port with any buffers takes a `UsbCdcAcmBase&`. The
+same goes for `Uart<>` and `UartBase&`.
+
 ### Networking
 
 ```cpp
@@ -336,6 +360,9 @@ ReturnCode SendHello()
     return client.Write(String("Hello"));
 }
 ```
+
+A thread that can't wait for the other end to read uses `client.Write(data, written)`, which takes what
+there's room for. `SetSendBufferSize` limits how much that is.
 
 `TcpClient`, `TcpListener` and `WebSocketClient` take a `TlsOptions` for TLS. It's all IPv4, and
 there's no DNS client.
@@ -417,7 +444,8 @@ and be given something else, such as a fake in a test.
 | `Adc`, `Pwm` | `CONFIG_ADC`, `CONFIG_PWM` | An analog input and a PWM output |
 | `I2CDevice`, `SpiDevice` | `CONFIG_I2C`, `CONFIG_SPI` | A device on a bus. `SpiDevice::TransferAsync` also needs `CONFIG_SPI_ASYNC` and `CONFIG_EVENTS` |
 | `Uart` | `CONFIG_SERIAL`, `CONFIG_UART_INTERRUPT_DRIVEN` | A buffered serial port, as a stream |
-| `UsbCdcAcm` | `CONFIG_USB_DEVICE_STACK_NEXT`, `CONFIG_USBD_CDC_ACM_CLASS` | The same over USB |
+| `UsbDevice` | `CONFIG_USB_DEVICE_STACK_NEXT` | Starts USB, with any number of serial ports |
+| `UsbCdcAcm` | `CONFIG_USB_DEVICE_STACK_NEXT`, `CONFIG_USBD_CDC_ACM_CLASS` | A `Uart` over USB. `IsOpen` also needs `CONFIG_UART_LINE_CTRL` |
 | `Display`, `Rgb565` | `CONFIG_DISPLAY` | A display and its pixels |
 | `Accelerometer` | `CONFIG_SENSOR` | An acceleration sensor |
 | `QDec` | `CONFIG_SENSOR` | A rotary encoder, on nRF's QDEC or an STM32 timer |
@@ -448,7 +476,7 @@ also need `CONFIG_NET_SOCKETS`.
 |---|---|---|
 | `IPAddress`, `IPEndPoint` | | An address, and one with a port |
 | `NetworkInterface` | | A fixed address, or DHCP with `CONFIG_NET_DHCPV4`. The time server that DHCP offers also needs `CONFIG_SNTP` |
-| `TcpClient`, `TcpListener` | `CONFIG_NET_TCP` | TCP connections, as streams |
+| `TcpClient`, `TcpListener` | `CONFIG_NET_TCP` | TCP connections, as streams. `SetSendBufferSize` also needs `CONFIG_NET_CONTEXT_SNDBUF` |
 | `Socket` | | What these and `UdpClient` share, and waiting for any of several |
 | `UdpClient` | `CONFIG_NET_UDP` | Datagrams, with multicast and packet timestamps |
 | `TlsOptions`, `TlsCredentials` | `CONFIG_NET_SOCKETS_SOCKOPT_TLS` | TLS and its certificates, in `Tls.h` |

@@ -26,6 +26,19 @@ What an app would notice when it updates ZCore. Versions are git tags, such as `
 - `Take` and `Skip` on a const `Span` give a `Span<const T>`, and `Slice` on a const `Span2D` a
   `Span2D<const T>`, so the data can't be changed through them. Where that's wanted, make the span one
   that isn't const.
+- `Uart` and `UsbCdcAcm` take the sizes of their buffers, as in `Uart<2048>` or `UsbCdcAcm<64, 8192>`:
+  first for what's received, then for what's sent. They're still 512 bytes unless you say. A variable
+  such as `Uart uart(device);` works as before. Anywhere else, such as a member or a base class,
+  `Uart` is now `Uart<>` and `UsbCdcAcm` is `UsbCdcAcm<>`. A pointer or a reference to one with any
+  buffers is a `UartBase` or a `UsbCdcAcmBase`.
+- `UsbDevice` starts USB with any number of serial ports, each with a name of its own.
+- `UsbCdcAcm::IsOpen` says whether a program on the computer has the port open, even after the cable
+  is pulled. It needs `CONFIG_UART_LINE_CTRL`. An app that starts USB without `UsbDevice` has to pass
+  the USB stack's messages to `UsbCdcAcmBase::OnMessage`.
+- `TcpClient::Write(data, written)` takes what there's room for and doesn't wait for the other end to
+  read. `TcpClient::SetSendBufferSize` limits how much can be queued. It needs
+  `CONFIG_NET_CONTEXT_SNDBUF`.
+- `Queue::GetCapacity` gives the size of the queue's buffer.
 - A setting takes 68 bytes less RAM. A class derived from `SettingBase` that's throttled now has its
   value read when it's saved, not when it's set. Override `CopyValue` if what it saves isn't what's at
   `GetValuePointer()`.
