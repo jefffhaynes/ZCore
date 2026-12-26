@@ -14,8 +14,7 @@
 class Timer
 {
 public:
-    [[deprecated("Pass a HandlerContext. Without one, handlers run in an interrupt now, but later on a work queue.")]]
-    constexpr Timer() : Timer(HandlerContext::Interrupt)
+    constexpr Timer() : Timer(HandlerContext::SystemWorkQueue)
     {
     }
 
@@ -25,7 +24,7 @@ public:
         (void) _work.Worker.Subscribe<&Timer::OnWork>(this);
     }
 
-    // The older way to pass a HandlerContext.
+    [[deprecated("Pass a HandlerContext, or nothing for the system work queue.")]]
     constexpr Timer(TimerOptions options) : Timer(Flags::HasFlag(options, TimerOptions::Scheduled) ?
         HandlerContext::SystemWorkQueue : HandlerContext::Interrupt)
     {

@@ -12,17 +12,12 @@
 class GpioInterrupt : public Gpio
 {
 public:
-    [[deprecated("Pass a HandlerContext. Without one, handlers run in an interrupt now, but later on a work queue.")]]
-    GpioInterrupt(const gpio_dt_spec& spec) : GpioInterrupt(spec, HandlerContext::Interrupt)
-    {
-    }
-
-    GpioInterrupt(const gpio_dt_spec& spec, HandlerContext context) : Gpio(spec),
+    GpioInterrupt(const gpio_dt_spec& spec, HandlerContext context = HandlerContext::SystemWorkQueue) : Gpio(spec),
         _scheduled(context == HandlerContext::SystemWorkQueue), _container(this)
     {
     }
 
-    // The older way to pass a HandlerContext.
+    [[deprecated("Pass a HandlerContext, or nothing for the system work queue.")]]
     GpioInterrupt(const gpio_dt_spec& spec, bool scheduled) : GpioInterrupt(spec, scheduled ?
         HandlerContext::SystemWorkQueue : HandlerContext::Interrupt)
     {
