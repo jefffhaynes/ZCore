@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        zephyr: [v4.3.0, v4.5.1]
+        zephyr: [v4.3.0, v4.5.1, ncs-v3.2.1] # ncs is nRF Connect SDK, as Hawkeye uses.
         gcc: [13, 14]
     env:
       ZEPHYR_VERSION: ${{ matrix.zephyr }}
