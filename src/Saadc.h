@@ -13,16 +13,28 @@
 #include <nrfx_saadc.h>
 
 
-// #pragma GCC push_options
-// #pragma GCC optimize ("O0")
-
-
-// TODO template for different channel counts. IRQ_CONNECT has to stay out of the template: before GCC 14 the interrupt
-// it connects there is never handled.
-class Saadc
+// IRQ_CONNECT is here because it can't be in a template: GCC before 14 drops its section attribute there without a
+// warning. The handler is then missing from Zephyr's interrupt table, and the first interrupt is a fatal error.
+class SaadcInterrupt
 {
+protected:
+    static void Connect()
+    {
+        IRQ_CONNECT(DT_IRQN(DT_NODELABEL(adc)),
+                    DT_IRQ(DT_NODELABEL(adc), priority),
+                    nrfx_isr, nrfx_saadc_irq_handler, 0);
+    }
+};
+
+
+// Samples AIN0 and the inputs after it, one for each channel.
+template<uint32_t Channels>
+class Saadc : SaadcInterrupt
+{
+    static_assert(Channels > 0 && Channels <= SAADC_CH_NUM, "The SAADC doesn't have that many channels");
+
 public:
-    static const uint32_t ChannelCount = 4;
+    static const uint32_t ChannelCount = Channels;
     static const uint32_t SampleCount = ChannelCount;
 
     static ReturnCode Initialize()
@@ -32,32 +44,23 @@ public:
             return ReturnCode::Success;
         }
 
-        IRQ_CONNECT(DT_IRQN(DT_NODELABEL(adc)),
-                    DT_IRQ(DT_NODELABEL(adc), priority),
-                    nrfx_isr, nrfx_saadc_irq_handler, 0);
-        
+        Connect();
+
         auto err = nrfx_saadc_init(DT_IRQ(DT_NODELABEL(adc), priority));
         auto rc = ErrorConverter::Convert(err);
         CHECK_RETURN_CODE(rc);
 
-        nrfx_saadc_channel_t channels[ChannelCount] = 
+        for (uint8_t i = 0; i < ChannelCount; i++)
         {
-            NRFX_SAADC_DEFAULT_CHANNEL_SE(NRF_SAADC_INPUT_AIN0, 0),
-            NRFX_SAADC_DEFAULT_CHANNEL_SE(NRF_SAADC_INPUT_AIN1, 1),
-            NRFX_SAADC_DEFAULT_CHANNEL_SE(NRF_SAADC_INPUT_AIN2, 2),
-            NRFX_SAADC_DEFAULT_CHANNEL_SE(NRF_SAADC_INPUT_AIN3, 3),
-        };
+            nrfx_saadc_channel_t channel = NRFX_SAADC_DEFAULT_CHANNEL_SE(GetInput(i), i);
+            channel.channel_config.gain = NRF_SAADC_GAIN1_3;
+            channel.channel_config.acq_time = NRF_SAADC_ACQTIME_3US;
 
-        for (uint32_t i = 0; i < ChannelCount; i++)
-        {
-            channels[i].channel_config.gain = NRF_SAADC_GAIN1_3;
-            channels[i].channel_config.acq_time = NRF_SAADC_ACQTIME_3US;
+            err = nrfx_saadc_channel_config(&channel);
+            rc = ErrorConverter::Convert(err);
+            CHECK_RETURN_CODE(rc);
         }
 
-        err = nrfx_saadc_channels_config(channels, ChannelCount);
-        rc = ErrorConverter::Convert(err);
-        CHECK_RETURN_CODE(rc);
-        
         nrfx_saadc_adv_config_t config = NRFX_SAADC_DEFAULT_ADV_CONFIG;
         config.internal_timer_cc = 0;
         config.start_on_end = false;
@@ -113,6 +116,16 @@ private:
     static bool _initialized;
     static PingPongBuffer<int16_t, SampleCount> _buffer;
 
+    static constexpr auto GetInput(uint8_t channel)
+    {
+        // nrfx 4 numbers the inputs from 0, and nrfx 3 as the register does, from 1.
+#if NRFX_RELEASE_VER_MAJOR >= 4
+        return static_cast<nrfx_analog_input_t>(NRFX_ANALOG_EXTERNAL_AIN0 + channel);
+#else
+        return static_cast<nrf_saadc_input_t>(NRF_SAADC_INPUT_AIN0 + channel);
+#endif
+    }
+
     static float ToRatio(int16_t sample)
     {
         return static_cast<float>(sample) / nrf_saadc_value_max_get(Resolution);
@@ -158,9 +171,11 @@ private:
     constexpr Saadc() = default;
 };
 
-inline bool Saadc::_initialized = false;
-inline PingPongBuffer<int16_t, Saadc::SampleCount> Saadc::_buffer;
-inline EventHandler<FixedSpan<float, Saadc::ChannelCount>> Saadc::Sample;
+template<uint32_t Channels>
+inline bool Saadc<Channels>::_initialized = false;
 
+template<uint32_t Channels>
+inline PingPongBuffer<int16_t, Saadc<Channels>::SampleCount> Saadc<Channels>::_buffer;
 
-// #pragma GCC pop_options
+template<uint32_t Channels>
+inline EventHandler<FixedSpan<float, Saadc<Channels>::ChannelCount>> Saadc<Channels>::Sample;
