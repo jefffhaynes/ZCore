@@ -29,8 +29,8 @@ class Debug
     }
 
 public:
-    // ZCORE_DEBUG_SILENT turns off all debug output, but not RTT itself, which RealTimeTransfer still uses.
-#if defined(ZCORE_DEBUG_SILENT)
+    // An app that doesn't use the Zephyr module can define ZCORE_DEBUG_SILENT.
+#if defined(CONFIG_ZCORE_DEBUG_SILENT) || defined(ZCORE_DEBUG_SILENT)
     static constexpr bool IsSilent = true;
 #else
     static constexpr bool IsSilent = false;

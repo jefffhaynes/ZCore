@@ -25,9 +25,11 @@ class EventHandler : EventHandlerBase
 public:
     typedef ReturnCode (*EventHandlerCallback)(Args... args, void* context);
 
-    // An app that needs more defines ZCORE_EVENT_SUBSCRIBERS for all of its sources.
+    // An app that doesn't use the Zephyr module can define ZCORE_EVENT_SUBSCRIBERS for all of its sources.
 #if defined(ZCORE_EVENT_SUBSCRIBERS)
     static constexpr uint32_t MaxCallbackCount = ZCORE_EVENT_SUBSCRIBERS;
+#elif defined(CONFIG_ZCORE_EVENT_SUBSCRIBERS)
+    static constexpr uint32_t MaxCallbackCount = CONFIG_ZCORE_EVENT_SUBSCRIBERS;
 #else
     static constexpr uint32_t MaxCallbackCount = 4;
 #endif

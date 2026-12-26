@@ -1,0 +1,4 @@
+name: zcore
+build:
+  cmake: zephyr
+  kconfig: zephyr/Kconfig
