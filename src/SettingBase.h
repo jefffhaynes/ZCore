@@ -43,6 +43,15 @@ protected:
     {
     }
 
+    // What Save() was last given, for a throttled setting, which is saved later.
+    virtual ReturnCode CopyValue(Span<uint8_t> destination)
+    {
+        Span<const uint8_t> value(static_cast<const uint8_t*>(GetValuePointer()), GetValueLength());
+
+        CriticalSection section;
+        return value.CopyTo(destination);
+    }
+
     // `assign` changes the value in memory in one step with storage, or two threads could leave a different one in each.
     template<typename TAssign>
     ReturnCode Clear(TAssign assign)
@@ -69,12 +78,13 @@ protected:
     {
         if (_throttle)
         {
+            if (value.GetLength() > MaxValueLength)
+            {
+                return ReturnCode::InvalidLength;
+            }
+
             CriticalSection section;
 
-            auto rc = value.CopyTo(_valueBuffer.AsSpan());
-            CHECK_RETURN_CODE(rc);
-
-            _valueLength = value.GetLength();
             _version++;
             _dirty = true;
             assign();
@@ -117,8 +127,6 @@ private:
     static constexpr uint32_t MaxBackoff = 1200;
 
     StringLiteral _key;
-    Array<uint8_t, MaxValueLength> _valueBuffer;
-    uint32_t _valueLength = 0;
     uint32_t _version = 0;
     bool _throttle;
     bool _dirty = false;
@@ -204,13 +212,11 @@ private:
         return rc;
     }
 
-    // The value can be set again while storage is written, so a copy is saved.
+    // The value can be set again while it's copied or storage is written. Then it's still dirty, and is saved again.
     ReturnCode Flush()
     {
         Lock lock(_storageMutex);
 
-        Array<uint8_t, MaxValueLength> value;
-        uint32_t length = 0;
         uint32_t version = 0;
 
         {
@@ -221,14 +227,16 @@ private:
                 return ReturnCode::Success;
             }
 
-            length = _valueLength;
             version = _version;
-
-            auto rc = _valueBuffer.Take(length).CopyTo(value.AsSpan());
-            CHECK_RETURN_CODE(rc);
         }
 
-        auto rc = SaveImpl(value.Take(length));
+        Array<uint8_t, MaxValueLength> buffer;
+        auto value = buffer.Take(GetValueLength());
+
+        auto rc = CopyValue(value);
+        CHECK_RETURN_CODE(rc);
+
+        rc = SaveImpl(value);
         CHECK_RETURN_CODE(rc);
 
         CriticalSection section;

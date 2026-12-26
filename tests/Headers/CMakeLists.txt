@@ -15,6 +15,7 @@ include_directories(
     ${CORE}
     ${CORE}/Units
     ${CORE}/Streams
+    ${CORE}/Nordic
     )
 
 file(GLOB_RECURSE HEADERS RELATIVE ${CORE} CONFIGURE_DEPENDS ${CORE}/*.h)
@@ -25,8 +26,7 @@ if(NOT CONFIG_BT)
 endif()
 
 if(NOT CONFIG_HAS_NRFX)
-    list(REMOVE_ITEM HEADERS DelayLine.h EventGenerator.h GpioTask.h Interconnect.h Oscillator.h Saadc.h
-        UserRegisters.h)
+    list(FILTER HEADERS EXCLUDE REGEX "^Nordic/")
 endif()
 
 if(NOT CONFIG_NET_SOCKETS_SOCKOPT_TLS)

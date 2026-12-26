@@ -97,27 +97,27 @@ public:
         return index < _length && _data[index] == value;
     }
 
-    constexpr auto Take(uint32_t length) const
+    constexpr Span<const T> Take(uint32_t length) const
     {
-        return Span(_data, length < _length ? length : _length);
+        return Span<const T>(_data, length < _length ? length : _length);
     }
     
-    constexpr auto Take(uint32_t length)
+    constexpr Span<T> Take(uint32_t length)
     {
         return Span(_data, length < _length ? length : _length);
     }
 
-    constexpr auto Skip(uint32_t length) const
+    constexpr Span<const T> Skip(uint32_t length) const
     {
         if(length < _length)
         {
-            return Span(_data + length, _length - length);
+            return Span<const T>(_data + length, _length - length);
         }
 
-        return Span(_data + _length, 0);
+        return Span<const T>(_data + _length, 0);
     }
     
-    constexpr auto Skip(uint32_t length)
+    constexpr Span<T> Skip(uint32_t length)
     {
         if(length < _length)
         {

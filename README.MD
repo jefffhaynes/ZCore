@@ -116,7 +116,7 @@ For another library to use the headers, add `target_link_libraries(<library> PRI
 
 An app can do without the module: put `src`, `src/Units` and `src/Streams` on the include path,
 set `CONFIG_CPP`, `CONFIG_STD_CPP20` and `CONFIG_REQUIRES_FULL_LIBCPP`, and define the options
-above without the `CONFIG_`.
+above without the `CONFIG_`. The classes that are [Nordic only](#nordic-only) need `src/Nordic` too.
 
 ## The basics
 
@@ -274,17 +274,16 @@ public:
 
     static ReturnCode Load()
     {
-        return SettingsBase::Load(_settings);
+        static SettingBase* settings[] = {&Brightness, &SleepAfter};
+        return SettingsBase::Load(settings);
     }
-
-private:
-    static inline Array<SettingBase*, 2> _settings = {&Brightness, &SleepAfter};
 };
 ```
 
 After `AppSettings::Load()`, `Brightness.Get()` is the stored value, or the default if there's none.
-`Set` saves a new one, held within the range. For a value that changes often, make the `Setting` with
-`true` as its last argument, and it's saved every few seconds instead of each time.
+A setting that isn't in the list is never loaded. `Set` saves a new value, held within the range. For
+one that changes often, make the `Setting` with `true` as its last argument, and it's saved every few
+seconds instead of each time.
 
 This uses Zephyr's settings, so it needs `CONFIG_SETTINGS` and a place to keep them, such as
 `CONFIG_SETTINGS_NVS`.
@@ -342,7 +341,7 @@ there's no DNS client.
 
 ## What's in it
 
-A class is in the header with its name, in `src`, `src/Units` or `src/Streams`, unless the tables
+A class is in the header with its name, in `src` or one of the folders in it, unless the tables
 say otherwise. The comments in the headers have the details, and [the tests](tests) show most of
 the classes in use. Each test's `prj.conf` is also a set of options that works, with those that the
 ones in these tables depend on.
@@ -494,9 +493,9 @@ wait, as during a firmware update, and can be `nullptr`.
 
 ### Nordic only
 
-These reach past Zephyr to Nordic's own hardware, mostly to connect one peripheral to another
-without the CPU. They don't build for other chips, and each needs the nrfx driver for what it uses,
-such as `CONFIG_NRFX_SAADC`.
+These are in `src/Nordic`. They reach past Zephyr to Nordic's own hardware, mostly to connect one
+peripheral to another without the CPU. They don't build for other chips, and each needs the nrfx
+driver for what it uses, such as `CONFIG_NRFX_SAADC`.
 
 | Class | |
 |---|---|

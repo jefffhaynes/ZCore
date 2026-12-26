@@ -19,6 +19,16 @@ What an app would notice when it updates ZCore. Versions are git tags, such as `
   `ImageManager.h` for that. Pass `ImageManager::IsUpdating` if you have one, or `nullptr`.
 - `BluetoothLESettingCharacteristic` can take a `Setting`, in place of two functions.
 - An app can add a type for its characteristics by specializing `BluetoothLECodec`.
+- The headers for Nordic's chips alone are now in `src/Nordic`: `Saadc.h`, `GpioTask.h`,
+  `DelayLine.h`, `Oscillator.h`, `Interconnect.h`, `EventGenerator.h`, `UserRegisters.h`,
+  `EventAddress.h` and `TaskAddress.h`. With the module nothing changes. An app that puts ZCore's
+  folders on its include path itself adds `src/Nordic` to them.
+- `Take` and `Skip` on a const `Span` give a `Span<const T>`, and `Slice` on a const `Span2D` a
+  `Span2D<const T>`, so the data can't be changed through them. Where that's wanted, make the span one
+  that isn't const.
+- A setting takes 68 bytes less RAM. A class derived from `SettingBase` that's throttled now has its
+  value read when it's saved, not when it's set. Override `CopyValue` if what it saves isn't what's at
+  `GetValuePointer()`.
 
 ## 0.2.0 (2026-12-26)
 

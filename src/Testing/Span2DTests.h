@@ -1,5 +1,7 @@
 #pragma once
 
+#include <type_traits>
+#include <utility>
 #include "Span2D.h"
 #include "SpanTests.h"
 
@@ -145,6 +147,10 @@ namespace Span2DTests
         return readOnly.TryCompare(1, 1, 4);
     }(), "Const conversion failed");
 
+    static_assert(std::is_same_v<decltype(std::declval<const Span2D<int>&>().Slice(0, 0, 1, 1)), Span2D<const int>>,
+        "Part of a const Span2D could be written to");
+    static_assert(std::is_same_v<decltype(std::declval<Span2D<int>&>().Slice(0, 0, 1, 1)), Span2D<int>>,
+        "Part of a Span2D couldn't be written to");
     static_assert(std::is_convertible_v<Span2D<SpanTests::Derived>, Span2D<const SpanTests::Derived>>,
         "Span2D didn't convert to a const one");
     static_assert(!std::is_convertible_v<Span2D<SpanTests::Derived>, Span2D<const SpanTests::Base>>,
