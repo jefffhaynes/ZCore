@@ -1,0 +1,21 @@
+&pinctrl {
+    qdec0_default: qdec0_default {
+        group1 {
+            psels = <NRF_PSEL(QDEC_A, 1, 4)>, <NRF_PSEL(QDEC_B, 1, 5)>;
+        };
+    };
+};
+
+&qdec0 {
+    status = "okay";
+    led-pre = <0>;
+    steps = <24>;
+    pinctrl-0 = <&qdec0_default>;
+    pinctrl-names = "default";
+};
+
+&zephyr_udc0 {
+    cdc_acm_uart0 {
+        compatible = "zephyr,cdc-acm-uart";
+    };
+};

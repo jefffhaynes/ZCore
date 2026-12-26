@@ -1,0 +1,21 @@
+&rng {
+    status = "okay";
+};
+
+&timers3 {
+    st,prescaler = <0>;
+    status = "okay";
+
+    qdec {
+        compatible = "st,stm32-qdec";
+        st,counts-per-revolution = <24>;
+        pinctrl-0 = <&tim3_ch1_pa6 &tim3_ch2_pa7>;
+        pinctrl-names = "default";
+    };
+};
+
+&zephyr_udc0 {
+    cdc_acm_uart0 {
+        compatible = "zephyr,cdc-acm-uart";
+    };
+};

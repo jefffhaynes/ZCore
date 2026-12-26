@@ -3,7 +3,9 @@
 # Builds and runs the tests on native_sim: those named, or every folder beside this
 # script that has a CMakeLists.txt.
 #
-#   tests/run-native.sh [test...]
+#   tests/run-native.sh [--fetch] [test...]
+#
+# --fetch only downloads what the tests need.
 #
 # ZEPHYR_VERSION is the Zephyr tag to test against. ZEPHYR_SOURCE is a local Zephyr
 # repository to clone it from, if there is one, rather than GitHub. ZCORE_NATIVE_DIR is
@@ -55,6 +57,10 @@ if ! (cd "$WORK" && west update --narrow -o=--depth=1 $modules) > "$WORK/modules
     exit 1
 fi
 
+if [ "${1:-}" = --fetch ]; then
+    exit
+fi
+
 tests=("$@")
 if [ ${#tests[@]} -eq 0 ]; then
     for dir in "$REPO"/tests/*/; do
@@ -75,7 +81,7 @@ for test in "${tests[@]}"; do
         tail -40 "$build.configure.log"; failed+=("$test"); continue
     fi
 
-    if ! ninja -C "$build" > "$build.build.log" 2>&1; then
+    if ! ninja -C "$build" -k0 > "$build.build.log" 2>&1; then
         { grep -E 'error' -A3 "$build.build.log" || tail -40 "$build.build.log"; } | head -60 || true
         failed+=("$test"); continue
     fi
