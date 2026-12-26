@@ -17,6 +17,7 @@
 #include "SpanReaderTests.h"
 #include "SpanWriterTests.h"
 #include "BinaryPrimitivesTests.h"
+#include "BluetoothLECodecTests.h"
 #include "StreamWriterTests.h"
 #include "StreamReaderTests.h"
 #include "InputStreamTests.h"
