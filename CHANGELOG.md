@@ -51,6 +51,25 @@ What an app would notice when it updates ZCore. Versions are git tags, such as `
 - `NetworkInterface::GetTimeServer` and `TryGetTimeServer` give the time server that DHCP offered. They need
   `CONFIG_SNTP`, as Zephyr doesn't ask for one without it.
 - `FileSystem::GetLength` gives `NotFound` for a folder. It used to give `Success` and a length of 0.
+- Named options take the place of `true` and `false`. The old forms still work, but are deprecated and
+  will go in a later version. The compiler lists each one:
+
+  | Before | After |
+  |---|---|
+  | `Setting<float>(key, value, range, true)` | `Setting<float>(key, value, range, SaveMode::Throttled)` |
+  | `event.Wait(false, flags, set, timeout)` | `event.Wait(flags, set, timeout)` |
+  | `event.Wait(true, flags, timeout)` | `event.Wait(flags, timeout, EventReset::BeforeWait)` |
+  | `characteristic.Update(value, nullptr, true)` | `characteristic.Update(value, UpdateMode::Force)` |
+  | `device.Write(buffer, false)` on an `I2CDevice` | `device.Write(buffer, I2CStop::Omit)` |
+  | `interface.WaitForAddress(address, timeout, true)` | `interface.WaitForAddress(address, timeout, LinkLocalAddress::Accept)` |
+
+  `Event` still takes the old order only from a `bool`. If you pass 0 or 1, change it first, as it can now
+  be taken for the flags.
+- `IAdc::Sample` is now `SampleRaw`, `SampleRatio` or `SampleVoltage`, so changing a variable's type can't
+  change what's measured. `Sample` is deprecated. A class of your own that implements `IAdc` has to
+  rename its three functions.
+- A class derived from `BluetoothLEValueCharacteristic` that overrides `Send` takes an `UpdateMode` in
+  place of the `bool`.
 - `IGpio` has a virtual destructor. That adds about 500 bytes of flash to an app with nothing else that
   links `free`.
 

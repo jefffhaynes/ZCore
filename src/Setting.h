@@ -26,15 +26,31 @@ template <typename T>
 class Setting<T, false> : public SettingBase
 {
 public:
-    constexpr Setting(StringLiteral key, T defaultValue, bool throttle = false) : SettingBase(key, throttle),
-        _value(defaultValue), _defaultValue(defaultValue)
+    constexpr Setting(StringLiteral key, T defaultValue, SaveMode saveMode = SaveMode::Immediate) :
+        SettingBase(key, saveMode), _value(defaultValue), _defaultValue(defaultValue)
     {
     }
 
-    constexpr Setting(StringLiteral key, T defaultValue, Range<T> range, bool throttle = false) : SettingBase(key, throttle),
-        _value(defaultValue), _defaultValue(defaultValue), _range(range)
+    constexpr Setting(StringLiteral key, T defaultValue, Range<T> range, SaveMode saveMode = SaveMode::Immediate) :
+        SettingBase(key, saveMode), _value(defaultValue), _defaultValue(defaultValue), _range(range)
     {
     }
+
+    // GCC warns within a deprecated constexpr constructor as well as where it's called.
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+    [[deprecated("Pass SaveMode::Throttled in place of true, or nothing in place of false.")]]
+    constexpr Setting(StringLiteral key, T defaultValue, bool throttle) :
+        Setting(key, defaultValue, ToSaveMode(throttle))
+    {
+    }
+
+    [[deprecated("Pass SaveMode::Throttled in place of true, or nothing in place of false.")]]
+    constexpr Setting(StringLiteral key, T defaultValue, Range<T> range, bool throttle) :
+        Setting(key, defaultValue, range, ToSaveMode(throttle))
+    {
+    }
+#pragma GCC diagnostic pop
 
     // An 8-byte value could otherwise be read half changed.
     T Get() const
@@ -91,15 +107,31 @@ template <typename T>
 class Setting<T, true> : public SettingBase
 {
 public:
-    constexpr Setting(StringLiteral key, T defaultValue, bool throttle = false) : SettingBase(key, throttle),
-        _value(defaultValue), _defaultValue(defaultValue)
+    constexpr Setting(StringLiteral key, T defaultValue, SaveMode saveMode = SaveMode::Immediate) :
+        SettingBase(key, saveMode), _value(defaultValue), _defaultValue(defaultValue)
     {
     }
 
-    constexpr Setting(StringLiteral key, T defaultValue, Range<T> range, bool throttle = false) : SettingBase(key, throttle),
-        _value(defaultValue), _defaultValue(defaultValue), _range(range)
+    constexpr Setting(StringLiteral key, T defaultValue, Range<T> range, SaveMode saveMode = SaveMode::Immediate) :
+        SettingBase(key, saveMode), _value(defaultValue), _defaultValue(defaultValue), _range(range)
     {
     }
+
+    // GCC warns within a deprecated constexpr constructor as well as where it's called.
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+    [[deprecated("Pass SaveMode::Throttled in place of true, or nothing in place of false.")]]
+    constexpr Setting(StringLiteral key, T defaultValue, bool throttle) :
+        Setting(key, defaultValue, ToSaveMode(throttle))
+    {
+    }
+
+    [[deprecated("Pass SaveMode::Throttled in place of true, or nothing in place of false.")]]
+    constexpr Setting(StringLiteral key, T defaultValue, Range<T> range, bool throttle) :
+        Setting(key, defaultValue, range, ToSaveMode(throttle))
+    {
+    }
+#pragma GCC diagnostic pop
 
     // An 8-byte value could otherwise be read half changed.
     T Get() const
@@ -169,17 +201,33 @@ class Setting<T, false> : public SettingBase
 public:
     typedef T (*Constrainer)(T values);
 
-    // Only a bool, as a function of the wrong type would convert to one.
-    template <std::same_as<bool> TThrottle = bool>
-    constexpr Setting(StringLiteral key, T defaultValue, TThrottle throttle = false) :
-        Setting(key, defaultValue, nullptr, throttle)
+    constexpr Setting(StringLiteral key, T defaultValue, SaveMode saveMode = SaveMode::Immediate) :
+        Setting(key, defaultValue, nullptr, saveMode)
     {
     }
 
-    constexpr Setting(StringLiteral key, T defaultValue, Constrainer constrain, bool throttle = false) :
-        SettingBase(key, throttle), _value(defaultValue), _defaultValue(defaultValue), _constrain(constrain)
+    constexpr Setting(StringLiteral key, T defaultValue, Constrainer constrain, SaveMode saveMode = SaveMode::Immediate) :
+        SettingBase(key, saveMode), _value(defaultValue), _defaultValue(defaultValue), _constrain(constrain)
     {
     }
+
+    // GCC warns within a deprecated constexpr constructor as well as where it's called.
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+    // Only a bool, as a function of the wrong type would convert to one.
+    template <std::same_as<bool> TThrottle>
+    [[deprecated("Pass SaveMode::Throttled in place of true, or nothing in place of false.")]]
+    constexpr Setting(StringLiteral key, T defaultValue, TThrottle throttle) :
+        Setting(key, defaultValue, nullptr, ToSaveMode(throttle))
+    {
+    }
+
+    [[deprecated("Pass SaveMode::Throttled in place of true, or nothing in place of false.")]]
+    constexpr Setting(StringLiteral key, T defaultValue, Constrainer constrain, bool throttle) :
+        Setting(key, defaultValue, constrain, ToSaveMode(throttle))
+    {
+    }
+#pragma GCC diagnostic pop
 
     T Get() const
     {

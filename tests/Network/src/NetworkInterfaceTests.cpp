@@ -148,8 +148,14 @@ ZTEST(network_interface, test_a_made_up_address_counts_until_theres_another)
     zassert_true(address == LinkLocal);
 
     zassert_equal(interface.WaitForAddress(address, Soon), ReturnCode::Timeout);
-    zassert_equal(interface.WaitForAddress(address, Soon, true), ReturnCode::Success);
+    zassert_equal(interface.WaitForAddress(address, Soon, LinkLocalAddress::Accept), ReturnCode::Success);
     zassert_true(address == LinkLocal);
+
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+    zassert_equal(interface.WaitForAddress(address, Soon, false), ReturnCode::Timeout);
+    zassert_equal(interface.WaitForAddress(address, Soon, true), ReturnCode::Success);
+#pragma GCC diagnostic pop
 
     zassert_equal(interface.SetAddress(First, Mask), ReturnCode::Success);
     zassert_equal(interface.GetAddress(address), ReturnCode::Success);

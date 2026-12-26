@@ -45,7 +45,7 @@ public:
     {
         if (!_complete.Load()) 
         {
-            auto rc = _event.Wait(false, CompletionBit);
+            auto rc = _event.Wait(CompletionBit);
             CHECK_RETURN_CODE(rc);
         }
 
@@ -56,7 +56,7 @@ public:
     {
         if (!_complete.Load()) 
         {
-            auto rc = _event.Wait(false, CompletionBit, timeout);
+            auto rc = _event.Wait(CompletionBit, timeout);
             CHECK_RETURN_CODE(rc);
         }
 

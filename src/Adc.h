@@ -43,10 +43,10 @@ public:
     }
 
     // OutOfRange over 32767, which 16 bits can reach. The one below takes every sample.
-    ReturnCode Sample(int16_t& sample) override
+    ReturnCode SampleRaw(int16_t& sample) override
     {
         int32_t wide;
-        auto rc = Sample(wide);
+        auto rc = SampleRaw(wide);
         CHECK_RETURN_CODE(rc);
 
         if(wide > INT16_MAX)
@@ -59,7 +59,7 @@ public:
         return ReturnCode::Success;
     }
 
-    ReturnCode Sample(int32_t& sample)
+    ReturnCode SampleRaw(int32_t& sample)
     {
         auto rc = Initialize();
         CHECK_RETURN_CODE(rc);
@@ -81,10 +81,10 @@ public:
         return ReturnCode::Success;
     }
 
-    ReturnCode Sample(Voltage& voltage) override
+    ReturnCode SampleVoltage(Voltage& voltage) override
     {
         int32_t mv;
-        auto rc = Sample(mv);
+        auto rc = SampleRaw(mv);
         CHECK_RETURN_CODE(rc);
 
         auto err = adc_raw_to_millivolts_dt(&_adc, &mv);
@@ -96,15 +96,23 @@ public:
         return ReturnCode::Success;
     }
 
-    ReturnCode Sample(float& value) override
+    ReturnCode SampleRatio(float& value) override
     {
         Voltage voltage;
-        auto rc = Sample(voltage);
+        auto rc = SampleVoltage(voltage);
         CHECK_RETURN_CODE(rc);
 
         value = Range<float>::ZeroToOne.Clamp(voltage / _max);
 
         return ReturnCode::Success;
+    }
+
+    using IAdc::Sample;
+
+    [[deprecated("Call SampleRaw.")]]
+    ReturnCode Sample(int32_t& sample)
+    {
+        return SampleRaw(sample);
     }
 
     ReturnCode GetRange(Range<Voltage>& range) override

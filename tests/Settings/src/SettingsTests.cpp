@@ -188,9 +188,9 @@ namespace
     Setting<int32_t> mode("mode", Default);
     Setting<int32_t> bare("bare", Default);
     Setting<int32_t> looseTrim("loose/trim", Default);
-    Setting<int32_t> level("app/level", Default, true);
-    Setting<int32_t> balance("app/balance", Default, true);
-    Setting<TimeSpan> runTime("app/runtime", TimeSpan::Zero(), true);
+    Setting<int32_t> level("app/level", Default, SaveMode::Throttled);
+    Setting<int32_t> balance("app/balance", Default, SaveMode::Throttled);
+    Setting<TimeSpan> runTime("app/runtime", TimeSpan::Zero(), SaveMode::Throttled);
 
     static_assert(sizeof(Setting<uint8_t>) < 64, "A setting holds a copy of what it saves");
 
@@ -233,18 +233,27 @@ namespace
     }
 
     Setting<Calibration> calibration("app/calibration", DefaultCalibration);
-    Setting<Calibration> throttledCalibration("app/throttled", DefaultCalibration, true);
+    Setting<Calibration> throttledCalibration("app/throttled", DefaultCalibration, SaveMode::Throttled);
     Setting<Limits> limits("app/limits", { 10, 20 }, Constrain);
 
     // As long as a setting can be, with its CRC.
     typedef Array<uint8_t, SETTINGS_MAX_VAL_LEN - sizeof(uint32_t)> Table;
     Setting<Table> table("app/table", Table());
-    Setting<Table> throttledTable("app/throttledtable", Table(), true);
+    Setting<Table> throttledTable("app/throttledtable", Table(), SaveMode::Throttled);
+
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+    Setting<int32_t> olderLevel("app/older/level", Default, true);
+    Setting<int32_t> olderGain("app/older/gain", Default, Range<int32_t>(-1, 10), false);
+    Setting<Limits> olderLimits("app/older/limits", { 10, 20 }, Constrain, true);
+    Setting<Calibration> olderCalibration("app/older/calibration", DefaultCalibration, true);
+#pragma GCC diagnostic pop
 
     // The nested settings come before the one whose key ends the same, so that a match on the key's
     // last part alone would find them first.
     SettingBase* all[] = { &leftGain, &rightGain, &gain, &mode, &bare, &looseTrim, &level, &balance,
-        &runTime, &calibration, &throttledCalibration, &limits, &table, &throttledTable };
+        &runTime, &calibration, &throttledCalibration, &limits, &table, &throttledTable, &olderLevel, &olderGain,
+        &olderLimits, &olderCalibration };
 
     class AppSettings : public SettingsBase
     {
@@ -548,6 +557,22 @@ ZTEST(settings, test_a_second_list_is_refused)
     zassert_equal(level.Set(1), ReturnCode::Success);
     zassert_equal(SettingsBase::FlushAll(), ReturnCode::Success);
     zassert_true(Storage::Get("app/level") == 1);
+}
+
+ZTEST(settings, test_a_bool_still_throttles_a_setting)
+{
+    zassert_equal(olderLevel.Set(1), ReturnCode::Success);
+    zassert_equal(olderLimits.Set({ 1, 2 }), ReturnCode::Success);
+    zassert_equal(olderCalibration.Set(NewCalibration), ReturnCode::Success);
+    zassert_equal(Storage::Writes, 0);
+
+    zassert_equal(olderGain.Set(20), ReturnCode::Success);
+    zassert_equal(Storage::Writes, 1);
+    zassert_true(Storage::Get("app/older/gain") == 10);
+
+    WaitForAutoSave();
+    zassert_equal(Storage::Writes, 4);
+    zassert_true(Storage::Get("app/older/level") == 1);
 }
 
 ZTEST(settings, test_flushing_saves_at_once)
