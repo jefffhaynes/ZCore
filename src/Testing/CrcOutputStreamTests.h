@@ -28,3 +28,31 @@ static_assert([]{
     return stream.Write(Span<const uint8_t>(bytes)) == ReturnCode::Success && written.TryCompare(1, 0)
         && stream.Flush() == ReturnCode::Success && written.TryCompare(1, 2);
 }(), "CrcOutputStream didn't pass on a flush");
+
+namespace CrcOutputStreamTests
+{
+    // Full the first time, as a Uart can be.
+    class FullStream : public OutputStream
+    {
+    public:
+        constexpr ReturnCode Write(Span<const uint8_t> data) override
+        {
+            auto wasFull = _isFull;
+            _isFull = false;
+            return wasFull ? ReturnCode::OutOfMemory : ReturnCode::Success;
+        }
+
+    private:
+        bool _isFull = true;
+    };
+
+    static_assert([]{
+        FullStream target;
+        Crc8<> crc;
+        CrcOutputStream stream(target, crc);
+        Array<const uint8_t, 5> data = { 1, 2, 3, 4, 5 };
+
+        return stream.Write(data) == ReturnCode::OutOfMemory && stream.Write(data) == ReturnCode::Success
+            && crc.GetValue() == 0xBC;
+    }(), "CrcOutputStream counted data that wasn't written");
+}

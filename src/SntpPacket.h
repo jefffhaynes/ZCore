@@ -37,27 +37,35 @@ public:
         return writer.Write(stamp);
     }
 
+    // Whether it's a server's answer to the question with that stamp, good or not.
+    static constexpr bool IsAnswerTo(Span<const uint8_t> packet, uint64_t stamp)
+    {
+        uint8_t first = 0;
+        uint64_t asked = 0;
+
+        return packet.TryGet(0, first) && (first & ModeMask) == FromServer
+            && BinaryPrimitives::TryReadBigEndian(packet.Skip(AskedOffset), asked) && asked == stamp;
+    }
+
     static constexpr ReturnCode ReadAnswer(Span<const uint8_t> packet, uint64_t stamp, Answer& answer)
     {
         uint8_t first = 0;
         uint8_t stratum = 0;
         uint32_t rootDelay = 0;
         uint32_t rootDispersion = 0;
-        uint64_t asked = 0;
         uint64_t received = 0;
         uint64_t sent = 0;
 
         if(!packet.TryGet(0, first) || !packet.TryGet(StratumOffset, stratum)
             || !BinaryPrimitives::TryReadBigEndian(packet.Skip(RootDelayOffset), rootDelay)
             || !BinaryPrimitives::TryReadBigEndian(packet.Skip(RootDispersionOffset), rootDispersion)
-            || !BinaryPrimitives::TryReadBigEndian(packet.Skip(AskedOffset), asked)
             || !BinaryPrimitives::TryReadBigEndian(packet.Skip(ReceivedOffset), received)
             || !BinaryPrimitives::TryReadBigEndian(packet.Skip(SentOffset), sent))
         {
             return ReturnCode::InvalidLength;
         }
 
-        if((first & ModeMask) != FromServer || asked != stamp)
+        if(!IsAnswerTo(packet, stamp))
         {
             return ReturnCode::InvalidData;
         }

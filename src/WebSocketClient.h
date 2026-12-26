@@ -26,13 +26,13 @@ public:
     static constexpr uint32_t MaxRequestLength = 512;
 
     // `timeout` bounds the handshake, and each frame once it has started.
-    explicit WebSocketClient(TimeSpan timeout = TimeSpan::FromSeconds(10)) : _tcp(timeout), _timeout(timeout)
+    explicit WebSocketClient(TimeSpan timeout = TimeSpan::FromSeconds(10)) : _timeout(timeout)
     {
     }
 
 #if defined(CONFIG_NET_SOCKETS_SOCKOPT_TLS)
     explicit WebSocketClient(TlsOptions tls, TimeSpan timeout = TimeSpan::FromSeconds(10))
-        : _tcp(tls, timeout), _timeout(timeout),
+        : _tcp(tls), _timeout(timeout),
           _segmentLength(tls.IsEnabled() ? SegmentLength - TlsRecordOverhead : SegmentLength)
     {
     }
@@ -101,8 +101,9 @@ public:
         return rc == ReturnCode::Success ? rc : Break(rc);
     }
 
-    // Pings are answered and pongs skipped on the way, but a Close comes back as a message. InvalidLength if `buffer`
-    // can't hold the message, which is then skipped.
+    // Pings are answered and pongs skipped on the way, but a Close comes back as a message: a status of two bytes, high
+    // byte first, and a reason in text, cut to fit. InvalidLength if `buffer` can't hold any other message, which is then
+    // skipped. Timeout if none has started.
     ReturnCode Receive(Span<uint8_t> buffer, uint32_t& length, WebSocketOpcode& opcode, TimeSpan timeout)
     {
         length = 0;
@@ -119,12 +120,14 @@ public:
             auto rc = _tcp.WaitForData(timeout - (Clock::GetUptime() - start));
             CHECK_RETURN_CODE(rc);
 
+            auto deadline = Clock::GetUptime() + _timeout;
+
             WebSocketFrame::Header header;
-            rc = ReadHeader(header);
+            rc = ReadHeader(header, deadline);
 
             if(rc != ReturnCode::Success)
             {
-                return Break(rc);
+                return BreakOff(rc);
             }
 
             opcode = header.Opcode;
@@ -134,11 +137,11 @@ public:
                 Array<uint8_t, WebSocketFrame::MaxControlLength> control;
                 auto payload = control.Take(static_cast<uint32_t>(header.Length));
 
-                rc = _tcp.Read(payload, _timeout);
+                rc = _tcp.Read(payload, deadline - Clock::GetUptime());
 
                 if(rc != ReturnCode::Success)
                 {
-                    return Break(rc);
+                    return BreakOff(rc);
                 }
 
                 if(opcode == WebSocketOpcode::Close)
@@ -147,13 +150,20 @@ public:
                     (void) Send(payload.Take(sizeof(uint16_t)), WebSocketOpcode::Close);
                     _isBroken = true;
 
-                    return ReturnCode::Success;
+                    auto reason = payload.Take(buffer.GetLength());
+                    length = reason.GetLength();
+
+                    return reason.CopyTo(buffer);
                 }
 
                 if(opcode == WebSocketOpcode::Ping)
                 {
                     rc = Send(payload, WebSocketOpcode::Pong);
-                    CHECK_RETURN_CODE(rc);
+
+                    if(rc != ReturnCode::Success)
+                    {
+                        return BreakOff(rc);
+                    }
                 }
 
                 continue;
@@ -167,15 +177,15 @@ public:
 
             if(header.Length > buffer.GetLength())
             {
-                rc = Skip(header.Length);
+                rc = Skip(header.Length, deadline);
 
-                return rc == ReturnCode::Success ? ReturnCode::InvalidLength : Break(rc);
+                return rc == ReturnCode::Success ? ReturnCode::InvalidLength : BreakOff(rc);
             }
 
             length = static_cast<uint32_t>(header.Length);
-            rc = _tcp.Read(buffer.Take(length), _timeout);
+            rc = _tcp.Read(buffer.Take(length), deadline - Clock::GetUptime());
 
-            return rc == ReturnCode::Success ? rc : Break(rc);
+            return rc == ReturnCode::Success ? rc : BreakOff(rc);
         }
     }
 
@@ -205,6 +215,12 @@ private:
         return rc;
     }
 
+    // For a frame that didn't get to its end. Receive's Timeout would say that none had started.
+    ReturnCode BreakOff(ReturnCode rc)
+    {
+        return Break(rc == ReturnCode::Timeout ? ReturnCode::Disconnected : rc);
+    }
+
     ReturnCode SendFrame(Span<const uint8_t> head, Span<const uint8_t> body, WebSocketOpcode opcode)
     {
         Array<uint8_t, WebSocketFrame::MaskLength> mask;
@@ -212,6 +228,7 @@ private:
         auto rc = FillRandom(mask);
         CHECK_RETURN_CODE(rc);
 
+        auto deadline = Clock::GetUptime() + _timeout;
         auto segment = _segment.Take(_segmentLength);
         uint32_t used = 0;
         uint64_t offset = 0;
@@ -226,7 +243,7 @@ private:
             {
                 if(used == segment.GetLength())
                 {
-                    rc = _tcp.Write(segment);
+                    rc = _tcp.Write(segment, deadline - Clock::GetUptime());
                     CHECK_RETURN_CODE(rc);
 
                     used = 0;
@@ -243,7 +260,7 @@ private:
             }
         }
 
-        return _tcp.Write(segment.Take(used));
+        return _tcp.Write(segment.Take(used), deadline - Clock::GetUptime());
     }
 
     // The protocol asks for masks and nonces nobody can predict.
@@ -253,18 +270,18 @@ private:
         return ErrorConverter::Convert(err);
     }
 
-    ReturnCode ReadHeader(WebSocketFrame::Header& header)
+    ReturnCode ReadHeader(WebSocketFrame::Header& header, TimeSpan deadline)
     {
         Array<uint8_t, WebSocketFrame::MaxHeaderLength> bytes;
         uint32_t extensionLength = 0;
 
-        auto rc = _tcp.Read(bytes.Take(WebSocketFrame::StartLength), _timeout);
+        auto rc = _tcp.Read(bytes.Take(WebSocketFrame::StartLength), deadline - Clock::GetUptime());
         CHECK_RETURN_CODE(rc);
 
         rc = WebSocketFrame::GetExtensionLength(bytes, extensionLength);
         CHECK_RETURN_CODE(rc);
 
-        rc = _tcp.Read(bytes.Skip(WebSocketFrame::StartLength).Take(extensionLength), _timeout);
+        rc = _tcp.Read(bytes.Skip(WebSocketFrame::StartLength).Take(extensionLength), deadline - Clock::GetUptime());
         CHECK_RETURN_CODE(rc);
 
         rc = WebSocketFrame::ReadHeader(bytes.Take(WebSocketFrame::StartLength + extensionLength), header);
@@ -274,7 +291,7 @@ private:
         return header.IsMasked ? ReturnCode::InvalidData : ReturnCode::Success;
     }
 
-    ReturnCode Skip(uint64_t length)
+    ReturnCode Skip(uint64_t length, TimeSpan deadline)
     {
         Array<uint8_t, MaxLineLength> discarded;
 
@@ -282,7 +299,7 @@ private:
         {
             auto chunk = discarded.Take(length < MaxLineLength ? static_cast<uint32_t>(length) : MaxLineLength);
 
-            auto rc = _tcp.Read(chunk, _timeout);
+            auto rc = _tcp.Read(chunk, deadline - Clock::GetUptime());
             CHECK_RETURN_CODE(rc);
 
             length -= chunk.GetLength();
@@ -293,6 +310,8 @@ private:
 
     ReturnCode Upgrade(String host, String path, String headers)
     {
+        auto deadline = Clock::GetUptime() + _timeout;
+
         auto rc = _tcp.SetNoDelay(true);
         CHECK_RETURN_CODE(rc);
 
@@ -314,15 +333,14 @@ private:
             CHECK_RETURN_CODE(rc);
         }
 
-        rc = _tcp.Write(writer.GetWrittenSpan().AsConstBytes());
+        rc = _tcp.Write(writer.GetWrittenSpan().AsConstBytes(), deadline - Clock::GetUptime());
         CHECK_RETURN_CODE(rc);
 
-        return ReadResponse(WebSocketFrame::GetAccept(key));
+        return ReadResponse(WebSocketFrame::GetAccept(key), deadline);
     }
 
-    ReturnCode ReadResponse(Array<char, WebSocketFrame::AcceptLength> expectedAccept)
+    ReturnCode ReadResponse(Array<char, WebSocketFrame::AcceptLength> expectedAccept, TimeSpan deadline)
     {
-        auto deadline = Clock::GetUptime() + _timeout;
         uint32_t remaining = MaxResponseLength;
         bool isAccepted = false;
 

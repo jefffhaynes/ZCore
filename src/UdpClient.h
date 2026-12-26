@@ -1,5 +1,7 @@
 #pragma once
 
+#include <algorithm>
+#include "Clock.h"
 #include "Socket.h"
 
 #if defined(CONFIG_NET_IPV4_IGMP)
@@ -18,6 +20,11 @@
 #include <zephyr/net/net_pkt.h>
 #include "Lock.h"
 #include "Semaphore.h"
+
+#if defined(CONFIG_PTP_CLOCK) && defined(CONFIG_NET_L2_ETHERNET)
+#include <zephyr/drivers/ptp_clock.h>
+#include <zephyr/net/ethernet.h>
+#endif
 #endif
 
 #if !defined(CONFIG_NET_UDP)
@@ -81,8 +88,9 @@ public:
     }
 #endif
 
-    // A datagram must fit the interface's MTU: 1472 bytes on Ethernet.
-    ReturnCode Send(Span<const uint8_t> datagram, IPEndPoint remoteEndPoint) const
+    // A datagram must fit the interface's MTU: 1472 bytes on Ethernet. While the stack is out of buffers this waits for
+    // `timeout`, and up to a second longer, which is how long the stack itself waits at each try.
+    ReturnCode Send(Span<const uint8_t> datagram, IPEndPoint remoteEndPoint, TimeSpan timeout = DefaultSendTimeout) const
     {
         if(!IsOpen())
         {
@@ -90,20 +98,37 @@ public:
         }
 
         auto address = NetworkHelper::ToNative(remoteEndPoint);
-        auto sent = zsock_sendto(GetDescriptor(), datagram.GetData(), datagram.GetLength(), 0,
-            reinterpret_cast<struct sockaddr*>(&address), sizeof(address));
+        auto start = Clock::GetUptime();
 
-        if(sent < 0)
+        while(true)
         {
-            return GetLastError();
-        }
+            auto sent = zsock_sendto(GetDescriptor(), datagram.GetData(), datagram.GetLength(), ZSOCK_MSG_DONTWAIT,
+                reinterpret_cast<struct sockaddr*>(&address), sizeof(address));
 
-        return static_cast<uint32_t>(sent) == datagram.GetLength() ? ReturnCode::Success : ReturnCode::InvalidLength;
+            if(sent >= 0)
+            {
+                return static_cast<uint32_t>(sent) == datagram.GetLength() ? ReturnCode::Success : ReturnCode::InvalidLength;
+            }
+
+            if(errno != ENOBUFS && errno != EAGAIN)
+            {
+                return GetLastError();
+            }
+
+            if(Clock::GetUptime() - start >= timeout)
+            {
+                return ReturnCode::Timeout;
+            }
+
+            Clock::Sleep(BufferRetryInterval);
+        }
     }
 
 #if defined(CONFIG_NET_CONTEXT_TIMESTAMPING) && defined(CONFIG_NET_PKT_TIMESTAMP_THREAD)
     // `timestamp` is when the packet left, by the clock Receive's is by. It's empty if the driver doesn't say within
     // `timeout`. One of these runs at a time on all sockets, and nothing else may send on this one meanwhile.
+    //
+    // On an interface whose PTP clock Zephyr can't read, a time that came too late for one packet can be given to the next.
     ReturnCode Send(Span<const uint8_t> datagram, IPEndPoint remoteEndPoint, Nullable<int64_t>& timestamp,
         TimeSpan timeout) const
     {
@@ -119,22 +144,25 @@ public:
         // One may be left from a packet that was stamped after its Send gave up.
         (void) _departure.Stamped.Wait(TimeSpan::Zero());
 
+        auto start = Clock::GetUptime();
+        _departure.Earliest = GetPtpTime(remoteEndPoint.Address);
         _departure.Context = zsock_get_context_object(GetDescriptor());
         net_if_register_timestamp_cb(&_departure.Callback, nullptr, nullptr, OnDeparture);
 
         // Only this packet asks, as each that does costs the driver and Zephyr's timestamp thread work.
         SetTimestamping(SOF_TIMESTAMPING_RX_HARDWARE | SOF_TIMESTAMPING_TX_HARDWARE);
-        auto rc = Send(datagram, remoteEndPoint);
+        auto rc = Send(datagram, remoteEndPoint, timeout);
         SetTimestamping(SOF_TIMESTAMPING_RX_HARDWARE);
 
-        auto stamped = rc == ReturnCode::Success && _departure.Stamped.Wait(timeout) == ReturnCode::Success;
+        auto left = std::max(timeout - (Clock::GetUptime() - start), TimeSpan::Zero());
+        auto stamped = rc == ReturnCode::Success && _departure.Stamped.Wait(left) == ReturnCode::Success;
 
         // No callback is running once this returns, so the time is safe to read.
         net_if_unregister_timestamp_cb(&_departure.Callback);
 
         if(stamped)
         {
-            timestamp = ToNanoseconds(_departure.Time);
+            timestamp = _departure.Time;
         }
 
         return rc;
@@ -216,6 +244,9 @@ public:
 #endif
 
 private:
+    // As long as Zephyr would wait.
+    static constexpr TimeSpan DefaultSendTimeout = TimeSpan::FromMilliseconds(CONFIG_NET_SOCKET_MAX_SEND_WAIT);
+
     uint16_t _port;
 
     static constexpr ReturnCode Fit(uint32_t length, Span<uint8_t> buffer, uint32_t& received)
@@ -260,7 +291,17 @@ private:
             return ReturnCode::Success;
         }
 
-        return GetLastError();
+        auto rc = GetLastError();
+        auto native = interface.GetInterface();
+
+        // Before Zephyr 4.5 this is an error with no link, though the stack keeps the group and joins it once there is one.
+        if(option == IP_ADD_MEMBERSHIP && !interface.IsUp()
+            && net_if_ipv4_maddr_lookup(&membership.imr_multiaddr, &native) != nullptr)
+        {
+            return ReturnCode::Success;
+        }
+
+        return rc;
     }
 #endif
 
@@ -318,7 +359,8 @@ private:
         Semaphore Stamped;
         struct net_if_timestamp_cb Callback;
         const void* Context;
-        struct net_ptp_time Time;
+        Nullable<int64_t> Earliest;
+        Nullable<int64_t> Time;
     };
 
     static inline Departure _departure;
@@ -326,12 +368,39 @@ private:
     static void OnDeparture(struct net_pkt* packet)
     {
         // Zephyr's own packets, such as PTP's, come here too, and have no socket.
-        if(_departure.Context != nullptr && net_pkt_context(packet) == _departure.Context)
+        if(_departure.Context == nullptr || net_pkt_context(packet) != _departure.Context)
         {
-            _departure.Time = *net_pkt_timestamp(packet);
-            _departure.Context = nullptr;
-            _departure.Stamped.Release();
+            return;
         }
+
+        auto time = ToNanoseconds(*net_pkt_timestamp(packet));
+
+        // From before this packet was sent, it's that of one whose Send gave up.
+        if(time.HasValue() && time.GetValue() < _departure.Earliest.GetValueOrDefault())
+        {
+            return;
+        }
+
+        _departure.Time = time;
+        _departure.Context = nullptr;
+        _departure.Stamped.Release();
+    }
+
+    // By the clock of the interface that a packet for `destination` leaves by. Empty if Zephyr knows of none.
+    static Nullable<int64_t> GetPtpTime(IPAddress destination)
+    {
+#if defined(CONFIG_PTP_CLOCK) && defined(CONFIG_NET_L2_ETHERNET)
+        auto address = NetworkHelper::ToNative(destination);
+        auto clock = net_eth_get_ptp_clock(net_if_ipv4_select_src_iface(&address));
+        struct net_ptp_time time = {};
+
+        if(clock != nullptr && ptp_clock_get(clock, &time) == 0)
+        {
+            return ToNanoseconds(time);
+        }
+#endif
+
+        return {};
     }
 #endif
 };

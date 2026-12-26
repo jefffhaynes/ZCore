@@ -601,6 +601,34 @@ ZTEST(fat, test_a_full_card_gives_no_space)
     }
 
     zassert_equal(rc, ReturnCode::NoSpace);
+    zassert_equal(stream.Flush(), ReturnCode::NoSpace);
+    zassert_equal(stream.Close(), ReturnCode::NoSpace);
+
+    // FAT keeps what was written.
+    uint32_t length = 0;
+    zassert_equal(FileSystem::GetLength(File, length), ReturnCode::Success);
+    zassert_true(length > 0);
+}
+
+ZTEST(fat, test_a_file_can_be_cut_off_or_filled_up)
+{
+    zassert_equal(card.Mount(), ReturnCode::Success);
+    WriteFile();
+
+    {
+        StorageOutputStream stream(File, FileMode::Open);
+        zassert_equal(stream.SetLength(2), ReturnCode::Success);
+        zassert_equal(stream.Write(Numbers().Take(1)), ReturnCode::Success);
+        zassert_equal(stream.SetLength(5), ReturnCode::Success);
+        zassert_equal(stream.Write(Numbers().Take(1)), ReturnCode::Success);
+        zassert_equal(stream.Close(), ReturnCode::Success);
+    }
+
+    const Array<uint8_t, 6> expected = {1, 2, 1, 0, 0, 1};
+    Array<uint8_t, 6> data;
+    StorageInputStream stream(File, FileMode::Open);
+    zassert_equal(stream.Read(data), ReturnCode::Success);
+    zassert_true(data.SequenceEquals(expected.AsSpan()));
 }
 
 ZTEST(fat, test_mounting_twice_is_refused)

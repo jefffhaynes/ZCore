@@ -1,5 +1,6 @@
 #pragma once
 
+#include <utility>
 #include "Debug.h"
 #include "FileSystem.h"
 #include "FilePath.h"
@@ -11,32 +12,33 @@
 class StorageStreamBase
 {
 public:
+    StorageStreamBase(const StorageStreamBase&) = delete;
+    StorageStreamBase& operator=(const StorageStreamBase&) = delete;
+    StorageStreamBase(StorageStreamBase&&) = delete;
+    StorageStreamBase& operator=(StorageStreamBase&&) = delete;
+
     // A failure is only reported in the debug output, so call Close first where it matters.
     virtual ~StorageStreamBase()
     {
         Debug::WriteIfError(Close());
     }
 
+    // Fails if a write or a flush did, as what was written since the last flush may be lost. A file that's been closed
+    // can be read again, but writing it takes another stream.
     ReturnCode Close()
     {
-        if(!IsOpen())
-        {
-            return ReturnCode::Success;
-        }
-        
-        auto err = fs_close(&_file);
-        auto rc = ErrorConverter::Convert(err);
-        CHECK_RETURN_CODE(rc);
+        auto error = std::exchange(_writeError, ReturnCode::Success);
+        auto rc = CloseFile();
 
-        Initialize();
-
-        return ReturnCode::Success;
+        return error == ReturnCode::Success ? rc : error;
     }
 
     ReturnCode Delete()
     {
-        auto rc = Close();
+        auto rc = CloseFile();
         CHECK_RETURN_CODE(rc);
+
+        _writeError = ReturnCode::Success;
 
         return FileSystem::Delete(_path);
     }
@@ -60,7 +62,13 @@ protected:
             return ReturnCode::Success;
         }
 
-        if(_mode == FileMode::Create)
+        // It would write over the start of the file.
+        if(_wasOpened && Flags::HasFlag(access, FileAccess::Write))
+        {
+            return ReturnCode::InvalidState;
+        }
+
+        if(_mode == FileMode::Create && !_wasOpened)
         {
             auto rc = Delete();
             CHECK_RETURN_CODE(rc);
@@ -92,7 +100,23 @@ protected:
         }
         
         auto err = fs_open(&_file, path.GetData(), mode);
-        return ErrorConverter::Convert(err);
+        rc = ErrorConverter::Convert(err);
+        CHECK_RETURN_CODE(rc);
+
+        _wasOpened = true;
+
+        return ReturnCode::Success;
+    }
+
+    // The first one, which says the most, is kept until the file is closed.
+    void KeepWriteError(ReturnCode error)
+    {
+        _writeError = _writeError == ReturnCode::Success ? error : _writeError;
+    }
+
+    ReturnCode GetWriteError() const
+    {
+        return _writeError;
     }
 
     bool IsOpen()
@@ -104,7 +128,25 @@ private:
     String _path;
     FileMode _mode;
     fs_file_t _file;
-    
+    bool _wasOpened = false;
+    ReturnCode _writeError = ReturnCode::Success;
+
+    ReturnCode CloseFile()
+    {
+        if(!IsOpen())
+        {
+            return ReturnCode::Success;
+        }
+
+        auto err = fs_close(&_file);
+        auto rc = ErrorConverter::Convert(err);
+        CHECK_RETURN_CODE(rc);
+
+        Initialize();
+
+        return ReturnCode::Success;
+    }
+
     void Initialize()
     {
 	    fs_file_t_init(&_file);

@@ -1,7 +1,10 @@
 #pragma once
 
+#include <optional>
 #include "CoreString.h"
+#include "Lock.h"
 #include "MemoryMarshal.h"
+#include "Mutex.h"
 #include "Streams/StorageOutputStream.h"
 #include "Streams/StorageInputStream.h"
 
@@ -18,27 +21,23 @@ public:
             return ReturnCode::InvalidLength;
         }
 
-        auto length = (uint16_t) message.GetLength();
-        auto lengthData = MemoryMarshal::AsBytes(length);
+        Lock lock(_mutex);
 
-        auto rc = _stream.Write(lengthData);
-        CHECK_RETURN_CODE(rc);
+        auto rc = Append(message);
 
-        auto messageData = message.AsConstBytes();
-        rc = _stream.Write(messageData);
-        CHECK_RETURN_CODE(rc);
+        if(rc != ReturnCode::Success)
+        {
+            // The next line opens it again and cuts off what there is of this one, which would hide those after it.
+            _stream.reset();
+        }
 
-        auto terminator = (uint16_t) 0;
-        auto terminatorData = MemoryMarshal::AsBytes(terminator);
-
-        rc = _stream.Write(terminatorData);
-        CHECK_RETURN_CODE(rc);
-
-        return _stream.Flush();
+        return rc;
     }
 
     static ReturnCode PrintAll()
     {
+        Lock lock(_mutex);
+
         bool exists;
         auto rc = FileSystem::Exists(LogFile, exists);
         CHECK_RETURN_CODE(rc);
@@ -81,6 +80,40 @@ public:
 private:
     static constexpr StringLiteral LogFile = "/logging/log.txt";
 
+    static ReturnCode Append(String message)
+    {
+        if(!_stream.has_value())
+        {
+            _stream.emplace(LogFile, FileMode::Open);
+
+            auto rc = _stream->SetLength(_length);
+            CHECK_RETURN_CODE(rc);
+        }
+
+        auto length = (uint16_t) message.GetLength();
+        auto lengthData = MemoryMarshal::AsBytes(length);
+
+        auto rc = _stream->Write(lengthData);
+        CHECK_RETURN_CODE(rc);
+
+        auto messageData = message.AsConstBytes();
+        rc = _stream->Write(messageData);
+        CHECK_RETURN_CODE(rc);
+
+        auto terminator = (uint16_t) 0;
+        auto terminatorData = MemoryMarshal::AsBytes(terminator);
+
+        rc = _stream->Write(terminatorData);
+        CHECK_RETURN_CODE(rc);
+
+        rc = _stream->Flush();
+        CHECK_RETURN_CODE(rc);
+
+        _length += lengthData.GetLength() + messageData.GetLength() + terminatorData.GetLength();
+
+        return ReturnCode::Success;
+    }
+
     static ReturnCode PrintLine(StorageInputStream& stream, uint32_t length)
     {
         Array<char, 128> buffer;
@@ -92,16 +125,24 @@ private:
             auto rc = stream.Read(part.AsBytes());
             CHECK_RETURN_CODE(rc);
 
-            rc = Debug::Write(part);
-            CHECK_RETURN_CODE(rc);
+            // Prints on past what the debug output has no room for.
+            Debug::Write(part);
 
             length -= part.GetLength();
         }
 
-        return Debug::WriteLine();
+        Debug::WriteLine();
+
+        return ReturnCode::Success;
     }
 
-    static StorageOutputStream _stream;
+    static Mutex _mutex;
+    static std::optional<StorageOutputStream> _stream;
+
+    // Of the lines that were written whole.
+    static uint32_t _length;
 };
 
-inline StorageOutputStream Logging::_stream = StorageOutputStream(Logging::LogFile, FileMode::Create);
+inline Mutex Logging::_mutex;
+inline std::optional<StorageOutputStream> Logging::_stream;
+inline uint32_t Logging::_length = 0;

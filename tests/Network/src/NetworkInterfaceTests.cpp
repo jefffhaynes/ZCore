@@ -3,6 +3,9 @@
 #include "TcpListener.h"
 #include "Testing/IPAddressTests.h"
 
+// In WireDevice.c.
+extern "C" struct net_if* wire_get_interface(void);
+
 namespace
 {
     constexpr uint16_t Port = 9000;
@@ -15,6 +18,9 @@ namespace
     constexpr IPAddress First(192, 0, 2, 1);
     constexpr IPAddress Second(192, 0, 2, 2);
 
+    // As CONFIG_NET_IPV4_AUTO makes one up.
+    constexpr IPAddress LinkLocal(169, 254, 7, 7);
+
     bool HasAddress(IPAddress address, IPAddress mask = Mask)
     {
         auto native = NetworkHelper::ToNative(address);
@@ -24,12 +30,19 @@ namespace
             && NetworkHelper::FromNative(net_if_ipv4_get_netmask_by_addr(interface, &native)) == mask;
     }
 
+    // Not the default, which has the loopback address.
+    NetworkInterface GetWire()
+    {
+        return NetworkInterface(wire_get_interface());
+    }
+
     void RemoveAddresses(void*)
     {
-        for(auto address : { First, Second })
+        for(auto address : { First, Second, LinkLocal })
         {
             auto native = NetworkHelper::ToNative(address);
             net_if_ipv4_addr_rm(NetworkInterface::GetDefault().GetInterface(), &native);
+            net_if_ipv4_addr_rm(GetWire().GetInterface(), &native);
         }
     }
 
@@ -105,4 +118,31 @@ ZTEST(network_interface, test_an_address_in_use_can_be_set_again)
 
     Clock::Sleep(Closing);
     zassert_true(HasAddress(First, newMask));
+}
+
+ZTEST(network_interface, test_a_made_up_address_counts_until_theres_another)
+{
+    constexpr TimeSpan Soon = TimeSpan::FromMilliseconds(100);
+
+    auto interface = GetWire();
+    auto native = NetworkHelper::ToNative(LinkLocal);
+    IPAddress address;
+
+    zassert_equal(interface.GetAddress(address), ReturnCode::NotFound);
+    zassert_not_null(net_if_ipv4_addr_add(interface.GetInterface(), &native, NET_ADDR_AUTOCONF, 0));
+
+    zassert_equal(interface.GetAddress(address), ReturnCode::Success);
+    zassert_true(address == LinkLocal);
+
+    zassert_equal(interface.WaitForAddress(address, Soon), ReturnCode::Timeout);
+    zassert_equal(interface.WaitForAddress(address, Soon, true), ReturnCode::Success);
+    zassert_true(address == LinkLocal);
+
+    zassert_equal(interface.SetAddress(First, Mask), ReturnCode::Success);
+    zassert_equal(interface.GetAddress(address), ReturnCode::Success);
+    zassert_true(address == First);
+
+    address = IPAddress::Any();
+    zassert_equal(interface.WaitForAddress(address, Soon), ReturnCode::Success);
+    zassert_true(address == First);
 }

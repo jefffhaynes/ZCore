@@ -162,6 +162,87 @@ ZTEST(hash, test_an_abandoned_hmac_leaves_the_hash_usable)
     CheckMac(hash);
 }
 
+ZTEST(hash, test_an_abandoned_hmac_leaves_the_driver_to_others)
+{
+    Array<uint8_t, 16> truncated;
+
+    // More than the driver has sessions.
+    Hash first(MbedTls(), Hash::Algorithm::Sha256);
+    Hash second(MbedTls(), Hash::Algorithm::Sha256);
+    Hash third(MbedTls(), Hash::Algorithm::Sha256);
+    const Array<IHash*, 3> hashes = { &first, &second, &third };
+
+    for(auto* hash : hashes)
+    {
+        Hmac abandoned(*hash);
+        zassert_equal(abandoned.Begin(Key), ReturnCode::Success);
+        zassert_equal(abandoned.Finish(truncated), ReturnCode::InvalidLength);
+    }
+
+    Hash other(MbedTls(), Hash::Algorithm::Sha256);
+    CheckMac(other);
+}
+
+ZTEST(hash, test_a_mac_is_verified)
+{
+    Hash hash(MbedTls(), Hash::Algorithm::Sha256);
+    Hmac hmac(hash);
+    Digest mac;
+    zassert_equal(hmac.Compute(Key, GetMessage(), mac), ReturnCode::Success);
+
+    auto verify = [&](Span<const uint8_t> expected)
+    {
+        zassert_equal(hmac.Begin(Key), ReturnCode::Success);
+        zassert_equal(hmac.Update(GetMessage()), ReturnCode::Success);
+        return hmac.Verify(expected);
+    };
+
+    zassert_equal(verify(MessageMac), ReturnCode::Success);
+    zassert_equal(verify(mac.Take(31)), ReturnCode::InvalidLength);
+
+    for(uint32_t i : { 0, 31 })
+    {
+        auto wrong = mac;
+        uint8_t byte = 0;
+        zassert_true(wrong.TryGet(i, byte));
+        zassert_true(wrong.TrySet(i, byte ^ 0x80));
+        zassert_equal(verify(wrong), ReturnCode::InvalidData);
+    }
+}
+
+ZTEST(hash, test_fixed_time_equals)
+{
+    const Array<uint8_t, 3> data = { 1, 2, 3 };
+    const Array<uint8_t, 3> same = { 1, 2, 3 };
+    const Array<uint8_t, 3> firstDiffers = { 0, 2, 3 };
+    const Array<uint8_t, 3> lastDiffers = { 1, 2, 4 };
+
+    zassert_true(CryptographicOperations::FixedTimeEquals(data, same));
+    zassert_false(CryptographicOperations::FixedTimeEquals(data, firstDiffers));
+    zassert_false(CryptographicOperations::FixedTimeEquals(data, lastDiffers));
+    zassert_false(CryptographicOperations::FixedTimeEquals(data, same.Take(2)));
+    zassert_true(CryptographicOperations::FixedTimeEquals(data.Take(0), same.Take(0)));
+}
+
+ZTEST(hash, test_hkdf_refuses_to_write_over_what_its_still_reading)
+{
+    Hash hash(MbedTls(), Hash::Algorithm::Sha256);
+    Hkdf hkdf(hash);
+    Array<uint8_t, 80> memory;
+    auto first = memory.Take(32);
+    auto last = memory.Skip(48);
+
+    zassert_equal(hkdf.Expand(first, last, memory.Skip(16)), ReturnCode::InvalidArgument);
+    zassert_equal(hkdf.Expand(last, first, memory.Take(33)), ReturnCode::InvalidArgument);
+    zassert_equal(hkdf.DeriveKey(Key, Key, first, memory.Take(33)), ReturnCode::InvalidArgument);
+
+    // One digest is written only once everything has been read.
+    Digest expected;
+    zassert_equal(hkdf.Expand(first, last, expected), ReturnCode::Success);
+    zassert_equal(hkdf.Expand(first, last, first), ReturnCode::Success);
+    zassert_true(first.SequenceEquals(expected.AsSpan()));
+}
+
 ZTEST(hash, test_hkdf)
 {
     // RFC 5869, case 3.

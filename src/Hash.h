@@ -8,7 +8,8 @@
 #include "ReturnCode.h"
 #include "Span.h"
 
-// An instance holds one computation at a time, as a session of the driver's, so give each thread its own.
+// An instance holds one computation at a time, as a session of the driver's, so give each thread its own. With no
+// session left, Begin gives Busy. Some drivers free one only on the thread that began it, so finish or cancel it there.
 class Hash : public Device, public IHash
 {
 public:
@@ -99,6 +100,11 @@ public:
         return Finish(Span<const uint8_t>(), digest);
     }
 
+    void Cancel() override
+    {
+        End();
+    }
+
     // In one call to the driver, as some can't hash in parts. Those don't work with Hmac or Hkdf.
     ReturnCode Compute(Span<const uint8_t> data, Span<uint8_t> digest) override
     {
@@ -147,9 +153,9 @@ private:
             return ReturnCode::InvalidState;
         }
 
-        // Zephyr's packet is read, not written, apart from the digest.
+        // The driver writes only the digest, but before 4.3 Zephyr's packet isn't const-correct.
         struct hash_pkt packet = {};
-        packet.in_buf = data.IsEmpty() ? &EmptyInput : data.GetData();
+        packet.in_buf = const_cast<uint8_t*>(data.IsEmpty() ? &EmptyInput : data.GetData());
         packet.in_len = data.GetLength();
         packet.out_buf = digest;
 
