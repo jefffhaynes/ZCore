@@ -20,12 +20,15 @@ target_sources(app PRIVATE
     src/EventHandlerTests.cpp
     src/EventTests.cpp
     src/InterruptLockTests.cpp
+    src/MemorySlabTests.cpp
     src/MessageQueueTests.cpp
     src/MutexTests.cpp
     src/PerformanceTests.cpp
+    src/PollingSensorTests.cpp
     src/SemaphoreTests.cpp
     src/ThreadTests.cpp
     src/ThreadWatchdogTests.cpp
+    src/TimeHelperTests.cpp
     src/TimerStartDelay.cpp
     src/TimerTests.cpp
     src/WatchdogTests.cpp

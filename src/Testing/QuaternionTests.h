@@ -42,4 +42,6 @@ namespace QuaternionTests
     static_assert(AreAlmostEqual(
         Quaternion<double>::FromRotationVector(Vector3<double>(0, 0, 1e-9)).Rotate(Vector3<double>::XAxis),
         Vector3<double>(1, 1e-9, 0)), "FromRotationVector failed for a tiny angle");
+
+    static_assert(Quaternion<double>() == Quaternion<double>::Identity, "Default construction failed");
 }

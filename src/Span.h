@@ -254,7 +254,7 @@ public:
         }
     }
 
-    constexpr auto Aggregate(T(*func)(T, T)) const
+    constexpr auto Aggregate(std::remove_const_t<T>(*func)(T, T)) const
     {
         if (func == nullptr)
         {
@@ -277,7 +277,7 @@ public:
         return result;
     }
     
-    constexpr auto Aggregate(T(*func)(T, T, uint32_t)) const
+    constexpr auto Aggregate(std::remove_const_t<T>(*func)(T, T, uint32_t)) const
     {
         if (func == nullptr)
         {
@@ -308,15 +308,8 @@ public:
             return TAggregate();
         }
 
-        auto length = GetLength();
-
-        if(length == 0)
-        {
-            return TAggregate();
-        }
-
-        auto result = func(seed, _data[0]);
-        for(uint32_t i = 1; i < length; i++)
+        auto result = seed;
+        for(uint32_t i = 0; i < _length; i++)
         {
             result = func(result, _data[i]);
         }
@@ -332,15 +325,8 @@ public:
             return TAggregate();
         }
 
-        auto length = GetLength();
-
-        if(length == 0)
-        {
-            return TAggregate();
-        }
-
-        auto result = func(seed, _data[0], 0);
-        for(uint32_t i = 1; i < length; i++)
+        auto result = seed;
+        for(uint32_t i = 0; i < _length; i++)
         {
             result = func(result, _data[i], i);
         }
@@ -356,15 +342,8 @@ public:
             return TAggregate();
         }
         
-        auto length = GetLength();
-
-        if(length == 0)
-        {
-            return TAggregate();
-        }
-
-        auto result = func(seed, _data[0], state);
-        for(uint32_t i = 1; i < length; i++)
+        auto result = seed;
+        for(uint32_t i = 0; i < _length; i++)
         {
             result = func(result, _data[i], state);
         }
@@ -380,15 +359,8 @@ public:
             return TAggregate();
         }
         
-        auto length = GetLength();
-
-        if(length == 0)
-        {
-            return TAggregate();
-        }
-
-        auto result = func(seed, _data[0], 0, state);
-        for(uint32_t i = 1; i < length; i++)
+        auto result = seed;
+        for(uint32_t i = 0; i < _length; i++)
         {
             result = func(result, _data[i], i, state);
         }

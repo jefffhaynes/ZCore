@@ -2,6 +2,7 @@
 
 #include "Queue.h"
 #include "Array.h"
+#include "TestSupport.h"
 
 namespace QueueTests
 {

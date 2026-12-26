@@ -63,3 +63,6 @@ static_assert([]() {
 }(), "A shared item went back to the pool before its last handle");
 
 static_assert(!PoolItemHandle<int>().Share().IsValid(), "Sharing an empty handle gave a valid one");
+
+static_assert(!std::is_copy_constructible_v<Pool<int, 1>> && !std::is_copy_assignable_v<Pool<int, 1>>,
+    "A copied Pool would give out the original's items");

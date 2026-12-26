@@ -1,3 +1,4 @@
+#include <optional>
 #include <zephyr/device.h>
 #include <zephyr/drivers/gpio.h>
 #include <zephyr/drivers/gpio/gpio_utils.h>
@@ -27,9 +28,21 @@ namespace
 
         uint32_t Reads = 0;
 
+        // Whether it can interrupt on both edges, which not every port can.
+        bool HasBothEdges = true;
+
+        // Whether an output's input buffer is off until it's configured as an input too, as on nRF.
+        bool HasInputBuffers = true;
+
+        // What it gives for a pin that's an output and an input.
+        int BothWaysError = 0;
+
         void Reset()
         {
             Error = 0;
+            HasBothEdges = true;
+            HasInputBuffers = true;
+            BothWaysError = 0;
             Moving = 0;
             Reads = 0;
             _levels = 0;
@@ -47,14 +60,19 @@ namespace
             }
 
             Reads++;
-            levels = _levels;
+            levels = HasInputBuffers ? _levels & (_inputs | ~_outputs) : _levels;
             _levels ^= Moving;
 
             return 0;
         }
 
-        void Configure(gpio_pin_t pin, gpio_flags_t flags)
+        int Configure(gpio_pin_t pin, gpio_flags_t flags)
         {
+            if((flags & GPIO_INPUT) != 0 && (flags & GPIO_OUTPUT) != 0 && BothWaysError != 0)
+            {
+                return BothWaysError;
+            }
+
             WRITE_BIT(_inputs, pin, (flags & GPIO_INPUT) != 0);
             WRITE_BIT(_outputs, pin, (flags & GPIO_OUTPUT) != 0);
 
@@ -62,6 +80,8 @@ namespace
             {
                 WRITE_BIT(_levels, pin, (flags & GPIO_OUTPUT_INIT_HIGH) != 0);
             }
+
+            return 0;
         }
 
         void Write(gpio_port_pins_t pins, bool level)
@@ -84,9 +104,26 @@ namespace
             return (_inputs & BIT(pin)) != 0;
         }
 
-        void SetTrigger(enum gpio_int_trig trigger)
+        int SetTrigger(enum gpio_int_trig trigger)
         {
+            if(trigger == GPIO_INT_TRIG_BOTH && !HasBothEdges)
+            {
+                return -ENOTSUP;
+            }
+
             _trigger = trigger;
+
+            return Error;
+        }
+
+        bool IsInterruptOn() const
+        {
+            return _trigger != 0;
+        }
+
+        bool HasCallback() const
+        {
+            return !sys_slist_is_empty(&_callbacks);
         }
 
         int ManageCallback(const struct device* device, struct gpio_callback* callback, bool set)
@@ -135,8 +172,7 @@ namespace
 
     int Configure(const struct device* device, gpio_pin_t pin, gpio_flags_t flags)
     {
-        GetPort(device).Configure(pin, flags);
-        return 0;
+        return GetPort(device).Configure(pin, flags);
     }
 
     int Read(const struct device* device, gpio_port_value_t* levels)
@@ -158,8 +194,7 @@ namespace
 
     int ConfigureInterrupt(const struct device* device, gpio_pin_t, enum gpio_int_mode, enum gpio_int_trig trigger)
     {
-        GetPort(device).SetTrigger(trigger);
-        return 0;
+        return GetPort(device).SetTrigger(trigger);
     }
 
     int ManageCallback(const struct device* device, struct gpio_callback* callback, bool set)
@@ -396,7 +431,102 @@ ZTEST(gpio, test_pins_read_together_become_inputs_unless_configured)
 
     zassert_true(port.IsInput(1));
     zassert_true(port.IsInput(4));
-    zassert_false(port.IsInput(7), "configured a pin again");
+    zassert_true(port.IsOutput(7), "an output became an input");
+}
+
+ZTEST(gpio, test_an_output_can_be_read_back)
+{
+    for(int error : { 0, -ENOTSUP })
+    {
+        Gpio pin(OnPort(1));
+        Gpio other(OnPort(4));
+
+        // A port that refuses an output that's an input too has no input buffers to turn on.
+        port.BothWaysError = error;
+        port.HasInputBuffers = error == 0;
+
+        for(bool level : { true, false, true })
+        {
+            bool isSet = !level;
+            Array<bool, 2> set = { !level, level };
+
+            zassert_equal(pin.Set(level), ReturnCode::Success);
+            zassert_equal(other.Set(!level), ReturnCode::Success);
+
+            zassert_equal(pin.IsSet(isSet), ReturnCode::Success);
+            zassert_equal(isSet, level);
+
+            zassert_equal(Gpio::AreSet(set, pin, other), ReturnCode::Success);
+            zassert_equal(set.Get<0>(), level);
+            zassert_equal(set.Get<1>(), !level);
+
+            zassert_true(port.IsOutput(1), "stopped being an output");
+            zassert_true(port.IsOutput(4), "stopped being an output");
+        }
+    }
+}
+
+ZTEST(gpio, test_an_output_that_cannot_be_read_yet_is_an_error)
+{
+    Gpio pin(OnPort(1));
+    bool isSet = false;
+
+    zassert_equal(pin.Set(true), ReturnCode::Success);
+
+    port.BothWaysError = -EIO;
+    zassert_not_equal(pin.IsSet(isSet), ReturnCode::Success);
+
+    port.BothWaysError = 0;
+    zassert_equal(pin.IsSet(isSet), ReturnCode::Success);
+    zassert_true(isSet);
+}
+
+ZTEST(gpio, test_an_output_that_is_not_read_stays_only_an_output)
+{
+    Gpio pin(OnPort(1));
+
+    zassert_equal(pin.Set(true), ReturnCode::Success);
+    zassert_equal(pin.Set(false), ReturnCode::Success);
+    zassert_false(port.IsInput(1));
+}
+
+ZTEST(gpio, test_an_input_is_not_written)
+{
+    Gpio configured(OnPort(1));
+    Gpio read(OnPort(4));
+    bool isSet = false;
+
+    zassert_equal(configured.Configure(GpioDirection::In), ReturnCode::Success);
+    zassert_equal(configured.Set(true), ReturnCode::InvalidState);
+
+    zassert_equal(read.IsSet(isSet), ReturnCode::Success);
+    zassert_equal(read.Set(true), ReturnCode::InvalidState);
+
+    zassert_false(port.IsHigh(1));
+    zassert_false(port.IsHigh(4));
+}
+
+ZTEST(gpio, test_every_kind_of_output_is_written)
+{
+    for(auto direction : { GpioDirection::Out, GpioDirection::OutLow, GpioDirection::OutHigh,
+        GpioDirection::OutInactive, GpioDirection::OutActive })
+    {
+        Gpio pin(OnPort(1));
+
+        zassert_equal(pin.Configure(direction), ReturnCode::Success);
+        zassert_equal(pin.Set(true), ReturnCode::Success);
+        zassert_true(port.IsHigh(1));
+        zassert_equal(pin.Set(false), ReturnCode::Success);
+        zassert_false(port.IsHigh(1));
+    }
+}
+
+ZTEST(gpio, test_a_disconnected_pin_is_not_written)
+{
+    Gpio pin(OnPort(1));
+
+    zassert_equal(pin.Configure(GpioDirection::Disconnected), ReturnCode::Success);
+    zassert_equal(pin.Set(true), ReturnCode::InvalidState);
 }
 
 ZTEST(gpio, test_pins_of_two_ports_are_not_read_together)
@@ -524,6 +654,87 @@ ZTEST(gpio, test_an_interrupt_configured_again_is_still_handled_once)
     zassert_equal(listener.Count, 2);
 }
 
+ZTEST(gpio, test_a_destroyed_interrupt_leaves_the_driver)
+{
+    Listener listener;
+
+    for(bool isScheduled : { false, true })
+    {
+        std::optional<GpioInterrupt> gpio(std::in_place, spec, isScheduled);
+
+        zassert_equal(gpio->Interrupt.Subscribe<&Listener::OnInterrupt>(&listener), ReturnCode::Success);
+        zassert_equal(gpio->Configure(GpioDirection::In), ReturnCode::Success);
+        zassert_equal(gpio->ConfigureInterrupt(), ReturnCode::Success);
+        zassert_true(port.HasCallback());
+
+        gpio.reset();
+        zassert_false(port.HasCallback(), "the driver can still call it");
+        zassert_false(port.IsInterruptOn());
+
+        port.Set(Pin, true);
+        port.Set(Pin, false);
+        Clock::Sleep(Debounce);
+        zassert_equal(listener.Count, 0);
+    }
+}
+
+ZTEST(gpio, test_an_interrupt_leaves_a_driver_whose_bus_fails)
+{
+    std::optional<GpioInterrupt> gpio(std::in_place, spec);
+
+    zassert_equal(gpio->Configure(GpioDirection::In), ReturnCode::Success);
+    zassert_equal(gpio->ConfigureInterrupt(), ReturnCode::Success);
+
+    port.Error = -EIO;
+    gpio.reset();
+    zassert_false(port.HasCallback(), "the driver can still call it");
+}
+
+ZTEST(gpio, test_disabling_an_interrupt_waits_for_its_handler)
+{
+    struct SlowListener
+    {
+        uint32_t Starts = 0;
+        uint32_t Finishes = 0;
+
+        ReturnCode OnInterrupt()
+        {
+            Starts++;
+            Clock::Sleep(Debounce);
+            Finishes++;
+            return ReturnCode::Success;
+        }
+    };
+
+    GpioInterrupt gpio(spec, true);
+    SlowListener listener;
+
+    zassert_equal(gpio.DisableInterrupt(), ReturnCode::Success, "it hasn't been configured");
+
+    zassert_equal(gpio.Interrupt.Subscribe<&SlowListener::OnInterrupt>(&listener), ReturnCode::Success);
+    zassert_equal(gpio.Configure(GpioDirection::In), ReturnCode::Success);
+    zassert_equal(gpio.ConfigureInterrupt(), ReturnCode::Success);
+
+    port.Set(Pin, true);
+    Clock::Sleep(Debounce / 2);
+    zassert_equal(listener.Starts, 1);
+    zassert_equal(listener.Finishes, 0);
+
+    zassert_equal(gpio.DisableInterrupt(), ReturnCode::Success);
+    zassert_equal(listener.Finishes, 1, "didn't wait");
+
+    port.Set(Pin, false);
+    port.Set(Pin, true);
+    Clock::Sleep(Debounce * 2);
+    zassert_equal(listener.Starts, 1);
+
+    zassert_equal(gpio.ConfigureInterrupt(), ReturnCode::Success);
+    port.Set(Pin, false);
+    port.Set(Pin, true);
+    Clock::Sleep(Debounce * 2);
+    zassert_equal(listener.Finishes, 2, "didn't come back");
+}
+
 ZTEST_SUITE(button, nullptr, nullptr, Reset, nullptr, nullptr);
 
 ZTEST(button, test_a_click_is_a_press_and_then_a_click)
@@ -555,6 +766,168 @@ ZTEST(button, test_a_hold_is_a_press_and_then_a_hold)
     zassert_equal(events.Pressed, 1);
     zassert_equal(events.Held, 1);
     zassert_equal(events.GetCount(), 2);
+}
+
+ZTEST(button, test_two_clicks_are_a_double_click)
+{
+    Button button(spec);
+    Events events;
+
+    events.Follow(button);
+
+    for(bool level : { true, false, true, false })
+    {
+        port.Set(Pin, level);
+        Clock::Sleep(Debounce);
+    }
+
+    Clock::Sleep(Hold);
+    zassert_equal(events.Pressed, 2);
+    zassert_equal(events.DoubleClicked, 1);
+    zassert_equal(events.GetCount(), 3);
+}
+
+ZTEST(button, test_a_glitch_is_not_another_press)
+{
+    Button button(spec);
+    Events events;
+
+    events.Follow(button);
+
+    port.Set(Pin, true);
+    Clock::Sleep(Debounce);
+
+    for(uint32_t glitch = 0; glitch < 3; glitch++)
+    {
+        port.Set(Pin, false);
+        k_busy_wait(100);
+        port.Set(Pin, true);
+        Clock::Sleep(Debounce);
+    }
+
+    port.Set(Pin, false);
+    Clock::Sleep(Hold);
+    zassert_equal(events.Pressed, 1, "pressed %u times", events.Pressed);
+    zassert_equal(events.SingleClicked, 1);
+    zassert_equal(events.GetCount(), 2);
+}
+
+ZTEST(button, test_a_glitch_does_not_put_off_a_hold)
+{
+    Button button(spec);
+    Events events;
+
+    events.Follow(button);
+
+    port.Set(Pin, true);
+    Clock::Sleep(Hold - Click);
+    port.Set(Pin, false);
+    k_busy_wait(100);
+    port.Set(Pin, true);
+    Clock::Sleep(Click);
+
+    zassert_equal(events.Held, 1);
+    zassert_equal(events.GetCount(), 2);
+}
+
+ZTEST(button, test_a_release_ends_a_hold)
+{
+    Button button(spec);
+    Events events;
+
+    events.Follow(button);
+
+    port.Set(Pin, true);
+    Clock::Sleep(Debounce);
+    port.Set(Pin, false);
+
+    // Down again as the first press would have become a hold, and too briefly to count as another.
+    Clock::Sleep(TimeSpan::FromMilliseconds(3012) - Debounce);
+    port.Set(Pin, true);
+    Clock::Sleep(TimeSpan::FromMilliseconds(15));
+    port.Set(Pin, false);
+
+    Clock::Sleep(Hold);
+    zassert_equal(events.Held, 0, "a press that had ended was a hold");
+    zassert_equal(events.Pressed, 1);
+    zassert_equal(events.GetCount(), 2);
+}
+
+ZTEST(button, test_a_button_works_on_a_port_that_interrupts_on_one_edge)
+{
+    Button button(spec);
+    Events events;
+
+    port.HasBothEdges = false;
+    events.Follow(button);
+
+    for(bool level : { true, false, true, false })
+    {
+        port.Set(Pin, level);
+        Clock::Sleep(Debounce);
+    }
+
+    Clock::Sleep(Hold);
+    zassert_equal(events.Pressed, 2);
+    zassert_equal(events.DoubleClicked, 1);
+    zassert_equal(events.GetCount(), 3);
+
+    port.Set(Pin, true);
+    Clock::Sleep(Hold);
+    zassert_equal(events.Pressed, 3);
+    zassert_equal(events.Held, 1);
+
+    port.Set(Pin, false);
+    Clock::Sleep(Click);
+    auto reads = port.Reads;
+    Clock::Sleep(Hold);
+    zassert_equal(port.Reads, reads, "still polling");
+}
+
+ZTEST(button, test_events_come_from_the_system_work_queue)
+{
+    Button button(spec);
+    Array<Listener, 3> listeners = {};
+
+    zassert_equal(button.Pressed.Subscribe<&Listener::OnInterrupt>(&listeners.Get<0>()), ReturnCode::Success);
+    zassert_equal(button.Held.Subscribe<&Listener::OnInterrupt>(&listeners.Get<1>()), ReturnCode::Success);
+    zassert_equal(button.SingleClicked.Subscribe<&Listener::OnInterrupt>(&listeners.Get<2>()), ReturnCode::Success);
+    zassert_equal(button.Initialize(), ReturnCode::Success);
+
+    port.Set(Pin, true);
+    Clock::Sleep(Hold);
+    port.Set(Pin, false);
+    Clock::Sleep(Debounce);
+    port.Set(Pin, true);
+    Clock::Sleep(Debounce);
+    port.Set(Pin, false);
+    Clock::Sleep(Click);
+
+    for(const auto& listener : listeners)
+    {
+        zassert_true(listener.Count > 0);
+        zassert_equal(listener.Thread, k_work_queue_thread_get(&k_sys_work_q));
+    }
+}
+
+ZTEST(button, test_a_destroyed_button_reports_nothing)
+{
+    std::optional<Button> button(std::in_place, spec);
+    Events events;
+
+    events.Follow(*button);
+
+    port.Set(Pin, true);
+    Clock::Sleep(Debounce);
+    zassert_equal(events.Pressed, 1);
+
+    port.Set(Pin, false);
+    button.reset();
+    zassert_false(port.HasCallback(), "the driver can still call it");
+
+    port.Set(Pin, true);
+    Clock::Sleep(Hold);
+    zassert_equal(events.GetCount(), 1);
 }
 
 ZTEST(button, test_nothing_is_reported_while_reads_fail)
@@ -592,6 +965,26 @@ ZTEST(button, test_a_read_that_fails_after_a_press_is_not_a_hold)
     Clock::Sleep(Hold);
     zassert_equal(events.Held, 0, "a read that failed counted as a hold");
     zassert_equal(events.GetCount(), 1);
+}
+
+ZTEST(button, test_a_press_after_a_release_that_could_not_be_read_counts)
+{
+    Button button(spec);
+    Events events;
+
+    events.Follow(button);
+
+    port.Set(Pin, true);
+    Clock::Sleep(Debounce);
+
+    port.Error = -EIO;
+    port.Set(Pin, false);
+    Clock::Sleep(Debounce);
+
+    port.Error = 0;
+    port.Set(Pin, true);
+    Clock::Sleep(Debounce);
+    zassert_equal(events.Pressed, 2);
 }
 
 ZTEST(button, test_a_button_works_again_once_reads_do)

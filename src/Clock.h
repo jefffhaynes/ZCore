@@ -29,17 +29,10 @@ public:
     static ReturnCode EnableExternalOscillator()
     {
 #if defined(CONFIG_HAS_NRFX)
-        auto* clk_mgr = z_nrf_clock_control_get_onoff(CLOCK_CONTROL_NRF_SUBSYS_HF);
-
-        if (clk_mgr == nullptr) 
-        {
-            return ReturnCode::NotSupported;
-        }
-        
         struct onoff_client clk_cli;
         sys_notify_init_spinwait(&clk_cli.notify);
-    
-        auto err = onoff_request(clk_mgr, &clk_cli);
+
+        auto err = RequestHighFrequencyClock(clk_cli);
         auto rc = ErrorConverter::Convert(err);
         CHECK_RETURN_CODE(rc);
     
@@ -63,4 +56,20 @@ public:
         return ReturnCode::Success;
 #endif
     }
+
+#if defined(CONFIG_HAS_NRFX)
+private:
+    static int RequestHighFrequencyClock(struct onoff_client& client)
+    {
+#if defined(CONFIG_CLOCK_CONTROL_NRF)
+        return onoff_request(z_nrf_clock_control_get_onoff(CLOCK_CONTROL_NRF_SUBSYS_HF), &client);
+#elif DT_HAS_COMPAT_STATUS_OKAY(nordic_nrf_clock_hfclk)
+        return nrf_clock_control_request(DEVICE_DT_GET_ONE(nordic_nrf_clock_hfclk), nullptr, &client);
+#elif DT_HAS_COMPAT_STATUS_OKAY(nordic_nrf_clock_xo)
+        return nrf_clock_control_request(DEVICE_DT_GET_ONE(nordic_nrf_clock_xo), nullptr, &client);
+#else
+        return -ENOTSUP;
+#endif
+    }
+#endif
 };

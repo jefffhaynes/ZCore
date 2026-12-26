@@ -264,4 +264,12 @@ namespace SpanTests
     static_assert(std::is_convertible_v<int(&)[2], Span<const int>>, "Span didn't view an array");
     static_assert(!std::is_convertible_v<const int(&)[2], Span<int>>, "Span viewed a const array as one that isn't");
     static_assert(!std::is_convertible_v<Derived(&)[2], Span<const Base>>, "Span viewed an array as a base class's");
+
+    static_assert(testSpan.Aggregate<int>([](int sum, int value) constexpr { return sum + value; }, 100) == 115
+        && Span<const int>().Aggregate<int>([](int sum, int value) constexpr { return sum + value; }, 100) == 100,
+        "Aggregate didn't start from its seed");
+    static_assert(Span<const int>().Aggregate<int>([](int sum, int value, uint32_t) constexpr { return sum + value; }, 100) == 100,
+        "Aggregate dropped the seed of an empty span");
+    static_assert(testSpan.Aggregate([](int a, int b) constexpr { return a * b; }) == 120,
+        "Aggregate failed for a span of const");
 }

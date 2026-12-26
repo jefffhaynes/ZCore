@@ -9,6 +9,9 @@ template<uint32_t BlockSize, uint32_t BlockCount, uint32_t Alignment = 4>
 class MemorySlab 
 {
     static_assert((BlockSize % Alignment) == 0, "BlockSize must be a multiple of Alignment");
+
+    // Zephyr keeps a pointer in each free block, and refuses any other size.
+    static_assert((BlockSize % sizeof(void*)) == 0, "BlockSize must be a multiple of a pointer's");
     
 public:
     constexpr MemorySlab()

@@ -47,6 +47,11 @@ public:
 
     ReturnCode GetLocalEndPoint(IPEndPoint& endPoint) const
     {
+        if(!IsOpen())
+        {
+            return ReturnCode::InvalidState;
+        }
+
         struct sockaddr_in address = {};
         socklen_t length = sizeof(address);
 

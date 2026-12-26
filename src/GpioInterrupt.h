@@ -24,6 +24,13 @@ public:
     {
     }
 
+    // Waits for a handler that's running on a work queue, so a handler can't destroy its own interrupt.
+    ~GpioInterrupt()
+    {
+        auto rc = DisableInterrupt();
+        Debug::WriteIfError(rc);
+    }
+
     ReturnCode ConfigureInterrupt(GpioInterruptMode mode = GpioInterruptMode::OnActive)
     {
         if(!IsConfigured())
@@ -33,10 +40,7 @@ public:
 
         if(_scheduled && !_work.Worker.HasSubscribers())
         {
-            auto rc = _work.Initialize();
-            CHECK_RETURN_CODE(rc);
-
-            rc = _work.Worker.Subscribe<&GpioInterrupt::OnWork>(this);
+            auto rc = _work.Worker.Subscribe<&GpioInterrupt::OnWork>(this);
             CHECK_RETURN_CODE(rc);
         }
 
@@ -47,6 +51,30 @@ public:
 
         gpio_init_callback(&_container.CallbackContext, OnInterrupt, BIT(spec.pin));
         err = gpio_add_callback(spec.port, &_container.CallbackContext);
+        return ErrorConverter::Convert(err);
+    }
+
+    // Turns the pin's interrupt off, for any other GpioInterrupt on the pin too, and waits for a handler that's running
+    // on a work queue. Not from that handler or an interrupt.
+    ReturnCode DisableInterrupt()
+    {
+        if(_container.CallbackContext.handler == nullptr)
+        {
+            return ReturnCode::Success;
+        }
+
+        // Before the pin's interrupt, as turning that off can fail on an I/O expander.
+        const auto& spec = GetSpec();
+        auto err = gpio_remove_callback(spec.port, &_container.CallbackContext);
+        auto rc = ErrorConverter::Convert(err);
+        CHECK_RETURN_CODE(rc);
+
+        _container.CallbackContext.handler = nullptr;
+
+        rc = _work.CancelSync();
+        CHECK_RETURN_CODE(rc);
+
+        err = gpio_pin_interrupt_configure_dt(&spec, GPIO_INT_DISABLE);
         return ErrorConverter::Convert(err);
     }
 

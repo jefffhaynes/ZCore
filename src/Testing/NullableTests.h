@@ -1,6 +1,8 @@
 #pragma once
 
+#include "CoreString.h"
 #include "Nullable.h"
+#include "Vector3.h"
 
 namespace NullableTests
 {
@@ -33,4 +35,26 @@ namespace NullableTests
         value.Clear();
         return !value.HasValue() && value.GetValueOrDefault() == 0 && value != 5;
     }(), "Clear failed");
+
+    static_assert([]{
+        Nullable<int> value(5);
+        value = {};
+        return !value.HasValue();
+    }(), "Assigning {} left a value");
+
+    static_assert([]{
+        Nullable<Vector3<int>> value(Vector3<int>(1, 2, 3));
+        value = {};
+        auto isEmpty = !value.HasValue();
+        value = { 4, 5, 6 };
+        return isEmpty && value == Vector3<int>(4, 5, 6);
+    }(), "Assigning a list to a class failed");
+
+    static_assert([]{
+        Nullable<String> value;
+        value = "Hello";
+        Nullable<String> other;
+        other = value;
+        return other == String("Hello");
+    }(), "Assigning what converts to the type failed");
 }

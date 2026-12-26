@@ -9,7 +9,7 @@
 #include "Clock.h"
 #include "Work.h"
 #include "EventAddress.h"
-#include "TimeSpan.h"
+#include "TimerTicks.h"
 #include <nrfx_timer.h>
 
 
@@ -23,15 +23,17 @@ public:
 
     ReturnCode Start(TimeSpan period)
     {
-        auto rc = Initialize();
+        uint32_t ticks = 0;
+        auto rc = TimerTicks::FromPeriod(period, NRFX_TIMER_BASE_FREQUENCY_GET(&_timer), ticks);
+        CHECK_RETURN_CODE(rc);
+
+        rc = Initialize();
         CHECK_RETURN_CODE(rc);
 
         if (nrfx_timer_is_enabled(&_timer))
         {
             nrfx_timer_disable(&_timer);
         }
-
-        auto ticks = nrfx_timer_us_to_ticks(&_timer, period.ToMicroseconds());
 
         nrfx_timer_extended_compare(&_timer, NRF_TIMER_CC_CHANNEL0, ticks, 
             NRF_TIMER_SHORT_COMPARE0_CLEAR_MASK, false);
@@ -43,7 +45,10 @@ public:
 
     ReturnCode Stop()
     {
-        nrfx_timer_disable(&_timer);
+        if (_initialized)
+        {
+            nrfx_timer_disable(&_timer);
+        }
 
         return ReturnCode::Success;
     }
@@ -69,13 +74,9 @@ private:
         auto rc = Clock::EnableExternalOscillator();
         CHECK_RETURN_CODE(rc);
 
-        // TODO figure out how to get the instance number at compile time??
-        IRQ_CONNECT(NRFX_IRQ_NUMBER_GET(NRF_TIMER_INST_GET(0)), IRQ_PRIO_LOWEST,
-                    NRFX_TIMER_INST_HANDLER_GET(0), 0, 0);
-                    
         nrfx_timer_config_t config = 
         {
-            .frequency = NRF_TIMER_BASE_FREQUENCY_GET(_timer->p_reg),
+            .frequency = NRF_TIMER_BASE_FREQUENCY_GET(_timer.p_reg),
             .mode = NRF_TIMER_MODE_TIMER,
             .bit_width = NRF_TIMER_BIT_WIDTH_32,
             .interrupt_priority = NRFX_TIMER_DEFAULT_CONFIG_IRQ_PRIORITY,

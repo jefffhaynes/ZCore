@@ -2,7 +2,10 @@
 
 #include "Clock.h"
 #include "AveragerHelper.h"
+#include "CoreMath.h"
+#include "RunningAverage.h"
 #include "Units/Unit.h"
+#include "Units/UnitHelper.h"
 #include <numbers>
 
 // One Euro Filter — adaptive low-pass filter that suppresses jitter at rest while
@@ -15,7 +18,8 @@
 //
 // Parameters:
 //   minCutoff  - cutoff frequency (Hz) when the signal is stationary; lower = smoother
-//   beta       - derivative gain (Hz per unit/s); higher = faster response to motion
+//   beta       - derivative gain (Hz per unit/s); higher = faster response to motion.
+//                For a unit type it's per base unit, such as radians for Angle
 //   dCutoff    - cutoff frequency (Hz) for the internal derivative smoother (default 1 Hz)
 //
 // Casiez et al., "1€ Filter: A Simple Speed-based Low-pass Filter for Noisy Input
@@ -31,11 +35,17 @@ public:
 
     constexpr T Update(T value, TimeSpan time = Clock::GetUptime())
     {
+        if (!AveragerHelper::CanAverage(value))
+        {
+            return value;
+        }
+
         if (!_initialized)
         {
             _initialized = true;
             _lastTime = time;
-            _x = value;
+            _x.Set(value);
+            _dx.Set(Difference<T>{});
             _prevInput = value;
             return value;
         }
@@ -44,27 +54,25 @@ public:
         _lastTime = time;
 
         if (dt <= 0.0f)
-            return _x;
+            return _x.GetValue();
 
         // Derivative of the raw input — use previous input, not filter state, so that
         // consecutive identical samples (quantized ADC) produce zero derivative rather
         // than keeping the filter open while the state converges.
-        T rawDx = (value - _prevInput) * (1.0f / dt);
+        Difference<T> rawDx = (value - _prevInput) * (1.0f / dt);
         _prevInput = value;
         auto dAlpha = AlphaFromCutoff(_dCutoff, dt);
-        _dx = _dx + (rawDx - _dx) * dAlpha;
+        auto dx = _dx.Add(rawDx, dAlpha);
 
         // Raise the cutoff proportionally to the derivative magnitude
-        float cutoff = _minCutoff + _beta * MagnitudeAsFloat(_dx);
+        float cutoff = _minCutoff + _beta * MagnitudeAsFloat(dx);
 
         // Apply the adaptive low-pass to the signal
         auto alpha = AlphaFromCutoff(cutoff, dt);
-        _x = _x + (value - _x) * alpha;
-
-        return _x;
+        return _x.Add(value, alpha);
     }
 
-    constexpr T GetValue() const { return _x; }
+    constexpr T GetValue() const { return _x.GetValue(); }
     constexpr void Reset() { _initialized = false; }
 
     constexpr void SetMinCutoff(float minCutoff) { _minCutoff = minCutoff; }
@@ -78,8 +86,8 @@ private:
     float _dCutoff;
     bool _initialized = false;
     TimeSpan _lastTime;
-    T _x{};
-    T _dx{};
+    RunningAverage<T> _x;
+    RunningAverage<Difference<T>> _dx;
     T _prevInput{};
 
     static constexpr float AlphaFromCutoff(float cutoff, float dt)
@@ -93,8 +101,8 @@ private:
     static constexpr float MagnitudeAsFloat(const U& value)
     {
         if constexpr (IsUnit<U>)
-            return static_cast<float>(value.Magnitude().ToRadians());
+            return static_cast<float>(CoreMath::Abs(UnitHelper::ToRawValue(value)));
         else
-            return value < 0.0f ? -value : value;
+            return static_cast<float>(CoreMath::Abs(value));
     }
 };

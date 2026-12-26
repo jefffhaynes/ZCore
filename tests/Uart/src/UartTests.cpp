@@ -1,3 +1,4 @@
+#include <optional>
 #include <type_traits>
 #include <zephyr/arch/posix/posix_soc_if.h>
 #include <zephyr/device.h>
@@ -943,4 +944,32 @@ ZTEST(uart, test_sending_goes_on_while_the_receive_queue_is_full)
     wire.Start(1000);
     zassert_equal(uart.Read(received, Patience), ReturnCode::Success);
     zassert_true(received.SequenceEquals(data), "received something else");
+}
+
+ZTEST(uart, test_a_destroyed_uart_leaves_the_driver)
+{
+    std::optional<Uart> uart(std::in_place, DEVICE_GET(wire));
+
+    // Still sending, and with room to receive.
+    zassert_equal(uart->Write(Long().Take(100)), ReturnCode::Success);
+    zassert_true(wire.IsInterruptOn);
+    zassert_true(wire.IsReceiveInterruptOn);
+
+    uart.reset();
+    zassert_false(wire.IsInterruptOn);
+    zassert_false(wire.IsReceiveInterruptOn);
+    zassert_is_null(wire.Callback, "the driver can still call it");
+}
+
+ZTEST(uart, test_a_uart_that_was_never_used_leaves_the_driver_to_another)
+{
+    Uart used(DEVICE_GET(wire));
+    zassert_equal(used.Initialize(), ReturnCode::Success);
+
+    {
+        Uart unused(DEVICE_GET(wire));
+    }
+
+    zassert_true(wire.IsReceiveInterruptOn);
+    zassert_not_null(wire.Callback);
 }

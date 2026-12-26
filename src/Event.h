@@ -1,6 +1,7 @@
 #pragma once
 
 #include <zephyr/kernel.h>
+#include "ReturnCode.h"
 #include "TimeSpan.h"
 #include "TimeHelper.h"
 

@@ -10,7 +10,7 @@
 #include "Work.h"
 #include "EventAddress.h"
 #include "TaskAddress.h"
-#include "TimeSpan.h"
+#include "TimerTicks.h"
 #include "Flags.h"
 #include <nrfx_timer.h>
 
@@ -24,13 +24,13 @@ public:
 
     ReturnCode Initialize(TimeSpan period)
     {
-        // TODO figure out how to get the instance number at compile time??
-        IRQ_CONNECT(NRFX_IRQ_NUMBER_GET(NRF_TIMER_INST_GET(1)), IRQ_PRIO_LOWEST,
-                    NRFX_TIMER_INST_HANDLER_GET(1), 0, 0);
-                    
+        uint32_t ticks = 0;
+        auto rc = TimerTicks::FromPeriod(period, NRFX_TIMER_BASE_FREQUENCY_GET(&_timer), ticks);
+        CHECK_RETURN_CODE(rc);
+
         nrfx_timer_config_t config = 
         {
-            .frequency = NRF_TIMER_BASE_FREQUENCY_GET(_timer->p_reg),
+            .frequency = NRF_TIMER_BASE_FREQUENCY_GET(_timer.p_reg),
             .mode = NRF_TIMER_MODE_TIMER,
             .bit_width = NRF_TIMER_BIT_WIDTH_32,
             .interrupt_priority = NRFX_TIMER_DEFAULT_CONFIG_IRQ_PRIORITY,
@@ -38,10 +38,9 @@ public:
         };
 
         auto err = nrfx_timer_init(&_timer, &config, nullptr);
-        auto rc = ErrorConverter::Convert(err);
+        rc = ErrorConverter::Convert(err);
         CHECK_RETURN_CODE(rc);
 
-        auto ticks = nrfx_timer_ns_to_ticks(&_timer, period.ToNanoseconds());
         auto flags = Flags::Combine(NRF_TIMER_SHORT_COMPARE0_STOP_MASK, NRF_TIMER_SHORT_COMPARE0_CLEAR_MASK);
         nrfx_timer_extended_compare(&_timer, NRF_TIMER_CC_CHANNEL0, ticks, 
             flags, false);
@@ -64,12 +63,4 @@ public:
 
 private:
     nrfx_timer_t _timer;
-
-    static uint32_t nrfx_timer_ns_to_ticks(nrfx_timer_t const * p_instance, uint64_t time_ns)
-    {
-        uint32_t prescaler = nrfy_timer_prescaler_get(p_instance->p_reg);
-        auto freq_base_ghz = NRFX_TIMER_BASE_FREQUENCY_GET(p_instance) / 1000000000.0f;
-        uint64_t ticks = (((uint64_t)(time_ns * freq_base_ghz)) >> prescaler);
-        return (uint32_t)ticks;
-    }
 };

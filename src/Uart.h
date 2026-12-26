@@ -37,12 +37,19 @@ public:
     Uart(const struct device* device, TimeSpan writeTimeout = TimeSpan::Zero())
         : Device(device), _rxQueue(_rxBuffer), _txQueue(_txBuffer), _writeTimeout(writeTimeout)
     {
+        // Nobody else subscribes to it, so there's room.
+        (void) _work.Worker.Subscribe<&Uart::OnWork>(this);
     }
 
     Uart(const Uart&) = delete;
     Uart& operator=(const Uart&) = delete;
     Uart(Uart&&) = delete;
     Uart& operator=(Uart&&) = delete;
+
+    ~Uart()
+    {
+        Detach();
+    }
 
     ReturnCode Initialize()
     {
@@ -56,12 +63,6 @@ public:
 
         auto error = uart_irq_callback_user_data_set(GetDevice(), OnInterrupt, this);
         rc = ErrorConverter::Convert(error);
-        CHECK_RETURN_CODE(rc);
-
-        rc = _work.Initialize();
-        CHECK_RETURN_CODE(rc);
-
-        rc = _work.Worker.Subscribe<&Uart::OnWork>(this);
         CHECK_RETURN_CODE(rc);
 
         uart_irq_rx_enable(GetDevice());
@@ -184,6 +185,28 @@ protected:
     virtual bool IsTransmitThread() const
     {
         return false;
+    }
+
+    // Called with interrupts locked when the driver said it was ready to send, and then took nothing.
+    virtual void OnNothingTaken()
+    {
+    }
+
+    // For the destructor of a derived class with members that the driver's calls use.
+    void Detach()
+    {
+        if (!_initialized)
+        {
+            return;
+        }
+
+        _initialized = false;
+
+        uart_irq_rx_disable(GetDevice());
+        uart_irq_tx_disable(GetDevice());
+
+        auto error = uart_irq_callback_user_data_set(GetDevice(), nullptr, nullptr);
+        Debug::WriteIfError(ErrorConverter::Convert(error));
     }
 
 private:
@@ -309,6 +332,10 @@ private:
         if (_txQueue.IsEmpty())
         {
             uart_irq_tx_disable(GetDevice());
+        }
+        else if (sent == 0)
+        {
+            OnNothingTaken();
         }
 
         if (_roomWanted > 0 && _txQueue.GetRoom() >= _roomWanted)

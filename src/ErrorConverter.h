@@ -1,10 +1,11 @@
 #pragma once
 
+#include <errno.h>
 #include "ReturnCode.h"
-#include "errno.h"
 
 #if defined(CONFIG_HAS_NRFX)
 #include <nrfx.h>
+#include <drivers/nrfx_errors.h>
 #endif
 
 class ErrorConverter
@@ -21,17 +22,33 @@ public:
         {
             case -EIO: return ReturnCode::IoError;
             case -ENOENT:
-            case -ESRCH: return ReturnCode::NotFound;
+            case -ESRCH:
+            case -ENODEV:
+            case -ENXIO: return ReturnCode::NotFound;
             case -EBUSY:
             case -EALREADY:
+            case -EADDRINUSE:
             case -EAGAIN: return ReturnCode::Busy;
             case -ETIMEDOUT: return ReturnCode::Timeout;
             case -EINVAL: return ReturnCode::InvalidArgument;
-            case -ENOMEM: return ReturnCode::OutOfMemory;
+            case -EMSGSIZE:
+            case -ENAMETOOLONG: return ReturnCode::InvalidLength;
+            case -EBADMSG: return ReturnCode::InvalidData;
+            case -ENOMEM:
+            case -ENOBUFS:
+            case -ENFILE:
+            case -EMFILE: return ReturnCode::OutOfMemory;
             case -ENOSPC: return ReturnCode::NoSpace;
-            case -ENOTSUP: return ReturnCode::NotSupported;
+            case -ENOTSUP:
+            case -ENOSYS: return ReturnCode::NotSupported;
             case -ENOTCONN:
             case -ECONNRESET:
+            case -ECONNREFUSED:
+            case -ECONNABORTED:
+            case -EHOSTUNREACH:
+            case -ENETUNREACH:
+            case -ENETDOWN:
+            case -ENETRESET:
             case -EPIPE: return ReturnCode::Disconnected;
             default: return ReturnCode::InvalidOperation;
         }
@@ -50,6 +67,7 @@ public:
     }
 
 #if defined(CONFIG_HAS_NRFX)
+    // From nrfx 4 on, its drivers return Zephyr's errors instead.
     static ReturnCode Convert(nrfx_err_t err)
     {
         switch (err)

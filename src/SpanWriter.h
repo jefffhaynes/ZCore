@@ -1,5 +1,6 @@
 #pragma once
 
+#include <concepts>
 #include "Array.h"
 #include "MemoryMarshal.h"
 #include "BinaryPrimitives.h"
@@ -65,7 +66,14 @@ public:
         return ReturnCode::InvalidLength;
     }
 
-    template<uint32_t N>
+    // The text up to its terminator, or all of it if there's none.
+    template<uint32_t N> requires std::same_as<T, char>
+    constexpr ReturnCode Write(const char (&text)[N])
+    {
+        return Write(static_cast<Span<const char>>(String(text)));
+    }
+
+    template<uint32_t N> requires (!std::same_as<T, char>)
     constexpr ReturnCode Write(T(&array)[N])
     {
         auto span = Span<T>(array);

@@ -43,8 +43,9 @@ public:
         auto rc = Initialize();
         CHECK_RETURN_CODE(rc);
         
-        auto err = SEGGER_RTT_Write(Channel, data.GetData(), data.GetLength());
-        return ErrorConverter::Convert(err);
+        // All or nothing, in the mode it's set up in.
+        auto written = SEGGER_RTT_Write(Channel, data.GetData(), data.GetLength());
+        return written == data.GetLength() ? ReturnCode::Success : ReturnCode::OutOfMemory;
     }
     
     static EventHandler<Span<const uint8_t>> Received;

@@ -224,3 +224,32 @@ static_assert([]() constexpr
     return rc == ReturnCode::Success && remaining == 2 && writer.GetRemaining() == 3
         && SpanWriter<uint8_t>(Span<uint8_t>()).GetRemaining() == 0;
 }(), "GetRemaining method doesn't count elements, or failed after a reset or without a buffer");
+
+static_assert([]() constexpr
+{
+    Array<char, 8> data;
+    SpanWriter<char> writer(data);
+
+    auto rc = writer.Write("GET ");
+    rc = rc == ReturnCode::Success ? writer.Write("/a", '\r', "\n") : rc;
+
+    return rc == ReturnCode::Success && String(writer.GetWrittenSpan()) == String("GET /a\r\n");
+}(), "Quoted text was written with its terminator");
+
+static_assert([]() constexpr
+{
+    Array<char, 3> data;
+    SpanWriter<char> writer(data);
+    const char letters[] = { 'a', 'b', 'c' };
+
+    return writer.Write(letters) == ReturnCode::Success && String(writer.GetWrittenSpan()) == String("abc");
+}(), "An array of characters lost its last one");
+
+static_assert([]() constexpr
+{
+    Array<char, 8> data;
+    SpanWriter<char> writer(data);
+    char name[16] = "abc";
+
+    return writer.Write(name, "\r\n") == ReturnCode::Success && String(writer.GetWrittenSpan()) == String("abc\r\n");
+}(), "A buffer's text was written with what follows its terminator");

@@ -3,6 +3,7 @@
 #include "ReturnCode.h"
 #include "MemoryMarshal.h"
 #include "Clock.h"
+#include "CriticalSection.h"
 #include "CoreString.h"
 #include "EventHandler.h"
 #include "BluetoothLEConnections.h"
@@ -12,8 +13,14 @@
 #include "SignalStrength.h"
 #include "Angle.h"
 #include "Nullable.h"
-#include "ImageManager.h"
+#include "Timer.h"
 
+// The app's own, if it has one.
+#if __has_include("ImageManager.h")
+#include "ImageManager.h"
+#endif
+
+#include <algorithm>
 #include <zephyr/bluetooth/bluetooth.h>
 #include <zephyr/bluetooth/uuid.h>
 #include <zephyr/bluetooth/gatt.h>
@@ -28,7 +35,14 @@ public:
     BluetoothLECharacteristicBase(bt_uuid_128& uuid, TimeSpan updateCooldown = DefaultUpdateCooldown) : 
         _uuid(uuid), _updateCooldown(updateCooldown), _attribute(nullptr)
     {
+        // Nobody else subscribes to it, so there's room.
+        (void) _resendTimer.Expired.Subscribe<&BluetoothLECharacteristicBase::OnResend>(this);
     }
+
+    BluetoothLECharacteristicBase(const BluetoothLECharacteristicBase&) = delete;
+    BluetoothLECharacteristicBase& operator=(const BluetoothLECharacteristicBase&) = delete;
+    BluetoothLECharacteristicBase(BluetoothLECharacteristicBase&&) = delete;
+    BluetoothLECharacteristicBase& operator=(BluetoothLECharacteristicBase&&) = delete;
 
     static void SetFindAttributeCallback(FindAttributeCallback callback)
     {
@@ -50,12 +64,28 @@ protected:
         return ReturnCode::Success;
     }
 
+    // Whether the last Notify reached everyone subscribed, and there was someone, which its result doesn't say.
+    constexpr bool IsDelivered() const
+    {
+        return _isDelivered;
+    }
+
+    // How often Notify has been called.
+    constexpr uint32_t GetNotifyCount() const
+    {
+        return _notifyCount;
+    }
+
+    // Sends the value as it is now, since the last Notify didn't reach everyone. Called on the system work queue.
+    virtual ReturnCode Resend(void*)
+    {
+        return ReturnCode::Success;
+    }
+
     ReturnCode Notify(Span<const uint8_t> data, void* originator, bool force = false)
     {
-        if (ImageManager::IsUpdating())
-        {
-            return ReturnCode::Success;
-        }
+        _isDelivered = false;
+        _notifyCount++;
 
         if(_attribute == nullptr)
         {
@@ -75,36 +105,88 @@ protected:
             }
         }
 
-        if(!force && _lastUpdate + _updateCooldown > Clock::GetUptime())
+        if (IsUpdatingFirmware())
         {
-            return ReturnCode::Success;
+            return HasSubscriber() ? ResendAfter(FirmwareUpdateRetry, originator) : ReturnCode::Success;
         }
+
+        auto cooldown = _lastUpdate + _updateCooldown - Clock::GetUptime();
+
+        if(!force && cooldown > TimeSpan::Zero())
+        {
+            return HasSubscriber() ? ResendAfter(cooldown, originator) : ReturnCode::Success;
+        }
+
+        bool hasSubscriber = false;
+        bool isRefused = false;
 
         for(auto* connection : BluetoothLEConnections)
         {
-            // bt_gatt_is_subscribed() dereferences a null connection.
-            if(connection == nullptr || connection == originator
-                || !bt_gatt_is_subscribed(connection, _attribute, BT_GATT_CCC_NOTIFY))
+            if(!IsSubscribed(connection))
             {
                 continue;
             }
 
-            auto rc = NotifyImpl(data, connection);
-            CHECK_RETURN_CODE(rc);
+            hasSubscriber = true;
+
+            if(connection != originator && !TryNotify(data, connection))
+            {
+                isRefused = true;
+            }
         }
 
+        _isDelivered = hasSubscriber && !isRefused;
         _lastUpdate = Clock::GetUptime();
-        
-        return ReturnCode::Success;
+
+        return isRefused ? ResendAfter(DefaultUpdateCooldown, originator) : ReturnCode::Success;
     }
 
 private:
+    static constexpr TimeSpan FirmwareUpdateRetry = TimeSpan::FromSeconds(1);
+
     static FindAttributeCallback _findAttributeCallback;
 
     bt_uuid_128& _uuid;
     TimeSpan _updateCooldown;
     TimeSpan _lastUpdate;
     bt_gatt_attr* _attribute;
+    bool _isDelivered = false;
+    uint32_t _notifyCount = 0;
+    Timer _resendTimer{TimerOptions::Scheduled};
+    void* _resendOriginator = nullptr;
+
+    ReturnCode ResendAfter(TimeSpan delay, void* originator)
+    {
+        _resendOriginator = originator;
+
+        return _resendTimer.IsRunning() ? ReturnCode::Success : _resendTimer.Start(delay);
+    }
+
+    ReturnCode OnResend()
+    {
+        return _isDelivered ? ReturnCode::Success : Resend(_resendOriginator);
+    }
+
+    bool IsSubscribed(bt_conn* connection) const
+    {
+        // bt_gatt_is_subscribed() dereferences a null connection.
+        return connection != nullptr && bt_gatt_is_subscribed(connection, _attribute, BT_GATT_CCC_NOTIFY);
+    }
+
+    bool HasSubscriber() const
+    {
+        return std::ranges::any_of(BluetoothLEConnections,
+            [this](auto* connection) { return IsSubscribed(connection); });
+    }
+
+    static bool IsUpdatingFirmware()
+    {
+#if __has_include("ImageManager.h")
+        return ImageManager::IsUpdating();
+#else
+        return false;
+#endif
+    }
 
     bt_gatt_attr* GetAttribute()
     {
@@ -116,7 +198,8 @@ private:
         return _findAttributeCallback(_uuid);
     }
 
-    ReturnCode NotifyImpl(Span<const uint8_t> data, bt_conn* connection = nullptr)
+    // The stack refuses one when it's out of buffers, or the connection has just gone.
+    bool TryNotify(Span<const uint8_t> data, bt_conn* connection)
     {
         bt_gatt_notify_params parameters
         {
@@ -127,10 +210,7 @@ private:
             .func = nullptr,
         };
 
-        // there's a bit of a race condition that means this could fail, but that's ok
-        bt_gatt_notify_cb(connection, &parameters);
-
-        return ReturnCode::Success;
+        return bt_gatt_notify_cb(connection, &parameters) == 0;
     }
 };
 
@@ -168,7 +248,18 @@ public:
         rc = GetValue(stored);
         CHECK_RETURN_CODE(rc);
 
-        return Updated.Invoke(stored.HasValue() ? stored.GetValue() : value, (void*) connection);
+        auto latest = stored.HasValue() ? stored.GetValue() : value;
+        auto notifyCount = GetNotifyCount();
+        auto handled = Updated.Invoke(latest, (void*) connection);
+
+        // For the other clients, unless a handler has done it.
+        if (GetNotifyCount() == notifyCount)
+        {
+            rc = Send(latest, (void*) connection, false);
+            Debug::WriteIfError(rc);
+        }
+
+        return handled;
     }
 
     ReturnCode Read(Span<uint8_t> data, uint32_t& read, uint16_t offset) override
@@ -190,6 +281,20 @@ public:
 protected:
     virtual ReturnCode GetValue(Nullable<TValue>& value) = 0;
     virtual ReturnCode SetValue(TValue value) = 0;
+
+    virtual ReturnCode Send(TValue value, void* originator, bool force)
+    {
+        return Notify(value, originator, force);
+    }
+
+    ReturnCode Resend(void* originator) override
+    {
+        Nullable<TValue> value;
+        auto rc = GetValue(value);
+        CHECK_RETURN_CODE(rc);
+
+        return value.HasValue() ? Send(value.GetValue(), originator, true) : ReturnCode::Success;
+    }
 
     static constexpr ReturnCode CopyExact(Span<const uint8_t> data, Span<uint8_t> valueData)
     {
@@ -426,48 +531,51 @@ class BluetoothLECharacteristic : public BluetoothLEValueCharacteristic<TValue>
 public:
     BluetoothLECharacteristic(bt_uuid_128& uuid, TValue updateThreshold, TValue initialValue, 
         TimeSpan updateCooldown = BluetoothLECharacteristicBase::DefaultUpdateCooldown) :
-        BluetoothLEValueCharacteristic<TValue>(uuid, updateCooldown), _updateThreshold(updateThreshold), _value(initialValue)
+        BluetoothLEValueCharacteristic<TValue>(uuid, updateCooldown), _updateThreshold(updateThreshold),
+        _value(initialValue), _sent(initialValue)
     {
     }
 
-    // `force` sends an unchanged value too, as one that the cooldown dropped was stored all the same.
+    // A change within the cooldown, or that the stack refuses, is sent once it can be, unless there's a newer one by
+    // then. `force` skips the cooldown, and sends an unchanged value too.
     ReturnCode Update(TValue value, void* originator = nullptr, bool force = false)
     {
-        Nullable<TValue> current;
-        auto rc = GetValue(current);
+        auto rc = SetValue(value);
         CHECK_RETURN_CODE(rc);
 
-        TValue currentValue;
-        if (!force && current.TryGetValue(currentValue))
+        if (!force && this->IsDelivered() && IsNear(value, _sent))
         {
-            if constexpr(std::is_same_v<TValue, bool>)
-            {
-                if (currentValue == value)
-                {
-                    return ReturnCode::Success;
-                }
-            }
-            else if (currentValue < value + _updateThreshold && value < currentValue + _updateThreshold)
-            {
-                return ReturnCode::Success;
-            }
+            return ReturnCode::Success;
         }
 
-        rc = BluetoothLEValueCharacteristic<TValue>::Notify(value, originator, force);
-        CHECK_RETURN_CODE(rc);
-
-        return SetValue(value);
+        return Send(value, originator, force);
     }
 
 protected:
+    ReturnCode Send(TValue value, void* originator, bool force) override
+    {
+        auto rc = BluetoothLEValueCharacteristic<TValue>::Notify(value, originator, force);
+        CHECK_RETURN_CODE(rc);
+
+        if (this->IsDelivered())
+        {
+            _sent = value;
+        }
+
+        return ReturnCode::Success;
+    }
+
+    // Clients read it, and it's sent again, on other threads than the one that updates it.
     ReturnCode GetValue(Nullable<TValue>& value) override
     {
+        CriticalSection criticalSection;
         value = _value;
         return ReturnCode::Success;
     }
 
     ReturnCode SetValue(TValue value) override
     {
+        CriticalSection criticalSection;
         _value = value;
         return ReturnCode::Success;
     }
@@ -475,6 +583,21 @@ protected:
 private:
     TValue _updateThreshold;
     Nullable<TValue> _value;
+
+    // Apart from the value, which a client can read before it's sent.
+    TValue _sent;
+
+    constexpr bool IsNear(TValue first, TValue second) const
+    {
+        if constexpr(std::is_same_v<TValue, bool>)
+        {
+            return first == second;
+        }
+        else
+        {
+            return first == second || (first < second + _updateThreshold && second < first + _updateThreshold);
+        }
+    }
 };
 
 template<typename TValue>
@@ -508,7 +631,7 @@ protected:
     {
         if(_setter == nullptr)
         {
-            return ReturnCode::Success;
+            return ReturnCode::NotSupported;
         }
 
         return _setter(value);
@@ -539,7 +662,7 @@ public:
         auto data = name.AsConstBytes();
         return BluetoothLECharacteristicBase::Notify(data, connection);
     }
-    
+
     ReturnCode Write(Span<const uint8_t> data, const bt_conn* connection) override
     {
         Array<char, CONFIG_BT_DEVICE_NAME_MAX + 1> nameData;
@@ -564,6 +687,12 @@ public:
         auto name = String::FromNullTerminated(bt_get_name());
 	    auto nameSpan = name.AsConstBytes();
 	    return ReadData(nameSpan, data, read, offset);
+    }
+
+protected:
+    ReturnCode Resend(void* originator) override
+    {
+        return TriggerUpdate(originator);
     }
 
 private:

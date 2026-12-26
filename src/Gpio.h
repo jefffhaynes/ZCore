@@ -32,7 +32,7 @@ public:
 
         if (!gpio_is_ready_dt(&_spec))
         {
-            return ReturnCode::InvalidArgument;
+            return ReturnCode::InvalidState;
         }
 
         auto flags = Convert(direction);
@@ -41,10 +41,13 @@ public:
         CHECK_RETURN_CODE(rc);
 
         _configured = true;
+        _isOutput = (flags & GPIO_OUTPUT) != 0;
+        _isReadable = !_isOutput;
 
         return ReturnCode::Success;
     }
 
+    // InvalidState on an input, which is what reading a pin that isn't configured makes it.
     ReturnCode Set(bool value) override
     {
         if(!_configured)
@@ -53,10 +56,16 @@ public:
             CHECK_RETURN_CODE(rc);
         }
 
+        if(!_isOutput)
+        {
+            return ReturnCode::InvalidState;
+        }
+
         auto err = gpio_pin_set_dt(&_spec, (int) value);
         return ErrorConverter::Convert(err);
     }
 
+    // An output reads as its pin's level, which something else can hold on an open-drain one.
     ReturnCode IsSet(bool& set)
     {
         auto rc = ConfigureToRead();
@@ -111,10 +120,34 @@ protected:
 private:
     const gpio_dt_spec _spec;
     bool _configured = false;
+    bool _isOutput = false;
+    bool _isReadable = false;
 
     ReturnCode ConfigureToRead()
     {
-        return _configured ? ReturnCode::Success : Configure(GpioDirection::In);
+        if(!_configured)
+        {
+            return Configure(GpioDirection::In);
+        }
+
+        if(_isReadable)
+        {
+            return ReturnCode::Success;
+        }
+
+        // An output's input buffer can be off, as on nRF, and it would read low. This leaves its level alone.
+        auto err = gpio_pin_configure_dt(&_spec, GPIO_OUTPUT | GPIO_INPUT);
+
+        // Drivers with nothing to turn on tend to refuse the two together.
+        if(err != -ENOTSUP)
+        {
+            auto rc = ErrorConverter::Convert(err);
+            CHECK_RETURN_CODE(rc);
+        }
+
+        _isReadable = true;
+
+        return ReturnCode::Success;
     }
 
     constexpr bool IsSetIn(gpio_port_value_t levels) const

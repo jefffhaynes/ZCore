@@ -198,6 +198,17 @@ ZTEST(i2c_device, test_a_write_then_a_read_stops_in_between)
     zassert_equal(bus.Stops, 2);
 }
 
+// CONFIG_I2C_ALLOW_NO_STOP_TRANSACTIONS is off, as it is by default.
+ZTEST(i2c_device, test_a_stop_cannot_be_left_out)
+{
+    I2CDevice device(DEVICE_GET(bus), Address);
+    Data data = {};
+
+    zassert_equal(device.Read(data, false), ReturnCode::NotSupported);
+    zassert_equal(device.Write(data, false), ReturnCode::NotSupported);
+    zassert_equal(bus.Transfers, 0);
+}
+
 ZTEST(i2c_device, test_a_register_read_that_fails_is_an_error)
 {
     I2CDevice device(DEVICE_GET(bus), Address);

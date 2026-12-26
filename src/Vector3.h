@@ -1,8 +1,10 @@
 #pragma once
 
 #include <Units/Angle.h>
+#include <Units/UnitHelper.h>
 #include <cmath>
 #include <concepts>
+#include "Difference.h"
 #include "VectorScalar.h"
 
 template<typename T>
@@ -30,9 +32,21 @@ struct Vector3
         return { X + other.X, Y + other.Y, Z + other.Z };
     }
 
-    constexpr Vector3 operator-(const Vector3& other) const
+    constexpr auto operator-(const Vector3& other) const
     {
-        return { X - other.X, Y - other.Y, Z - other.Z };
+        return Vector3<Difference<T>>{ X - other.X, Y - other.Y, Z - other.Z };
+    }
+
+    template<typename TDelta> requires (!std::same_as<TDelta, T> && std::same_as<TDelta, Difference<T>>)
+    constexpr Vector3 operator+(const Vector3<TDelta>& delta) const
+    {
+        return { X + delta.X, Y + delta.Y, Z + delta.Z };
+    }
+
+    template<typename TDelta> requires (!std::same_as<TDelta, T> && std::same_as<TDelta, Difference<T>>)
+    constexpr Vector3 operator-(const Vector3<TDelta>& delta) const
+    {
+        return { X - delta.X, Y - delta.Y, Z - delta.Z };
     }
 
     using Scalar = typename VectorScalar<T>::Type;
@@ -71,7 +85,18 @@ struct Vector3
 
     constexpr T Length() const
     {
-        return std::sqrt(LengthSquared());
+        if constexpr(IsUnit<T>)
+        {
+            // Units have no squares.
+            auto raw = Vector3<Scalar>(UnitHelper::ToRawValue(X), UnitHelper::ToRawValue(Y), UnitHelper::ToRawValue(Z));
+            T length;
+            UnitHelper::FromRawValue(raw.Length(), length);
+            return length;
+        }
+        else
+        {
+            return std::sqrt(LengthSquared());
+        }
     }
 
     // A zero vector stays zero.

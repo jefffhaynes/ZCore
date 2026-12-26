@@ -13,10 +13,6 @@ public:
     template<typename U, uint32_t L>
     friend class FixedSpan;
 
-    constexpr FixedSpan() : _data(nullptr)
-    {
-    }
-    
     template<uint32_t ArrayLength>
     static constexpr FixedSpan<T, Length> FromArray(T (&data)[ArrayLength])
     {
