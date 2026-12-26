@@ -1,3 +1,5 @@
+#pragma once
+
 #include <numbers>
 #include "Vector3.h"
 #include "Temperature.h"

@@ -1,0 +1,6 @@
+# Not in nRF Connect SDK 3.2.1, which would refuse it in prj.conf and only goes by ZVFS_OPEN_MAX.
+config ZVFS_OPEN_ADD_SIZE_NET
+	int
+	default 16
+
+source "Kconfig.zephyr"

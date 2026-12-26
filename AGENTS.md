@@ -52,6 +52,21 @@ Where one of these is truly needed, such as filling a C API's own structure, kee
 the smallest scope and say why in a comment. Some older code here still indexes; don't
 take it as the pattern.
 
+## Test every change
+
+- A test that needs no kernel is a `static_assert` in `src/Testing`, in a header that
+  `CoreTests.cpp` includes. `tests/Core` builds them.
+- The rest use ztest on native_sim, in a folder of `tests/` for each area.
+- `tests/run-native.sh` runs every folder, or the ones named. Where pip can't install
+  Zephyr's Python packages, run it from a virtual environment.
+- All of them have to pass on Zephyr 4.3.0, which is the default, on 4.5.1
+  (`ZEPHYR_VERSION=v4.5.1`), and on nRF Connect SDK 3.2.1. For that one, clone
+  nrfconnect/sdk-zephyr at `ncs-v3.2.1`, and set `ZEPHYR_SOURCE` to the clone and
+  `ZEPHYR_VERSION=ncs-v3.2.1`.
+- `prj.conf` can't name an option that one of those versions lacks. Give it a default in the
+  folder's `Kconfig`, as `tests/NetworkTls` does.
+- A header has to compile when it's the only one included.
+
 ## Keep comments few and short
 
 Write a comment only for what the code can't say: why a line is needed, or what a caller

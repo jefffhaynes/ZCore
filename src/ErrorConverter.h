@@ -1,11 +1,8 @@
 #pragma once
 
+#include <errno.h>
+#include <type_traits>
 #include "ReturnCode.h"
-#include "errno.h"
-
-#if defined(CONFIG_HAS_NRFX)
-#include <nrfx.h>
-#endif
 
 class ErrorConverter
 {
@@ -21,17 +18,33 @@ public:
         {
             case -EIO: return ReturnCode::IoError;
             case -ENOENT:
-            case -ESRCH: return ReturnCode::NotFound;
+            case -ESRCH:
+            case -ENODEV:
+            case -ENXIO: return ReturnCode::NotFound;
             case -EBUSY:
             case -EALREADY:
+            case -EADDRINUSE:
             case -EAGAIN: return ReturnCode::Busy;
             case -ETIMEDOUT: return ReturnCode::Timeout;
             case -EINVAL: return ReturnCode::InvalidArgument;
-            case -ENOMEM: return ReturnCode::OutOfMemory;
+            case -EMSGSIZE:
+            case -ENAMETOOLONG: return ReturnCode::InvalidLength;
+            case -EBADMSG: return ReturnCode::InvalidData;
+            case -ENOMEM:
+            case -ENOBUFS:
+            case -ENFILE:
+            case -EMFILE: return ReturnCode::OutOfMemory;
             case -ENOSPC: return ReturnCode::NoSpace;
-            case -ENOTSUP: return ReturnCode::NotSupported;
+            case -ENOTSUP:
+            case -ENOSYS: return ReturnCode::NotSupported;
             case -ENOTCONN:
             case -ECONNRESET:
+            case -ECONNREFUSED:
+            case -ECONNABORTED:
+            case -EHOSTUNREACH:
+            case -ENETUNREACH:
+            case -ENETDOWN:
+            case -ENETRESET:
             case -EPIPE: return ReturnCode::Disconnected;
             default: return ReturnCode::InvalidOperation;
         }
@@ -49,22 +62,7 @@ public:
         }
     }
 
-#if defined(CONFIG_HAS_NRFX)
-    static ReturnCode Convert(nrfx_err_t err)
-    {
-        switch (err)
-        {
-            case NRFX_SUCCESS: return ReturnCode::Success;
-            case NRFX_ERROR_NO_MEM: return ReturnCode::OutOfMemory;
-            case NRFX_ERROR_NOT_SUPPORTED: return ReturnCode::NotSupported;
-            case NRFX_ERROR_INVALID_PARAM: return ReturnCode::InvalidArgument;
-            case NRFX_ERROR_INVALID_STATE: return ReturnCode::InvalidState;
-            case NRFX_ERROR_INVALID_LENGTH: return ReturnCode::InvalidLength;
-            case NRFX_ERROR_TIMEOUT: return ReturnCode::Timeout;
-            case NRFX_ERROR_NULL: return ReturnCode::NullArgument;
-            case NRFX_ERROR_BUSY: return ReturnCode::Busy;
-            default: return ReturnCode::InvalidOperation;
-        }
-    }
-#endif
+    // Another library's errors, such as nrfx's, can be positive, and as an int would pass for a count.
+    template<typename T> requires std::is_enum_v<T>
+    static ReturnCode Convert(T err) = delete;
 };

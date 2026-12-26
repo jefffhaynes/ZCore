@@ -11,6 +11,7 @@
 #include "Distance.h"
 #include "Velocity.h"
 #include "Acceleration.h"
+#include "TestSupport.h"
 
 #include <stdint.h>
 #include <limits>
