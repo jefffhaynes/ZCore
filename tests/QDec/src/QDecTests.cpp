@@ -148,7 +148,7 @@ ZTEST_SUITE(qdec, nullptr, nullptr, Reset, nullptr, nullptr);
 
 ZTEST(qdec, test_turning_the_shaft_moves_the_value)
 {
-    QDec qdec(DEVICE_GET(shaft));
+    QDec qdec(DEVICE_GET(shaft), HandlerContext::Interrupt);
     Updates updates;
 
     zassert_equal(qdec.ValueUpdated.Subscribe<&Updates::OnUpdated>(&updates), ReturnCode::Success);
@@ -171,7 +171,7 @@ ZTEST(qdec, test_turning_the_shaft_moves_the_value)
 
 ZTEST(qdec, test_scheduled_updates_leave_the_interrupt)
 {
-    QDec qdec(DEVICE_GET(shaft), QDecOptions::Scheduled);
+    QDec qdec(DEVICE_GET(shaft), HandlerContext::SystemWorkQueue);
     Updates updates;
 
     zassert_equal(qdec.ValueUpdated.Subscribe<&Updates::OnUpdated>(&updates), ReturnCode::Success);
@@ -185,9 +185,37 @@ ZTEST(qdec, test_scheduled_updates_leave_the_interrupt)
     zassert_true(IsAt(updates.Last, 30), "updated with something else");
 }
 
+ZTEST(qdec, test_older_forms_update_where_they_did)
+{
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+    QDec unspecified(DEVICE_GET(shaft));
+#pragma GCC diagnostic pop
+    QDec direct(DEVICE_GET(shaft), QDecOptions::None);
+    QDec scheduled(DEVICE_GET(shaft), QDecOptions::Scheduled);
+
+    // The driver keeps one handler, so each takes it over from the last.
+    auto isUpdatedInInterrupt = [](QDec& qdec)
+    {
+        Updates updates;
+        zassert_equal(qdec.ValueUpdated.Subscribe<&Updates::OnUpdated>(&updates), ReturnCode::Success);
+        zassert_equal(qdec.Initialize(), ReturnCode::Success);
+
+        shaft.Turn(30);
+        k_sleep(TimeHelper::ToTimeout(TimeSpan::FromMilliseconds(20)));
+        zassert_equal(updates.Count, 1);
+
+        return updates.InInterrupt;
+    };
+
+    zassert_true(isUpdatedInInterrupt(unspecified));
+    zassert_true(isUpdatedInInterrupt(direct));
+    zassert_false(isUpdatedInInterrupt(scheduled));
+}
+
 ZTEST(qdec, test_a_failed_fetch_leaves_the_value)
 {
-    QDec qdec(DEVICE_GET(shaft));
+    QDec qdec(DEVICE_GET(shaft), HandlerContext::Interrupt);
     zassert_equal(qdec.Initialize(), ReturnCode::Success);
 
     shaft.Turn(30);
@@ -199,7 +227,7 @@ ZTEST(qdec, test_a_failed_fetch_leaves_the_value)
 
 ZTEST(qdec, test_an_overflow_keeps_the_steps_that_were_counted)
 {
-    QDec qdec(DEVICE_GET(shaft));
+    QDec qdec(DEVICE_GET(shaft), HandlerContext::Interrupt);
     Updates updates;
 
     zassert_equal(qdec.ValueUpdated.Subscribe<&Updates::OnUpdated>(&updates), ReturnCode::Success);
@@ -218,7 +246,7 @@ ZTEST(qdec, test_an_overflow_keeps_the_steps_that_were_counted)
 
 ZTEST(qdec, test_a_destroyed_decoder_leaves_the_driver)
 {
-    std::optional<QDec> qdec(std::in_place, DEVICE_GET(shaft));
+    std::optional<QDec> qdec(std::in_place, DEVICE_GET(shaft), HandlerContext::Interrupt);
     zassert_equal(qdec->Initialize(), ReturnCode::Success);
     zassert_true(shaft.HasHandler());
 

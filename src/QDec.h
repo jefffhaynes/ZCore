@@ -5,6 +5,7 @@
 #include "ErrorConverter.h"
 #include "EventHandler.h"
 #include "Flags.h"
+#include "HandlerContext.h"
 #include <Units/Angle.h>
 #include <Work.h>
 
@@ -22,8 +23,19 @@
 class QDec : public Device
 {
 public:
-    QDec(const struct device* device, QDecOptions options = QDecOptions::None) : Device(device),
-        _options(options)
+    [[deprecated("Pass a HandlerContext. Without one, handlers run in an interrupt now, but later on a work queue.")]]
+    QDec(const struct device* device) : QDec(device, HandlerContext::Interrupt)
+    {
+    }
+
+    // The older way to pass a HandlerContext.
+    QDec(const struct device* device, QDecOptions options) : QDec(device,
+        Flags::HasFlag(options, QDecOptions::Scheduled) ? HandlerContext::SystemWorkQueue : HandlerContext::Interrupt)
+    {
+    }
+
+    QDec(const struct device* device, HandlerContext context) : Device(device),
+        _isScheduled(context == HandlerContext::SystemWorkQueue)
 #if defined(CONFIG_QDEC_NRFX)
         , Trigger(SENSOR_TRIG_DATA_READY, SENSOR_CHAN_ROTATION, this)
 #endif
@@ -74,7 +86,7 @@ public:
     }
 
 private:
-    QDecOptions _options;
+    bool _isScheduled;
     Angle _value;
     Work _work;
 
@@ -102,8 +114,7 @@ private:
     {
         _value += rotation;
 
-        bool isScheduled = Flags::HasFlag(_options, QDecOptions::Scheduled);
-        return isScheduled ? _work.Run() : OnWork();
+        return _isScheduled ? _work.Run() : OnWork();
     }
 
     ReturnCode OnWork()
