@@ -12,7 +12,11 @@
 #include "SignalStrength.h"
 #include "Angle.h"
 #include "Nullable.h"
+
+// The app's own, if it has one.
+#if __has_include("ImageManager.h")
 #include "ImageManager.h"
+#endif
 
 #include <zephyr/bluetooth/bluetooth.h>
 #include <zephyr/bluetooth/uuid.h>
@@ -50,9 +54,17 @@ protected:
         return ReturnCode::Success;
     }
 
+    // Whether the last Notify reached everyone subscribed, and there was someone, which its result doesn't say.
+    constexpr bool IsDelivered() const
+    {
+        return _isDelivered;
+    }
+
     ReturnCode Notify(Span<const uint8_t> data, void* originator, bool force = false)
     {
-        if (ImageManager::IsUpdating())
+        _isDelivered = false;
+
+        if (IsUpdatingFirmware())
         {
             return ReturnCode::Success;
         }
@@ -80,19 +92,26 @@ protected:
             return ReturnCode::Success;
         }
 
+        bool hasSubscriber = false;
+        bool isRefused = false;
+
         for(auto* connection : BluetoothLEConnections)
         {
             // bt_gatt_is_subscribed() dereferences a null connection.
-            if(connection == nullptr || connection == originator
-                || !bt_gatt_is_subscribed(connection, _attribute, BT_GATT_CCC_NOTIFY))
+            if(connection == nullptr || !bt_gatt_is_subscribed(connection, _attribute, BT_GATT_CCC_NOTIFY))
             {
                 continue;
             }
 
-            auto rc = NotifyImpl(data, connection);
-            CHECK_RETURN_CODE(rc);
+            hasSubscriber = true;
+
+            if(connection != originator && !TryNotify(data, connection))
+            {
+                isRefused = true;
+            }
         }
 
+        _isDelivered = hasSubscriber && !isRefused;
         _lastUpdate = Clock::GetUptime();
         
         return ReturnCode::Success;
@@ -105,6 +124,16 @@ private:
     TimeSpan _updateCooldown;
     TimeSpan _lastUpdate;
     bt_gatt_attr* _attribute;
+    bool _isDelivered = false;
+
+    static bool IsUpdatingFirmware()
+    {
+#if __has_include("ImageManager.h")
+        return ImageManager::IsUpdating();
+#else
+        return false;
+#endif
+    }
 
     bt_gatt_attr* GetAttribute()
     {
@@ -116,7 +145,8 @@ private:
         return _findAttributeCallback(_uuid);
     }
 
-    ReturnCode NotifyImpl(Span<const uint8_t> data, bt_conn* connection = nullptr)
+    // The stack refuses one when it's out of buffers, or the connection has just gone.
+    bool TryNotify(Span<const uint8_t> data, bt_conn* connection)
     {
         bt_gatt_notify_params parameters
         {
@@ -127,10 +157,7 @@ private:
             .func = nullptr,
         };
 
-        // there's a bit of a race condition that means this could fail, but that's ok
-        bt_gatt_notify_cb(connection, &parameters);
-
-        return ReturnCode::Success;
+        return bt_gatt_notify_cb(connection, &parameters) == 0;
     }
 };
 
@@ -426,37 +453,32 @@ class BluetoothLECharacteristic : public BluetoothLEValueCharacteristic<TValue>
 public:
     BluetoothLECharacteristic(bt_uuid_128& uuid, TValue updateThreshold, TValue initialValue, 
         TimeSpan updateCooldown = BluetoothLECharacteristicBase::DefaultUpdateCooldown) :
-        BluetoothLEValueCharacteristic<TValue>(uuid, updateCooldown), _updateThreshold(updateThreshold), _value(initialValue)
+        BluetoothLEValueCharacteristic<TValue>(uuid, updateCooldown), _updateThreshold(updateThreshold),
+        _value(initialValue), _sent(initialValue)
     {
     }
 
-    // `force` sends an unchanged value too, as one that the cooldown dropped was stored all the same.
+    // What the cooldown or the stack drops goes with the next Update, even one of the same value. If there may not be one,
+    // `force` skips the cooldown.
     ReturnCode Update(TValue value, void* originator = nullptr, bool force = false)
     {
-        Nullable<TValue> current;
-        auto rc = GetValue(current);
+        auto rc = SetValue(value);
         CHECK_RETURN_CODE(rc);
 
-        TValue currentValue;
-        if (!force && current.TryGetValue(currentValue))
+        if (!force && this->IsDelivered() && IsNear(value, _sent))
         {
-            if constexpr(std::is_same_v<TValue, bool>)
-            {
-                if (currentValue == value)
-                {
-                    return ReturnCode::Success;
-                }
-            }
-            else if (currentValue < value + _updateThreshold && value < currentValue + _updateThreshold)
-            {
-                return ReturnCode::Success;
-            }
+            return ReturnCode::Success;
         }
 
         rc = BluetoothLEValueCharacteristic<TValue>::Notify(value, originator, force);
         CHECK_RETURN_CODE(rc);
 
-        return SetValue(value);
+        if (this->IsDelivered())
+        {
+            _sent = value;
+        }
+
+        return ReturnCode::Success;
     }
 
 protected:
@@ -475,6 +497,21 @@ protected:
 private:
     TValue _updateThreshold;
     Nullable<TValue> _value;
+
+    // Apart from the value, which a client can read before it's sent.
+    TValue _sent;
+
+    constexpr bool IsNear(TValue first, TValue second) const
+    {
+        if constexpr(std::is_same_v<TValue, bool>)
+        {
+            return first == second;
+        }
+        else
+        {
+            return first == second || (first < second + _updateThreshold && second < first + _updateThreshold);
+        }
+    }
 };
 
 template<typename TValue>
@@ -508,7 +545,7 @@ protected:
     {
         if(_setter == nullptr)
         {
-            return ReturnCode::Success;
+            return ReturnCode::NotSupported;
         }
 
         return _setter(value);

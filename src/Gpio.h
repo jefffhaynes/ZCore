@@ -32,7 +32,7 @@ public:
 
         if (!gpio_is_ready_dt(&_spec))
         {
-            return ReturnCode::InvalidArgument;
+            return ReturnCode::InvalidState;
         }
 
         auto flags = Convert(direction);
@@ -41,10 +41,12 @@ public:
         CHECK_RETURN_CODE(rc);
 
         _configured = true;
+        _isOutput = (flags & GPIO_OUTPUT) != 0;
 
         return ReturnCode::Success;
     }
 
+    // InvalidState on an input, which is what reading a pin that isn't configured makes it.
     ReturnCode Set(bool value) override
     {
         if(!_configured)
@@ -53,10 +55,16 @@ public:
             CHECK_RETURN_CODE(rc);
         }
 
+        if(!_isOutput)
+        {
+            return ReturnCode::InvalidState;
+        }
+
         auto err = gpio_pin_set_dt(&_spec, (int) value);
         return ErrorConverter::Convert(err);
     }
 
+    // An output only reads as its pin's level on chips that leave its input buffer on. On nRF it reads low.
     ReturnCode IsSet(bool& set)
     {
         auto rc = ConfigureToRead();
@@ -111,6 +119,7 @@ protected:
 private:
     const gpio_dt_spec _spec;
     bool _configured = false;
+    bool _isOutput = false;
 
     ReturnCode ConfigureToRead()
     {

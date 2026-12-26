@@ -13,6 +13,7 @@ namespace
         uint8_t Options;
         uint32_t Timeouts;
         uint32_t Feeds;
+        int FedChannel;
     };
 
     FakeWatchdog fake;
@@ -44,9 +45,10 @@ namespace
         return fake.Timeouts++;
     }
 
-    int Feed(const struct device*, int)
+    int Feed(const struct device*, int channel)
     {
         fake.Feeds++;
+        fake.FedChannel = channel;
         return 0;
     }
 
@@ -98,4 +100,26 @@ ZTEST(watchdog, test_other_errors_fail_the_start)
     zassert_equal(watchdog.Start(), ReturnCode::OutOfMemory);
     zassert_false(fake.IsSetUp);
     zassert_equal(fake.Feeds, 0);
+}
+
+ZTEST(watchdog, test_a_start_tried_again_leaves_no_timeout_unfed)
+{
+    fake.SetupError = -EIO;
+    auto watchdog = Create();
+
+    zassert_equal(watchdog.Start(), ReturnCode::IoError);
+    zassert_equal(watchdog.Feed(), ReturnCode::Success);
+    zassert_equal(fake.Feeds, 0, "fed one that hasn't started");
+
+    fake.SetupError = 0;
+    zassert_equal(watchdog.Start(), ReturnCode::Success);
+    zassert_true(fake.IsSetUp);
+    zassert_equal(fake.Timeouts, 1, "installed %u timeouts", fake.Timeouts);
+    zassert_equal(fake.Feeds, 1);
+    zassert_equal(fake.FedChannel, 0);
+
+    zassert_equal(watchdog.Start(), ReturnCode::Success);
+    zassert_equal(watchdog.Feed(), ReturnCode::Success);
+    zassert_equal(fake.Timeouts, 1);
+    zassert_equal(fake.Feeds, 2);
 }

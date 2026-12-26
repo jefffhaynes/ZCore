@@ -1,3 +1,4 @@
+#include <optional>
 #include <zephyr/device.h>
 #include <zephyr/drivers/sensor.h>
 #include <zephyr/irq_offload.h>
@@ -49,6 +50,11 @@ namespace
         {
             _trigger = trigger;
             _handler = handler;
+        }
+
+        bool HasHandler() const
+        {
+            return _handler != nullptr;
         }
 
         void Turn(int degrees)
@@ -105,7 +111,11 @@ namespace
     void Shaft::OnInterrupt(const void* context)
     {
         auto self = static_cast<const Shaft*>(context);
-        self->_handler(DEVICE_GET(shaft), self->_trigger);
+
+        if(self->HasHandler())
+        {
+            self->_handler(DEVICE_GET(shaft), self->_trigger);
+        }
     }
 
     struct Updates
@@ -204,4 +214,14 @@ ZTEST(qdec, test_an_overflow_keeps_the_steps_that_were_counted)
 
     shaft.Turn(5);
     zassert_true(IsAt(qdec.GetValue(), 45), "didn't carry on after an overflow");
+}
+
+ZTEST(qdec, test_a_destroyed_decoder_leaves_the_driver)
+{
+    std::optional<QDec> qdec(std::in_place, DEVICE_GET(shaft));
+    zassert_equal(qdec->Initialize(), ReturnCode::Success);
+    zassert_true(shaft.HasHandler());
+
+    qdec.reset();
+    zassert_false(shaft.HasHandler(), "the driver can still call it");
 }
