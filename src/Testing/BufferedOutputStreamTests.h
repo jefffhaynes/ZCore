@@ -44,6 +44,37 @@ namespace BufferedOutputStreamTests
         }
     };
 
+    // Takes all it's given, and reports an error the first time even so.
+    class FailingStream : public CountingStream
+    {
+    public:
+        constexpr ReturnCode Write(Span<const uint8_t> data) override
+        {
+            auto rc = CountingStream::Write(data);
+            CHECK_RETURN_CODE(rc);
+
+            return Writes == 1 ? ReturnCode::IoError : ReturnCode::Success;
+        }
+    };
+
+    static_assert([]{
+        FailingStream target;
+
+        {
+            Array<uint8_t, 4> buffer;
+            BufferedOutputStream stream(target, buffer);
+            StreamWriter writer(stream);
+
+            if (writer.Write(uint32_t{1}) != ReturnCode::IoError || writer.Write(uint32_t{2}) != ReturnCode::IoError
+                || stream.Flush() != ReturnCode::IoError)
+            {
+                return false;
+            }
+        }
+
+        return target.Writes == 1 && target.Flushes == 0;
+    }(), "BufferedOutputStream wrote again after a write that failed");
+
     static_assert([]{
         CountingStream target;
         Array<uint8_t, 4> buffer;

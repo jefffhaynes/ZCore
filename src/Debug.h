@@ -10,6 +10,8 @@
 #if defined(CONFIG_USE_SEGGER_RTT)
 #include <SEGGER_RTT.h>
 #include "DebugColors.h"
+#elif defined(CONFIG_PRINTK)
+#include <zephyr/sys/printk.h>
 #endif
 
 #include <stdio.h>
@@ -72,7 +74,13 @@ public:
                 SpanWriter<char> writer(buffer);
 
                 auto rc = StringFormatter::Format(writer, message, args...);
-                CHECK_RETURN_CODE(rc);
+
+                if(rc != ReturnCode::Success)
+                {
+                    // The format alone still shows which line it was.
+                    (void) WriteImpl(message);
+                    return rc;
+                }
 
                 return WriteImpl(writer.GetWrittenSpan());
             }
@@ -111,7 +119,7 @@ public:
         {
             if constexpr (std::is_same_v<std::remove_const_t<T>, uint8_t> || std::is_same_v<std::remove_const_t<T>, int8_t>)
             {
-                result = GetFirstFailure(result, Write("0x%02hx ", static_cast<int>(value)));
+                result = GetFirstFailure(result, Write("0x%02x ", static_cast<uint8_t>(value)));
             }
             else if constexpr (std::is_same_v<std::remove_const_t<T>, uint16_t> || std::is_same_v<std::remove_const_t<T>, int16_t>)
             {
@@ -190,15 +198,17 @@ private:
 
     static ReturnCode WriteImpl(Span<const char> data)
     {
-        // print to UART console
-        // auto err = printf("%.*s", data.GetLength(), data.GetData());
-        // auto rc = ErrorConverter::Convert(err);
-        // CHECK_RETURN_CODE(rc);
-
 #if defined(CONFIG_USE_SEGGER_RTT)
-        // print to RTT
-        auto err = SEGGER_RTT_Write(Channel, data.GetData(), data.GetLength());
-        return ErrorConverter::Convert(err);
+        // It takes only what it has room for.
+        auto written = SEGGER_RTT_Write(Channel, data.GetData(), data.GetLength());
+        return written < data.GetLength() ? ReturnCode::OutOfMemory : ReturnCode::Success;
+#elif defined(CONFIG_PRINTK)
+        if(!data.IsEmpty())
+        {
+            printk("%.*s", static_cast<int>(data.GetLength()), data.GetData());
+        }
+
+        return ReturnCode::Success;
 #else
         return ReturnCode::Success;
 #endif

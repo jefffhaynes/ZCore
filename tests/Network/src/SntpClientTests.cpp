@@ -1,4 +1,5 @@
 #include <zephyr/ztest.h>
+#include "BufferShortage.h"
 #include "Peer.h"
 #include "SntpClient.h"
 #include "SpanWriter.h"
@@ -38,8 +39,16 @@ namespace
         return writer.Write(sent);
     }
 
+    // Whether the server answers some other question.
+    enum class Other
+    {
+        Never,
+        First,
+        Only
+    };
+
     // `stray` first sends the client something, if there is one.
-    ReturnCode Query(SntpTime& time, uint64_t received, uint32_t length, UdpClient* stray = nullptr)
+    ReturnCode Query(SntpTime& time, uint64_t received, uint32_t length, UdpClient* stray = nullptr, Other other = Other::Never)
     {
         UdpClient server(SntpClient::Port);
         auto rc = server.Open();
@@ -60,6 +69,21 @@ namespace
             {
                 rc = stray->Send(datagram, client);
                 CHECK_RETURN_CODE(rc);
+            }
+
+            if(other != Other::Never)
+            {
+                Array<uint8_t, SntpPacket::Length> otherQuestion;
+
+                rc = WriteAnswer(otherQuestion, received, Midnight, datagram);
+                CHECK_RETURN_CODE(rc);
+
+                rc = server.Send(datagram.Take(length), client);
+
+                if(rc != ReturnCode::Success || other == Other::Only)
+                {
+                    return rc;
+                }
             }
 
             rc = WriteAnswer(question, received, Midnight, datagram);
@@ -114,4 +138,34 @@ ZTEST(sntp_client, test_no_answer_times_out)
     SntpTime time;
 
     zassert_equal(SntpClient(Server).Query(time, Patience), ReturnCode::Timeout);
+}
+
+ZTEST(sntp_client, test_an_answer_to_another_question_is_passed_over)
+{
+    SntpTime time;
+
+    zassert_equal(Query(time, Midnight, SntpPacket::Length, nullptr, Other::First), ReturnCode::Success);
+    zassert_equal(time.Time.ToUnixTimeSeconds(), MidnightSeconds);
+}
+
+ZTEST(sntp_client, test_only_an_answer_to_another_question)
+{
+    SntpTime time;
+
+    zassert_equal(Query(time, Midnight, SntpPacket::Length, nullptr, Other::Only), ReturnCode::InvalidData);
+}
+
+ZTEST(sntp_client, test_a_query_doesnt_wait_long_for_buffers)
+{
+    // The stack's own wait for one at each try.
+    constexpr TimeSpan Try = TimeSpan::FromSeconds(1);
+
+    SntpTime time;
+    BufferShortage shortage;
+
+    auto start = Clock::GetUptime();
+    zassert_equal(SntpClient(Server).Query(time, Patience), ReturnCode::Timeout);
+
+    auto waited = Clock::GetUptime() - start;
+    zassert_true(waited <= Patience + Try, "waited %d ms", static_cast<int>(waited.ToMilliseconds()));
 }

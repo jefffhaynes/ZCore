@@ -20,6 +20,12 @@ public:
 
         _read += read;
 
+        // An error, or CopyTo would take it for the end of what was promised.
+        if(read == 0 && !readBlock.IsEmpty() && _stream.IsEndOfStream())
+        {
+            return _stream.GetEndOfStreamError();
+        }
+
         return ReturnCode::Success;
     }
 
@@ -38,6 +44,11 @@ public:
     constexpr ReturnCode GetEndOfStreamError() override
     {
         return GetAvailable() == 0 ? InputStream::GetEndOfStreamError() : _stream.GetEndOfStreamError();
+    }
+
+    ReturnCode WaitForData(TimeSpan timeout) const override
+    {
+        return _stream.WaitForData(timeout);
     }
 
 private:

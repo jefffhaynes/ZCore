@@ -68,7 +68,8 @@ public:
             tag);
     }
 
-    // InvalidData if the tag doesn't match. What was decrypted by then is unauthenticated, so `plaintext` is zeroed.
+    // InvalidData if the tag doesn't match, or IoError from a driver that doesn't tell it from a fault, as Mbed TLS's
+    // from Zephyr 4.5. What was decrypted by then is unauthenticated, so `plaintext` is zeroed.
     ReturnCode Open(Nonce nonce, Span<const uint8_t> associatedData, Span<const uint8_t> ciphertext,
         Span<const uint8_t> tag, Span<uint8_t> plaintext) const
     {

@@ -38,6 +38,11 @@ public:
         return _tcp.Write(frame);
     }
 
+    ReturnCode Read(Span<uint8_t> data)
+    {
+        return _tcp.Read(data, Patience);
+    }
+
     ReturnCode Receive(WebSocketFrame::Header& header, Span<uint8_t> payload)
     {
         Array<uint8_t, WebSocketFrame::MaxHeaderLength> bytes;

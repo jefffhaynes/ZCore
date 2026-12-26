@@ -24,12 +24,12 @@ class FileSystem
 {
 public:
 #if defined(ZCORE_HAS_DEFAULT_FILE_SYSTEM)
-    // Formats the partition if it holds no file system.
+    // As LittleFileSystem::Mount: a new partition gives NotFound, and needs Format first.
     template<uint8_t PartitionId = DT_FIXED_PARTITION_ID(ZCORE_FILE_PARTITION)>
     static ReturnCode Mount()
     {
-        static_assert(PartitionId != ZCORE_SETTINGS_PARTITION_ID, "Mounting would erase the settings, which are in "
-            "the same partition. Choose another for the files with zcore,file-partition in the devicetree's chosen node.");
+        static_assert(PartitionId != ZCORE_SETTINGS_PARTITION_ID, "The settings are in the same partition. Choose "
+            "another for the files with zcore,file-partition in the devicetree's chosen node.");
 
         return _default<PartitionId>.Mount();
     }
@@ -38,6 +38,13 @@ public:
     static ReturnCode Unmount()
     {
         return _default<PartitionId>.Unmount();
+    }
+
+    // Erases every file in the partition.
+    template<uint8_t PartitionId = DT_FIXED_PARTITION_ID(ZCORE_FILE_PARTITION)>
+    static ReturnCode Format()
+    {
+        return _default<PartitionId>.Format();
     }
 #else
     template<bool HasDefault = false>
@@ -54,6 +61,14 @@ public:
     static ReturnCode Unmount()
     {
         static_assert(HasDefault, "There's no default file system to unmount.");
+
+        return ReturnCode::NotSupported;
+    }
+
+    template<bool HasDefault = false>
+    static ReturnCode Format()
+    {
+        static_assert(HasDefault, "There's no default file system to format.");
 
         return ReturnCode::NotSupported;
     }

@@ -22,6 +22,9 @@
 template<uint8_t PartitionId>
 class LittleFileSystem : public FileSystemBase
 {
+    static_assert(PartitionId != ZCORE_SETTINGS_PARTITION_ID,
+        "Formatting would erase the settings, which are in the same partition. Use another for the files.");
+
 public:
     constexpr explicit LittleFileSystem(StringLiteral mountPoint) : FileSystemBase(FS_LITTLEFS, mountPoint)
     {
@@ -35,12 +38,10 @@ public:
         }
     }
 
-    // Formats the partition if it holds no file system.
+    // Never formats. NotFound if the partition holds no file system, as when it's new, or one too damaged to find.
+    // InvalidArgument if it holds one of another size, whose files are still there.
     ReturnCode Mount()
     {
-        static_assert(PartitionId != ZCORE_SETTINGS_PARTITION_ID,
-            "Mounting would erase the settings, which are in the same partition. Use another for the files.");
-
         if(_isPartitionMounted)
         {
             return ReturnCode::Busy;
@@ -49,8 +50,8 @@ public:
         // Zephyr's littlefs takes the partition's id in the place of a pointer.
         auto* storage = reinterpret_cast<void*>(static_cast<uintptr_t>(PartitionId));
 
-        auto err = FileSystemBase::Mount(&GetData(), storage, 0);
-        auto rc = ErrorConverter::Convert(err);
+        auto err = FileSystemBase::Mount(&GetData(), storage, FS_MOUNT_FLAG_NO_FORMAT);
+        auto rc = err == -EFAULT ? ReturnCode::NotFound : ErrorConverter::Convert(err);
         CHECK_RETURN_CODE(rc);
 
         _isPartitionMounted = true;
@@ -69,6 +70,28 @@ public:
 
         return ReturnCode::Success;
     }
+
+#if defined(CONFIG_FILE_SYSTEM_MKFS)
+    // Erases every file in the partition.
+    ReturnCode Format()
+    {
+        if(_isPartitionMounted)
+        {
+            return ReturnCode::InvalidState;
+        }
+
+        auto err = fs_mkfs(FS_LITTLEFS, PartitionId, &GetData(), 0);
+        return ErrorConverter::Convert(err);
+    }
+#else
+    template<bool CanFormat = false>
+    ReturnCode Format()
+    {
+        static_assert(CanFormat, "Formatting needs CONFIG_FILE_SYSTEM_MKFS.");
+
+        return ReturnCode::NotSupported;
+    }
+#endif
 
 private:
     // Zephyr refuses a second mount once, but then forgets that the partition is in use, and takes the next.

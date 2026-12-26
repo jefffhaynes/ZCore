@@ -1,6 +1,7 @@
 #include <zephyr/net/net_mgmt.h>
 #include <zephyr/net/net_stats.h>
 #include <zephyr/ztest.h>
+#include "Cable.h"
 #include "Clock.h"
 #include "Peer.h"
 #include "TcpListener.h"
@@ -101,6 +102,32 @@ ZTEST(tls, test_an_empty_name_is_left_unchecked)
 {
     zassert_equal(Connect(TlsOptions(TrustedTag, String())), ReturnCode::Success);
     zassert_not_equal(Connect(TlsOptions(OtherTag, String())), ReturnCode::Success, "its authority isn't trusted");
+}
+
+ZTEST(tls, test_a_listener_outlasts_pulled_cables)
+{
+    TcpListener listener(Port, TlsOptions(ServerTag, String()));
+    zassert_equal(listener.Start(), ReturnCode::Success);
+
+    for(uint32_t pull = 0; pull < 2; pull++)
+    {
+        Cable::PullOut();
+        Cable::PutIn();
+
+        TcpClient nobody;
+        zassert_equal(listener.Accept(nobody, TimeSpan::Zero()), ReturnCode::Timeout);
+    }
+
+    zassert_equal(Connect(listener, TlsOptions(TrustedTag, Name)), ReturnCode::Success);
+}
+
+ZTEST(tls, test_a_client_that_fails_the_handshake_isnt_the_last)
+{
+    TcpListener listener(Port, TlsOptions(ServerTag, String()));
+    zassert_equal(listener.Start(), ReturnCode::Success);
+
+    zassert_not_equal(Connect(listener, TlsOptions(OtherTag, Name)), ReturnCode::Success, "its authority isn't trusted");
+    zassert_equal(Connect(listener, TlsOptions(TrustedTag, Name)), ReturnCode::Success);
 }
 
 #if defined(ZSOCK_TLS_HANDSHAKE_ON_ACCEPT)
