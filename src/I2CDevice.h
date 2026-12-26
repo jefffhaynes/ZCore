@@ -14,8 +14,14 @@ public:
     {
     }
 
+    // Without `stop`, NotSupported unless CONFIG_I2C_ALLOW_NO_STOP_TRANSACTIONS is on: Zephyr would add one.
     ReturnCode Read(Span<uint8_t> buffer, bool stop = true) const
     {
+        if(!stop && !CanOmitStop)
+        {
+            return ReturnCode::NotSupported;
+        }
+
         struct i2c_msg msg;
 
         msg.buf = buffer.GetData();
@@ -33,6 +39,11 @@ public:
 
     ReturnCode Write(Span<const uint8_t> buffer, bool stop = true) const
     {
+        if(!stop && !CanOmitStop)
+        {
+            return ReturnCode::NotSupported;
+        }
+
         struct i2c_msg msg;
 
         msg.buf = const_cast<uint8_t*>(buffer.GetData());
@@ -98,5 +109,7 @@ public:
 
 private:
     static const uint32_t BufferSize = 32;
+    static constexpr bool CanOmitStop = IS_ENABLED(CONFIG_I2C_ALLOW_NO_STOP_TRANSACTIONS);
+
     uint8_t _address;
 };

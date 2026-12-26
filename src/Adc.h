@@ -41,6 +41,7 @@ public:
         return ReturnCode::Success;
     }
 
+    // At 16 bits, a sample that isn't differential is a uint16_t, so cast it to one.
     ReturnCode Sample(int16_t& sample) override
     {
         auto rc = Initialize();
@@ -66,7 +67,7 @@ public:
         auto rc = Sample(sample);
         CHECK_RETURN_CODE(rc);
 
-        int32_t mv = sample;
+        int32_t mv = IsUnsigned() ? static_cast<uint16_t>(sample) : sample;
         auto err = adc_raw_to_millivolts_dt(&_adc, &mv);
         rc = ErrorConverter::Convert(err);
         CHECK_RETURN_CODE(rc);
@@ -101,6 +102,12 @@ private:
     bool _initialized = false;
     const adc_dt_spec _adc;
     Voltage _max;
+
+    // Below 16 bits, a single-ended channel can still read a little below zero, as nRF's do.
+    constexpr bool IsUnsigned() const
+    {
+        return _adc.resolution >= 16 && !_adc.channel_cfg.differential;
+    }
 
     ReturnCode GetMax(Voltage& max)
     {

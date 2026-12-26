@@ -89,7 +89,9 @@ public:
         descriptor.width = pixels.GetWidth();
         descriptor.height = pixels.GetHeight();
         descriptor.pitch = pixels.GetStride();
-        descriptor.buf_size = ((pixels.GetHeight() - 1) * pixels.GetStride() + pixels.GetWidth()) * sizeof(TPixel);
+
+        // Zephyr's drivers want the last row's full pitch counted, though they don't read past its pixels.
+        descriptor.buf_size = pixels.GetHeight() * pixels.GetStride() * sizeof(TPixel);
 
         auto err = display_write(GetDevice(), x, y, &descriptor, pixels.GetData());
         return ErrorConverter::Convert(err);
