@@ -17,6 +17,14 @@ Zephyr has a driver for, and can be tested on native_sim.
 
 Some older code here reaches past Zephyr; don't take it as the pattern.
 
+## Take options from Kconfig
+
+ZCore is a Zephyr module: `zephyr/` has its options and puts its headers on an app's include
+path. Some apps name its folders themselves instead, so both have to work.
+
+- Put an option in `zephyr/Kconfig`, and give the code a default for when it isn't defined.
+- Tests use the module, except for `tests/Headers`, which uses the folders.
+
 ## Don't strip what looks unused
 
 ZCore is a supporting library, and projects you can't see use it. Don't remove functionality

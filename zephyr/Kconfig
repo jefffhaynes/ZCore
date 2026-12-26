@@ -1,0 +1,30 @@
+# Zephyr reads its modules' options before its own, so this comes ahead of its default of C++11.
+choice STD_CPP
+	default STD_CPP20 if ZCORE
+endchoice
+
+menuconfig ZCORE
+	bool "ZCore"
+	select CPP
+	select REQUIRES_FULL_LIBCPP
+	help
+	  A C++20 layer over Zephyr's APIs. Puts its headers on the app's include path.
+
+if ZCORE
+
+config APP_LINK_WITH_ZCORE
+	def_bool y
+
+config ZCORE_DEBUG_SILENT
+	bool "Turn off Debug's output"
+	help
+	  Every write by the Debug class does nothing, and is left out of the image. RTT itself still works.
+
+config ZCORE_EVENT_SUBSCRIBERS
+	int "Most subscribers one event can have"
+	default 4
+	range 1 255
+	help
+	  Every EventHandler has room for this many, used or not, at two pointers each.
+
+endif # ZCORE
