@@ -17,6 +17,9 @@ ZEPHYR=https://github.com/zephyrproject-rtos/zephyr
 NCS=https://github.com/nrfconnect/sdk-nrf
 MODULES="cmsis cmsis_6 fatfs littlefs mbedtls segger"
 
+# West would take the workspace that this names over the one it's run in.
+unset ZEPHYR_BASE
+
 # Sets what the build of one chip takes.
 select_chip() {
     case $1 in
@@ -45,9 +48,6 @@ select_chip() {
 }
 
 fetch_sources() {
-    [ -f "$work/fetched" ] && return
-
-    echo "Fetching $sdk $version"
     mkdir -p "$work/manifest"
 
     # All of the modules would be several times the size.
@@ -62,18 +62,23 @@ manifest:
         name-allowlist: [${modules// /, }]
 EOF
 
-    pip3 install -q --upgrade --target "$work/py" west
-    export PYTHONPATH=$work/py
-    [ -d "$work/.west" ] || "$work/py/bin/west" init -l "$work/manifest" > "$work/west.log" 2>&1
+    cmp -s "$work/manifest/west.yml" "$work/fetched.yml" && return
+    echo "Fetching $sdk $version"
 
-    if ! (cd "$work" && py/bin/west update --narrow -o=--depth=1) >> "$work/west.log" 2>&1; then
+    pip3 install -q --upgrade --target "$work/py" west
+
+    if ! (
+        cd "$work"
+        export PYTHONPATH=$work/py PATH=$work/py/bin:$PATH
+        { [ -d .west ] || west init -l manifest; } && west update --narrow -o=--depth=1
+    ) > "$work/west.log" 2>&1; then
         tail -20 "$work/west.log"
         echo "Couldn't fetch $sdk $version" >&2
         exit 1
     fi
 
     pip3 install -q --upgrade --target "$work/py" "cmake>=3.20,<4" ninja -r "$work/zephyr/scripts/requirements-base.txt"
-    touch "$work/fetched"
+    cp "$work/manifest/west.yml" "$work/fetched.yml"
 }
 
 # The compiler that this Zephyr asks for.
@@ -119,16 +124,16 @@ for chip in "${chips[@]}"; do
     rm -rf "$build"
     mkdir -p "$ROOT/build"
 
-    export PYTHONPATH=$work/py ZEPHYR_BASE=$work/zephyr
-    export ZEPHYR_TOOLCHAIN_VARIANT=zephyr ZEPHYR_SDK_INSTALL_DIR=$toolchain
+    environment=(PYTHONPATH="$work/py" PATH="$work/py/bin:$PATH" ZEPHYR_BASE="$work/zephyr"
+        ZEPHYR_TOOLCHAIN_VARIANT=zephyr ZEPHYR_SDK_INSTALL_DIR="$toolchain")
 
-    if ! PATH=$work/py/bin:$PATH cmake -GNinja -S "$REPO/tests/Headers" -B "$build" -DBOARD="$board" \
+    if ! env "${environment[@]}" cmake -GNinja -S "$REPO/tests/Headers" -B "$build" -DBOARD="$board" \
             -DUSER_CACHE_DIR="$work/cache" > "$build.configure.log" 2>&1; then
         tail -40 "$build.configure.log"; failed+=("$chip"); continue
     fi
 
     # Only the headers, not Zephyr, and all of them even if some fail.
-    if ! PATH=$work/py/bin:$PATH ninja -C "$build" -k0 app > "$build.build.log" 2>&1; then
+    if ! env "${environment[@]}" ninja -C "$build" -k0 app > "$build.build.log" 2>&1; then
         # The first error in each header.
         errors=$(awk '/^FAILED:/ { first = 1 } first && /error:/ { if (!seen[$0]++) print; first = 0 }' "$build.build.log")
         echo "${errors:-$(tail -40 "$build.build.log")}" | sed "s|$REPO/tests/Headers/../../||"
