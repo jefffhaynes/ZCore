@@ -47,8 +47,14 @@ jobs:
           path: ${{ env.ZCORE_NATIVE_DIR }}
           key: native-${{ matrix.zephyr }}-${{ hashFiles('tests/run-native.sh') }}
 
+      # Again if it takes too long: now and then a download from GitHub never ends.
       - name: Fetch Zephyr
-        run: tests/run-native.sh --fetch
+        run: |
+          for attempt in 1 2 3; do
+            timeout 3m tests/run-native.sh --fetch && exit
+            rm -rf "$ZCORE_NATIVE_DIR"
+          done
+          exit 1
 
       # Before the tests, so that it's kept even if they fail.
       - name: Cache Zephyr
@@ -86,7 +92,11 @@ jobs:
           key: headers-${{ matrix.chip }}-${{ hashFiles('tests/build-headers.sh') }}
 
       - name: Fetch Zephyr
-        run: tests/build-headers.sh --fetch ${{ matrix.chip }}
+        run: |
+          for attempt in 1 2 3; do
+            timeout 3m tests/build-headers.sh --fetch ${{ matrix.chip }} && exit
+          done
+          exit 1
 
       - name: Cache Zephyr
         if: steps.cache.outputs.cache-hit != 'true'

@@ -48,29 +48,30 @@ select_chip() {
 }
 
 fetch_sources() {
-    mkdir -p "$work/manifest"
-
     # All of the modules would be several times the size.
-    cat > "$work/manifest/west.yml" <<EOF
-manifest:
+    local manifest="manifest:
   projects:
     - name: $(basename "$sdk")
       url: $sdk
       revision: $version
       path: $folder
       import:
-        name-allowlist: [${modules// /, }]
-EOF
+        name-allowlist: [${modules// /, }]"
 
-    cmp -s "$work/manifest/west.yml" "$work/fetched.yml" && return
+    [ -f "$work/fetched.yml" ] && [ "$(cat "$work/fetched.yml")" = "$manifest" ] && return
     echo "Fetching $sdk $version"
+
+    # West can't pick up a checkout that was cut off.
+    rm -rf "$work"
+    mkdir -p "$work/manifest"
+    echo "$manifest" > "$work/manifest/west.yml"
 
     pip3 install -q --upgrade --target "$work/py" west
 
     if ! (
         cd "$work"
         export PYTHONPATH=$work/py PATH=$work/py/bin:$PATH
-        { [ -d .west ] || west init -l manifest; } && west update --narrow -o=--depth=1
+        west init -l manifest && west update --narrow -o=--depth=1
     ) > "$work/west.log" 2>&1; then
         tail -20 "$work/west.log"
         echo "Couldn't fetch $sdk $version" >&2
@@ -90,6 +91,7 @@ fetch_toolchain() {
     [ -f "$toolchain/fetched" ] && return
 
     echo "Fetching $name"
+    rm -rf "$toolchain"
     curl -fsSL --retry 3 "https://github.com/zephyrproject-rtos/sdk-ng/releases/download/v${name#zephyr-sdk-}/${name}_linux-$(uname -m)_minimal.tar.xz" \
         | tar xJ -C "$ROOT"
 
