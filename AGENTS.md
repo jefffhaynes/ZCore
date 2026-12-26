@@ -17,6 +17,12 @@ Zephyr has a driver for, and can be tested on native_sim.
 
 Some older code here reaches past Zephyr; don't take it as the pattern.
 
+## Don't strip what looks unused
+
+ZCore is a supporting library, and projects you can't see use it. Don't remove functionality
+because you can't trace it to one. Fixing bugs and improving interfaces is welcome, even where
+callers have to change.
+
 ## Favor safe memory operations
 
 Changes here should heavily favor operations that are checked, or that can't go out of

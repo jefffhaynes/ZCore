@@ -1,0 +1,91 @@
+#pragma once
+
+#if !defined(CONFIG_HAS_NRFX)
+#error "Oscillator.h exposes an nRF TIMER event for (D)PPI; this SoC has no equivalent"
+#endif
+
+#include "EventHandler.h"
+#include "ErrorConverter.h"
+#include "Clock.h"
+#include "Work.h"
+#include "EventAddress.h"
+#include "TimeSpan.h"
+#include <nrfx_timer.h>
+
+
+
+class Oscillator
+{
+public:
+    Oscillator(nrfx_timer_t timer) : _timer(timer)
+    {
+    }
+
+    ReturnCode Start(TimeSpan period)
+    {
+        auto rc = Initialize();
+        CHECK_RETURN_CODE(rc);
+
+        if (nrfx_timer_is_enabled(&_timer))
+        {
+            nrfx_timer_disable(&_timer);
+        }
+
+        auto ticks = nrfx_timer_us_to_ticks(&_timer, period.ToMicroseconds());
+
+        nrfx_timer_extended_compare(&_timer, NRF_TIMER_CC_CHANNEL0, ticks, 
+            NRF_TIMER_SHORT_COMPARE0_CLEAR_MASK, false);
+
+        nrfx_timer_enable(&_timer);
+
+        return ReturnCode::Success;
+    }
+
+    ReturnCode Stop()
+    {
+        nrfx_timer_disable(&_timer);
+
+        return ReturnCode::Success;
+    }
+
+    EventAddress GetTickEventAddress()
+    {
+        auto addressValue = nrfx_timer_compare_event_address_get(&_timer, NRF_TIMER_CC_CHANNEL0);
+        return EventAddress(addressValue);
+    }
+    
+
+private:
+    nrfx_timer_t _timer;
+    bool _initialized = false;
+
+    ReturnCode Initialize()
+    {
+        if (_initialized)
+        {
+            return ReturnCode::Success;
+        }
+
+        auto rc = Clock::EnableExternalOscillator();
+        CHECK_RETURN_CODE(rc);
+
+        nrfx_timer_config_t config = 
+        {
+            .frequency = NRF_TIMER_BASE_FREQUENCY_GET(_timer.p_reg),
+            .mode = NRF_TIMER_MODE_TIMER,
+            .bit_width = NRF_TIMER_BIT_WIDTH_32,
+            .interrupt_priority = NRFX_TIMER_DEFAULT_CONFIG_IRQ_PRIORITY,
+            .p_context = this
+        };
+
+        auto err = nrfx_timer_init(&_timer, &config, nullptr);
+        rc = ErrorConverter::Convert(err);
+        CHECK_RETURN_CODE(rc);
+
+        nrfx_timer_clear(&_timer);
+
+        _initialized = true;
+
+        return ReturnCode::Success;
+    }
+};

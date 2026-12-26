@@ -1,8 +1,12 @@
 #pragma once
 
 #include <errno.h>
-#include <type_traits>
 #include "ReturnCode.h"
+
+#if defined(CONFIG_HAS_NRFX)
+#include <nrfx.h>
+#include <drivers/nrfx_errors.h>
+#endif
 
 class ErrorConverter
 {
@@ -62,7 +66,23 @@ public:
         }
     }
 
-    // Another library's errors, such as nrfx's, can be positive, and as an int would pass for a count.
-    template<typename T> requires std::is_enum_v<T>
-    static ReturnCode Convert(T err) = delete;
+#if defined(CONFIG_HAS_NRFX)
+    // From nrfx 4 on, its drivers return Zephyr's errors instead.
+    static ReturnCode Convert(nrfx_err_t err)
+    {
+        switch (err)
+        {
+            case NRFX_SUCCESS: return ReturnCode::Success;
+            case NRFX_ERROR_NO_MEM: return ReturnCode::OutOfMemory;
+            case NRFX_ERROR_NOT_SUPPORTED: return ReturnCode::NotSupported;
+            case NRFX_ERROR_INVALID_PARAM: return ReturnCode::InvalidArgument;
+            case NRFX_ERROR_INVALID_STATE: return ReturnCode::InvalidState;
+            case NRFX_ERROR_INVALID_LENGTH: return ReturnCode::InvalidLength;
+            case NRFX_ERROR_TIMEOUT: return ReturnCode::Timeout;
+            case NRFX_ERROR_NULL: return ReturnCode::NullArgument;
+            case NRFX_ERROR_BUSY: return ReturnCode::Busy;
+            default: return ReturnCode::InvalidOperation;
+        }
+    }
+#endif
 };

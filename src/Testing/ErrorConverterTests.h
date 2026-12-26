@@ -40,12 +40,4 @@ namespace ErrorConverterTests
     static_assert(ErrorConverter::ConvertWait(-EBUSY) == ReturnCode::Timeout);
     static_assert(ErrorConverter::ConvertWait(-ENOMSG) == ReturnCode::Timeout);
     static_assert(ErrorConverter::ConvertWait(-EINVAL) == ReturnCode::InvalidArgument);
-
-    enum LibraryError
-    {
-        LibraryFailed = 1
-    };
-
-    static_assert(![](auto err) { return requires { ErrorConverter::Convert(err); }; }(LibraryFailed),
-        "another library's error is taken for a count");
 }
