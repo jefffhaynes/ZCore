@@ -10,6 +10,9 @@ public:
     {
     }
 
+    Deleter(const Deleter&) = delete;
+    Deleter& operator=(const Deleter&) = delete;
+
     ~Deleter()
     {
         free(_p);

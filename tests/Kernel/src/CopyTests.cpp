@@ -2,6 +2,7 @@
 #include "ReturnCode.h"
 #include "Button.h"
 #include "CriticalSection.h"
+#include "Deleter.h"
 #include "Event.h"
 #include "Gpio.h"
 #include "GpioInterrupt.h"
@@ -37,6 +38,7 @@ namespace
     static_assert(StaysInPlace<CriticalSection>);
     static_assert(StaysInPlace<InterruptLock>);
     static_assert(StaysInPlace<Lock>);
+    static_assert(StaysInPlace<Deleter<int>>);
 
     static_assert(StaysInPlace<Button>);
     static_assert(StaysInPlace<GpioInterrupt>);

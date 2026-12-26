@@ -1,6 +1,10 @@
 source "Kconfig.zephyr"
 
-# Zephyr 4.3 has no such option, and would refuse it in prj.conf.
+# Not every Zephyr has these, and one without would refuse them in prj.conf.
 config MBEDTLS_X509_CRT_PARSE_C
+	bool
+	default y
+
+config MBEDTLS_SSL_PROTO_TLS1_2
 	bool
 	default y

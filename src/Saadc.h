@@ -17,7 +17,8 @@
 // #pragma GCC optimize ("O0")
 
 
-// TODO template for different channel counts (BREAKS CALLBACK FOR SOME REASON)
+// TODO template for different channel counts. IRQ_CONNECT has to stay out of the template: before GCC 14 the interrupt
+// it connects there is never handled.
 class Saadc
 {
 public:
@@ -41,10 +42,18 @@ public:
 
         nrfx_saadc_channel_t channels[ChannelCount] = 
         {
+#if NRFX_RELEASE_VER_MAJOR >= 4
+            // Its macro casts, so the register's values below would pass too, each for the next input up.
+            NRFX_SAADC_DEFAULT_CHANNEL_SE(NRFX_ANALOG_EXTERNAL_AIN0, 0),
+            NRFX_SAADC_DEFAULT_CHANNEL_SE(NRFX_ANALOG_EXTERNAL_AIN1, 1),
+            NRFX_SAADC_DEFAULT_CHANNEL_SE(NRFX_ANALOG_EXTERNAL_AIN2, 2),
+            NRFX_SAADC_DEFAULT_CHANNEL_SE(NRFX_ANALOG_EXTERNAL_AIN3, 3),
+#else
             NRFX_SAADC_DEFAULT_CHANNEL_SE(NRF_SAADC_INPUT_AIN0, 0),
             NRFX_SAADC_DEFAULT_CHANNEL_SE(NRF_SAADC_INPUT_AIN1, 1),
             NRFX_SAADC_DEFAULT_CHANNEL_SE(NRF_SAADC_INPUT_AIN2, 2),
             NRFX_SAADC_DEFAULT_CHANNEL_SE(NRF_SAADC_INPUT_AIN3, 3),
+#endif
         };
 
         for (uint32_t i = 0; i < ChannelCount; i++)
@@ -112,6 +121,11 @@ private:
     static bool _initialized;
     static PingPongBuffer<int16_t, SampleCount> _buffer;
 
+    static float ToRatio(int16_t sample)
+    {
+        return static_cast<float>(sample) / nrf_saadc_value_max_get(Resolution);
+    }
+
     static ReturnCode SetActiveBuffer()
     {
         auto buffer = _buffer.GetActive();
@@ -136,15 +150,11 @@ private:
 
             case NRFX_SAADC_EVT_DONE:
             {
-                const float max = nrf_saadc_value_max_get(Resolution);
-                const float scale = 1.0f / max;
+                Span<const int16_t> samples(static_cast<const int16_t*>(p_event->data.done.p_buffer),
+                    p_event->data.done.size);
 
                 Array<float, ChannelCount> channels;
-                for (uint32_t i = 0; i < ChannelCount; i++)
-                {
-                    auto value = NRFX_SAADC_SAMPLE_GET(Resolution, p_event->data.done.p_buffer, i);
-                    channels[i] = value * scale;
-                }
+                (void) samples.CopyTo(channels.AsSpan(), ToRatio);
 
                 (void) Sample.Invoke(channels.AsFixedSpan());
             }

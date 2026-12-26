@@ -1,9 +1,11 @@
 #include <atomic>
 #include <zephyr/net/loopback.h>
+#include <zephyr/version.h>
 #include <zephyr/ztest.h>
 #include "BufferShortage.h"
 #include "Clock.h"
 #include "Crc.h"
+#include "NetworkInterface.h"
 #include "Peer.h"
 #include "Streams/BoundedInputStream.h"
 #include "Streams/CrcInputStream.h"
@@ -165,6 +167,61 @@ ZTEST(tcp_client, test_a_quiet_peer_times_out)
     zassert_equal(client.WaitForData(Delay), ReturnCode::Timeout);
     zassert_equal(client.Read(received.Take(1), Delay), ReturnCode::Timeout);
     zassert_false(client.IsEndOfStream());
+}
+
+ZTEST(tcp_client, test_a_closed_client_says_so)
+{
+    TcpClient client;
+    IPEndPoint endPoint;
+
+    zassert_equal(client.GetLocalEndPoint(endPoint), ReturnCode::InvalidState);
+    zassert_equal(client.GetRemoteEndPoint(endPoint), ReturnCode::InvalidState);
+    zassert_equal(client.SetNoDelay(true), ReturnCode::InvalidState);
+}
+
+ZTEST(tcp_client, test_a_refused_connection_is_disconnected)
+{
+    TcpClient client;
+
+    zassert_equal(client.Connect(Server), ReturnCode::Disconnected);
+    zassert_false(client.IsOpen());
+}
+
+ZTEST(tcp_client, test_a_port_in_use_is_busy)
+{
+    TcpListener first(Port);
+    TcpListener second(Port);
+
+    zassert_equal(first.Start(), ReturnCode::Success);
+    zassert_equal(second.Start(), ReturnCode::Busy);
+}
+
+ZTEST(tcp_client, test_a_lost_interface_ends_the_connection)
+{
+    // Before Zephyr 4.3, a connection outlasts its interface.
+    if(ZEPHYR_VERSION_CODE < ZEPHYR_VERSION(4, 3, 0))
+    {
+        ztest_test_skip();
+    }
+
+    TcpListener listener(Port);
+    zassert_equal(listener.Start(), ReturnCode::Success);
+
+    TcpClient client;
+    TcpClient connection;
+    zassert_equal(client.Connect(Server), ReturnCode::Success);
+    zassert_equal(listener.Accept(connection, Patience), ReturnCode::Success);
+
+    // Zephyr 4.3 crashes the second time an interface goes while the same listener is open.
+    zassert_equal(listener.Close(), ReturnCode::Success);
+
+    auto interface = NetworkInterface::GetDefault().GetInterface();
+    zassert_ok(net_if_down(interface));
+
+    auto rc = client.Read(received.Take(1), Patience);
+    zassert_ok(net_if_up(interface));
+
+    zassert_equal(rc, ReturnCode::Disconnected);
 }
 
 ZTEST(tcp_client, test_a_write_waits_for_buffers)

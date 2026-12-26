@@ -62,6 +62,11 @@ public:
 
     ReturnCode GetRemoteEndPoint(IPEndPoint& endPoint) const
     {
+        if(!IsOpen())
+        {
+            return ReturnCode::InvalidState;
+        }
+
         struct sockaddr_in address = {};
         socklen_t length = sizeof(address);
 
@@ -78,6 +83,11 @@ public:
     // With delay, the stack holds a short write back until everything before it is acknowledged.
     ReturnCode SetNoDelay(bool noDelay)
     {
+        if(!IsOpen())
+        {
+            return ReturnCode::InvalidState;
+        }
+
         int value = noDelay ? 1 : 0;
         auto err = zsock_setsockopt(GetDescriptor(), IPPROTO_TCP, TCP_NODELAY, &value, sizeof(value));
 
@@ -275,7 +285,6 @@ private:
             // The stack giving up on a peer that no longer answers. Timeout would invite another try.
             case ETIMEDOUT:
             // TLS ending the connection, over what the peer sent or for want of memory.
-            case ECONNABORTED:
             case EIO: return ReturnCode::Disconnected;
             default: return GetLastError();
         }

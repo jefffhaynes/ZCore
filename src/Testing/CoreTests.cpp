@@ -25,6 +25,7 @@
 #include "StringTests.h"
 #include "StringFormatterTests.h"
 #include "TimeSpanTests.h"
+#include "TimerTicksTests.h"
 #include "DateTimeTests.h"
 #include "NullableTests.h"
 #include "QueueTests.h"

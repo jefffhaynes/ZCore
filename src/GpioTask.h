@@ -11,7 +11,14 @@
 class GpioTask
 {
 public:
-    GpioTask(nrfx_gpiote_t gpiote, uint32_t pin) : _gpiote(gpiote), _pin(pin)
+#if NRFX_RELEASE_VER_MAJOR >= 4
+    // Holds the driver's state, so it has to be the one Zephyr's GPIO driver uses.
+    using Instance = nrfx_gpiote_t&;
+#else
+    using Instance = nrfx_gpiote_t;
+#endif
+
+    GpioTask(Instance gpiote, uint32_t pin) : _gpiote(gpiote), _pin(pin)
     {
     }
 
@@ -70,7 +77,7 @@ public:
     }
 
 private:
-    nrfx_gpiote_t _gpiote;
+    Instance _gpiote;
     uint32_t _pin;
     bool _initialized = false;
 };

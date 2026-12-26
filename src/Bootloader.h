@@ -1,6 +1,7 @@
 #pragma once
 
 #include <zephyr/dfu/mcuboot.h>
+#include <zephyr/sys/util.h>
 #include "ErrorConverter.h"
 #include "Debug.h"
 
