@@ -291,6 +291,8 @@ namespace
         (void) settings_save_one("app/gain", &value, sizeof(value));
     });
 
+    K_WORK_DEFINE(nothing, [](struct k_work*) {});
+
     void WaitForAutoSave()
     {
         Clock::Sleep(AutoSavePeriod);
@@ -453,6 +455,21 @@ ZTEST(settings, test_a_value_set_during_its_save_is_saved_next)
 
     zassert_equal(SettingsBase::FlushAll(), ReturnCode::Success);
     zassert_equal(Storage::Writes, 2);
+}
+
+ZTEST(settings, test_the_auto_save_doesnt_wait_with_nothing_to_save)
+{
+    Storage::WriteTime = AutoSavePeriod + TimeSpan::FromSeconds(1);
+    StartThread([](void*, void*, void*) { (void) gain.Set(1); });
+    WaitForAutoSave();
+
+    // Runs only if the auto-save, on the same work queue, isn't waiting for that save.
+    k_work_submit(&nothing);
+    Clock::Sleep(TimeSpan::FromMilliseconds(10));
+    zassert_false(k_work_is_pending(&nothing));
+
+    zassert_ok(k_thread_join(&thread, K_SECONDS(2)));
+    zassert_equal(gain.Get(), 1);
 }
 
 ZTEST(settings, test_a_reset_during_a_flush_takes_effect)

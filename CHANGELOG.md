@@ -2,6 +2,11 @@
 
 What an app would notice when it updates ZCore. Versions are git tags, such as `v0.1.0`.
 
+## Unreleased
+
+- The settings' auto-save no longer waits for another setting's save when it has nothing to save itself, so
+  a slow save doesn't hold up the system work queue.
+
 ## 0.3.0 (2026-12-26)
 
 - Everything is now in the namespace `ZCore`, so its names can't clash with an app's. Macros such as
