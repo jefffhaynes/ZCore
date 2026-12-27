@@ -2,7 +2,7 @@
 
 What an app would notice when it updates ZCore. Versions are git tags, such as `v0.1.0`.
 
-## Unreleased
+## 0.3.0 (2026-12-26)
 
 - Everything is now in the namespace `ZCore`, so its names can't clash with an app's. Macros such as
   `CHECK_RETURN_CODE` are used as before. Add `using namespace ZCore;` after the includes in each of the
@@ -86,7 +86,7 @@ What an app would notice when it updates ZCore. Versions are git tags, such as `
 - A class derived from `BluetoothLEValueCharacteristic` that overrides `Send` takes an `UpdateMode` in
   place of the `bool`.
 - A second `Start`, `Initialize` or `Gpio::Configure` returns `Success` and changes nothing. It used to be an
-  error for `Gpio`, `WorkQueue`, `UsbDevice`, `TcpListener`, `Button`, `ThreadWatchdog`, `EventGenerator` and
+  error for `Gpio`, `WorkQueue`, `TcpListener`, `Button`, `ThreadWatchdog`, `EventGenerator` and
   `DelayLine`. If its arguments aren't the same again, such as another direction, it gives `InvalidState`.
   `Timer` still starts over with the new period, and a `Thread` that's running still gives `InvalidState`.
 - `MessageQueue::Put` and `Get` without a timeout now wait forever, as `Mutex`, `Semaphore` and `Event` do. They
