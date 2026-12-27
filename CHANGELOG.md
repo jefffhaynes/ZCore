@@ -2,7 +2,7 @@
 
 What an app would notice when it updates ZCore. Versions are git tags, such as `v0.1.0`.
 
-## Unreleased
+## 0.3.1 (2026-12-26)
 
 - The settings' auto-save no longer waits for another setting's save when it has nothing to save itself, so
   a slow save doesn't hold up the system work queue.
