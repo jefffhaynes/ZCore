@@ -236,6 +236,12 @@ private:
     // a new value doesn't shorten it.
     ReturnCode AutoSave()
     {
+        // Before the lock, which another setting's save can hold for seconds while flash is erased.
+        if(!_dirty)
+        {
+            return ReturnCode::Success;
+        }
+
         Lock lock(_storageMutex);
 
         if(_backoffLeft > 0)
