@@ -414,6 +414,7 @@ and be given something else, such as a fake in a test.
 | `String`, `StringLiteral` | Text, in `CoreString.h` |
 | `StringFormatter`, `StringParser` | Format text, and read a number from it |
 | `Base64` | Encoding only |
+| `Utf8` | Whether text is valid UTF-8 |
 | `Debug` | Formatted, colored output over RTT or `printk` |
 | `Logging` | A log in a file, which can be printed after a restart. Needs `CONFIG_FILE_SYSTEM`, and `FileSystem::Mount` first |
 | `Profiler`, `Performance` | How long a scope took, and how busy the CPU is. `Performance` needs `CONFIG_SCHED_THREAD_USAGE_ALL` |

@@ -25,6 +25,7 @@
 #include "MessageQueueTests.h"
 #include "StringTests.h"
 #include "StringFormatterTests.h"
+#include "Utf8Tests.h"
 #include "TimeSpanTests.h"
 #include "TimerTicksTests.h"
 #include "DateTimeTests.h"

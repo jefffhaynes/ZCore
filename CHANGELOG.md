@@ -2,6 +2,10 @@
 
 What an app would notice when it updates ZCore. Versions are git tags, such as `v0.1.0`.
 
+## Unreleased
+
+- `Utf8::IsValid` says whether text, or bytes, are valid UTF-8.
+
 ## 0.3.1 (2026-12-26)
 
 - The settings' auto-save no longer waits for another setting's save when it has nothing to save itself, so
