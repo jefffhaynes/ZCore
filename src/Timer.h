@@ -65,7 +65,8 @@ public:
         return ReturnCode::Success;
     }
 
-    // InvalidState if its queue hasn't been started yet, which would drop its expiries.
+    // If it's running, starts it over with the new period. InvalidState if its queue hasn't been started yet, which would
+    // drop its expiries.
     ReturnCode Start(TimeSpan period, TimerMode mode = TimerMode::Single)
     {
         auto rc = Initialize();

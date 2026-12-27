@@ -202,6 +202,18 @@ the interrupt for now, but will run on the system work queue in a later version.
 
 `Button` and `PollingSensor` use the system work queue.
 
+### Starting and waiting
+
+A second `Start` or `Initialize` returns `Success` and changes nothing. Where it has arguments, that's only
+if they're the same again. Others give `InvalidState`, as does `Gpio::Configure` with another direction.
+There are two exceptions:
+
+- A `Timer` or an `Oscillator` that's running starts over with the new period.
+- A `Thread` that's running gives `InvalidState`, because each start is a run of its own.
+
+A wait with no timeout, such as `Mutex::Lock()` or `Event::Wait(flags)`, waits forever, except that a read from
+a stream waits for a second. Pass `TimeSpan::Zero()` not to wait at all.
+
 ### Lifetime
 
 The kernel or a driver keeps a pointer to an object that calls back, such as a `Timer` or a `Uart`,

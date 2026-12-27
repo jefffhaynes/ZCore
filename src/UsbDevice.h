@@ -77,10 +77,16 @@ public:
 
         if(_isStarted)
         {
+            return ReturnCode::Success;
+        }
+
+        // Zephyr still has what a start that failed gave it, so there's no trying again.
+        if(_hasTried)
+        {
             return ReturnCode::InvalidState;
         }
 
-        _isStarted = true;
+        _hasTried = true;
 
         Describe(_fullSpeed);
         Describe(_highSpeed);
@@ -106,7 +112,15 @@ public:
         CHECK_RETURN_CODE(rc);
 
         // A controller that notices the cable says so even if it was there first, and OnMessage does the rest.
-        return usbd_can_detect_vbus(&_context) ? ReturnCode::Success : ErrorConverter::Convert(usbd_enable(&_context));
+        if(!usbd_can_detect_vbus(&_context))
+        {
+            rc = ErrorConverter::Convert(usbd_enable(&_context));
+            CHECK_RETURN_CODE(rc);
+        }
+
+        _isStarted = true;
+
+        return ReturnCode::Success;
     }
 
 private:
@@ -129,6 +143,7 @@ private:
     static constexpr uint16_t English = sys_cpu_to_le16(0x0409);
 
     UsbDeviceOptions _options;
+    bool _hasTried = false;
     bool _isStarted = false;
     struct usbd_context _context = {};
     Descriptors _fullSpeed;

@@ -85,6 +85,13 @@ What an app would notice when it updates ZCore. Versions are git tags, such as `
   rename its three functions.
 - A class derived from `BluetoothLEValueCharacteristic` that overrides `Send` takes an `UpdateMode` in
   place of the `bool`.
+- A second `Start`, `Initialize` or `Gpio::Configure` returns `Success` and changes nothing. It used to be an
+  error for `Gpio`, `WorkQueue`, `UsbDevice`, `TcpListener`, `Button`, `ThreadWatchdog`, `EventGenerator` and
+  `DelayLine`. If its arguments aren't the same again, such as another direction, it gives `InvalidState`.
+  `Timer` still starts over with the new period, and a `Thread` that's running still gives `InvalidState`.
+- `MessageQueue::Put` and `Get` without a timeout now wait forever, as `Mutex`, `Semaphore` and `Event` do. They
+  used not to wait at all. The compiler can't tell you, so check each one: pass `TimeSpan::Zero()` where it
+  mustn't wait, as when polling, or in an interrupt.
 - `IGpio` has a virtual destructor. That adds about 500 bytes of flash to an app with nothing else that
   links `free`.
 

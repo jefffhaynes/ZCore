@@ -39,6 +39,21 @@ namespace
 
 ZTEST_SUITE(work, nullptr, StartQueue, nullptr, nullptr, nullptr);
 
+ZTEST(work, test_a_queue_that_is_started_again_carries_on)
+{
+    SlowWorker worker;
+    Work work(&queue);
+    zassert_equal(work.Worker.Subscribe<&SlowWorker::OnWork>(&worker), ReturnCode::Success);
+
+    zassert_equal(work.Run(), ReturnCode::Success);
+    Clock::Sleep(HalfRunTime);
+    zassert_equal(queue.Start(), ReturnCode::Success);
+
+    zassert_equal(work.Flush(), ReturnCode::Success);
+    zassert_equal(worker.Starts, 1);
+    zassert_equal(worker.Finishes, 1);
+}
+
 ZTEST(work, test_a_cancel_waits_for_a_run_that_has_started)
 {
     SlowWorker worker;

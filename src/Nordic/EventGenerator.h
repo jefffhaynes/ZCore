@@ -21,8 +21,18 @@ public:
 
     ReturnCode Initialize()
     {
+        if (_initialized)
+        {
+            return ReturnCode::Success;
+        }
+
         auto err = nrfx_egu_init(&_egu, NRFX_EGU_DEFAULT_CONFIG_IRQ_PRIORITY, nullptr, nullptr);
-        return ErrorConverter::Convert(err);
+        auto rc = ErrorConverter::Convert(err);
+        CHECK_RETURN_CODE(rc);
+
+        _initialized = true;
+
+        return ReturnCode::Success;
     }
 
     EventAddress GetEventAddress(nrf_egu_event_t event = NRF_EGU_EVENT_TRIGGERED0)
@@ -39,6 +49,9 @@ public:
     }
 
 private:
+    // One for all of them, as the hardware is.
+    static inline bool _initialized = false;
+
 #if NRFX_RELEASE_VER_MAJOR >= 4
     static inline nrfx_egu_t _egu = NRFX_EGU_INSTANCE(NRF_EGU0);
 #else

@@ -29,7 +29,8 @@ public:
     // Gives the channel's name, in an interrupt, just before the restart.
     static inline EventHandler<StringLiteral> Hung;
 
-    // `hardware` can be null, and can't be a Watchdog's as well.
+    // `hardware` can be null, and can't be a Watchdog's as well. Only once: InvalidState for other arguments than the
+    // first.
     static ReturnCode Start(const struct device* hardware = nullptr, RestartHandler restart = Restart)
     {
         if(restart == nullptr)
@@ -52,9 +53,11 @@ public:
         if(!atomic_cas(&_state, NotStarted, Starting) &&
             (hardware == nullptr || !atomic_cas(&_state, Refused, Starting)))
         {
-            return ReturnCode::InvalidState;
+            const auto isRepeat = atomic_get(&_state) == Started && hardware == _hardware && restart == _restart;
+            return isRepeat ? ReturnCode::Success : ReturnCode::InvalidState;
         }
 
+        _hardware = hardware;
         _restart = restart;
 
         auto err = task_wdt_init(hardware);
@@ -159,6 +162,7 @@ private:
     };
 
     static inline atomic_t _state = NotStarted;
+    static inline const struct device* _hardware = nullptr;
     static inline RestartHandler _restart = Restart;
 };
 

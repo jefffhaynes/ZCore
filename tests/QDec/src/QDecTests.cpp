@@ -21,6 +21,8 @@ namespace
 
         bool HasOverflowed = false;
 
+        uint32_t TriggersSet = 0;
+
         int Fetch()
         {
             if(FetchResult != 0)
@@ -52,6 +54,7 @@ namespace
         {
             _trigger = trigger;
             _handler = handler;
+            TriggersSet++;
         }
 
         bool HasHandler() const
@@ -69,6 +72,7 @@ namespace
         {
             FetchResult = 0;
             HasOverflowed = false;
+            TriggersSet = 0;
             _turned = 0;
             _fetched = 0;
         }
@@ -169,6 +173,18 @@ ZTEST(qdec, test_turning_the_shaft_moves_the_value)
     zassert_true(IsAt(qdec.GetValue(), -15), "didn't turn back");
     zassert_equal(updates.Count, 3);
     zassert_true(IsAt(updates.Last, -15), "updated with something else");
+}
+
+ZTEST(qdec, test_a_decoder_is_initialized_once)
+{
+    QDec qdec(DEVICE_GET(shaft), HandlerContext::Interrupt);
+
+    zassert_equal(qdec.Initialize(), ReturnCode::Success);
+    shaft.Turn(30);
+
+    zassert_equal(qdec.Initialize(), ReturnCode::Success);
+    zassert_equal(shaft.TriggersSet, 1);
+    zassert_true(IsAt(qdec.GetValue(), 30));
 }
 
 ZTEST(qdec, test_scheduled_updates_leave_the_interrupt)

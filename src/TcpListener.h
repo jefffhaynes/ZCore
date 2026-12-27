@@ -20,6 +20,11 @@ public:
 
     ReturnCode Start()
     {
+        if(IsOpen())
+        {
+            return ReturnCode::Success;
+        }
+
         auto rc = Open(SOCK_STREAM, GetProtocol());
         CHECK_RETURN_CODE(rc);
 

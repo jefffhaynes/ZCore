@@ -74,6 +74,21 @@ ZTEST(tcp_listener, test_a_waiting_listener_outlasts_pulled_cables)
     }
 }
 
+ZTEST(tcp_listener, test_a_listener_started_again_carries_on)
+{
+    TcpListener listener(Port);
+    zassert_equal(listener.Start(), ReturnCode::Success);
+
+    // Waits in the backlog for Accept.
+    TcpClient client;
+    zassert_equal(client.Connect(Server), ReturnCode::Success);
+
+    zassert_equal(listener.Start(), ReturnCode::Success);
+
+    TcpClient connection;
+    zassert_equal(listener.Accept(connection, Patience), ReturnCode::Success);
+}
+
 ZTEST(tcp_listener, test_a_listener_recovers_at_the_next_accept)
 {
     TcpListener listener(Port);
