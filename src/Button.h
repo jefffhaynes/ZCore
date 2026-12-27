@@ -38,20 +38,26 @@ public:
 
     ReturnCode Initialize()
     {
-        auto rc = _gpio.Configure(GpioDirection::In);
-        CHECK_RETURN_CODE(rc);
-
-        rc = _gpio.ConfigureInterrupt(GpioInterruptMode::Both);
-
-        if(rc == ReturnCode::Success)
+        if(_initialized)
         {
             return ReturnCode::Success;
         }
 
-        // Not every port can interrupt on both edges, and without the second one a release has to be polled for.
-        _pollsForRelease = true;
+        auto rc = _gpio.Configure(GpioDirection::In);
+        CHECK_RETURN_CODE(rc);
 
-        return _gpio.ConfigureInterrupt();
+        // Not every port can interrupt on both edges, and without the second one a release has to be polled for.
+        _pollsForRelease = _gpio.ConfigureInterrupt(GpioInterruptMode::Both) != ReturnCode::Success;
+
+        if(_pollsForRelease)
+        {
+            rc = _gpio.ConfigureInterrupt();
+            CHECK_RETURN_CODE(rc);
+        }
+
+        _initialized = true;
+
+        return ReturnCode::Success;
     }
 
     ReturnCode IsPressed(bool& pressed)
@@ -74,6 +80,7 @@ private:
     Timer _clickTimer{HandlerContext::SystemWorkQueue};
     Timer _holdTimer{HandlerContext::SystemWorkQueue};
     uint32_t _clickCount = 0;
+    bool _initialized = false;
 
     // As of the last debounce.
     bool _isPressed = false;

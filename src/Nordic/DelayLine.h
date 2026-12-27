@@ -24,11 +24,17 @@ public:
     {
     }
 
+    // Only once: InvalidState for another period than the first.
     ReturnCode Initialize(TimeSpan period)
     {
         uint32_t ticks = 0;
         auto rc = TimerTicks::FromPeriod(period, NRFX_TIMER_BASE_FREQUENCY_GET(&_timer), ticks);
         CHECK_RETURN_CODE(rc);
+
+        if (_ticks != 0)
+        {
+            return ticks == _ticks ? ReturnCode::Success : ReturnCode::InvalidState;
+        }
 
         nrfx_timer_config_t config = 
         {
@@ -46,6 +52,8 @@ public:
         auto flags = Flags::Combine(NRF_TIMER_SHORT_COMPARE0_STOP_MASK, NRF_TIMER_SHORT_COMPARE0_CLEAR_MASK);
         nrfx_timer_extended_compare(&_timer, NRF_TIMER_CC_CHANNEL0, ticks, 
             flags, false);
+
+        _ticks = ticks;
 
         return ReturnCode::Success;
     }
@@ -65,6 +73,7 @@ public:
 
 private:
     nrfx_timer_t _timer;
+    uint32_t _ticks = 0;
 };
 
 }

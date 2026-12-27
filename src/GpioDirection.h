@@ -1,9 +1,11 @@
 #pragma once
 
+#include <cstdint>
+
 namespace ZCore
 {
 
-enum class GpioDirection
+enum class GpioDirection : uint8_t
 {
     In,
     Out,

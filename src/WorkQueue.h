@@ -47,7 +47,7 @@ public:
     {
         if(_started)
         {
-            return ReturnCode::InvalidState;
+            return ReturnCode::Success;
         }
 
         k_work_queue_config config = {};

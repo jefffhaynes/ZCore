@@ -526,6 +526,20 @@ ZTEST(gpio, test_every_kind_of_output_is_written)
     }
 }
 
+ZTEST(gpio, test_configuring_a_pin_again_changes_nothing)
+{
+    Gpio pin(OnPort(1));
+
+    zassert_equal(pin.Configure(GpioDirection::OutInactive), ReturnCode::Success);
+    zassert_equal(pin.Set(true), ReturnCode::Success);
+
+    zassert_equal(pin.Configure(GpioDirection::OutInactive), ReturnCode::Success);
+    zassert_true(port.IsHigh(1), "written again");
+
+    zassert_equal(pin.Configure(GpioDirection::In), ReturnCode::InvalidState);
+    zassert_true(port.IsOutput(1));
+}
+
 ZTEST(gpio, test_a_disconnected_pin_is_not_written)
 {
     Gpio pin(OnPort(1));
@@ -786,6 +800,27 @@ ZTEST(button, test_a_click_is_a_press_and_then_a_click)
     Clock::Sleep(Hold);
     zassert_equal(events.SingleClicked, 1);
     zassert_equal(events.GetCount(), 2);
+}
+
+ZTEST(button, test_a_button_initialized_again_carries_on)
+{
+    for(bool hasBothEdges : { true, false })
+    {
+        Button button(spec);
+        Events events;
+
+        port.HasBothEdges = hasBothEdges;
+        events.Follow(button);
+
+        port.Set(Pin, true);
+        Clock::Sleep(Debounce);
+        zassert_equal(button.Initialize(), ReturnCode::Success);
+
+        port.Set(Pin, false);
+        Clock::Sleep(Hold);
+        zassert_equal(events.SingleClicked, 1);
+        zassert_equal(events.GetCount(), 2);
+    }
 }
 
 ZTEST(button, test_a_hold_is_a_press_and_then_a_hold)

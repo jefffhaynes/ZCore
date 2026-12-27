@@ -26,13 +26,27 @@ public:
     MessageQueue(MessageQueue&&) = delete;
     MessageQueue& operator=(MessageQueue&&) = delete;
 
-    ReturnCode Put(const T& item, TimeSpan timeout = TimeSpan::Zero())
+    // Waits for room for as long as it takes, so not from an interrupt.
+    ReturnCode Put(const T& item)
+    {
+        auto err = k_msgq_put(&_queue, &item, TimeHelper::Forever());
+        return ErrorConverter::ConvertWait(err);
+    }
+
+    ReturnCode Put(const T& item, TimeSpan timeout)
     {
         auto err = k_msgq_put(&_queue, &item, TimeHelper::ToTimeout(timeout));
         return ErrorConverter::ConvertWait(err);
     }
 
-    ReturnCode Get(T& item, TimeSpan timeout = TimeSpan::Zero())
+    // Waits for an item for as long as it takes, so not from an interrupt.
+    ReturnCode Get(T& item)
+    {
+        auto err = k_msgq_get(&_queue, &item, TimeHelper::Forever());
+        return ErrorConverter::ConvertWait(err);
+    }
+
+    ReturnCode Get(T& item, TimeSpan timeout)
     {
         auto err = k_msgq_get(&_queue, &item, TimeHelper::ToTimeout(timeout));
         return ErrorConverter::ConvertWait(err);

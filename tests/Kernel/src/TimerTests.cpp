@@ -149,6 +149,21 @@ ZTEST(timer, test_repeating_expires_until_stopped)
     zassert_equal(expiries, expiriesWhenStopped, "expired after the stop");
 }
 
+ZTEST(timer, test_starting_again_starts_over_with_the_new_period)
+{
+    uint32_t expiries = 0;
+    Timer timer(HandlerContext::Interrupt);
+    zassert_equal(timer.Expired.Subscribe(Count, &expiries), ReturnCode::Success);
+
+    zassert_equal(timer.Start(Period), ReturnCode::Success);
+    zassert_equal(timer.Start(ManyPeriods), ReturnCode::Success);
+    Clock::Sleep(2 * Period);
+    zassert_equal(expiries, 0, "expired when it would have the first time");
+
+    Clock::Sleep(ManyPeriods);
+    zassert_equal(expiries, 1);
+}
+
 ZTEST(timer, test_isnt_running_if_it_expires_during_start)
 {
     uint32_t expiries = 0;

@@ -22,6 +22,7 @@ public:
     {
     }
 
+    // If it's running, starts it over with the new period.
     ReturnCode Start(TimeSpan period)
     {
         uint32_t ticks = 0;

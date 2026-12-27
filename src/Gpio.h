@@ -25,11 +25,12 @@ public:
     Gpio(Gpio&&) = delete;
     Gpio& operator=(Gpio&&) = delete;
 
+    // Only once: InvalidState for another direction than the first.
     ReturnCode Configure(GpioDirection direction)
     {
         if(_configured)
         {
-            return ReturnCode::InvalidState;
+            return direction == _direction ? ReturnCode::Success : ReturnCode::InvalidState;
         }
 
         if (!gpio_is_ready_dt(&_spec))
@@ -43,6 +44,7 @@ public:
         CHECK_RETURN_CODE(rc);
 
         _configured = true;
+        _direction = direction;
         _isOutput = (flags & GPIO_OUTPUT) != 0;
         _isReadable = !_isOutput;
 
@@ -122,6 +124,7 @@ protected:
 private:
     const gpio_dt_spec _spec;
     bool _configured = false;
+    GpioDirection _direction = GpioDirection::Disconnected;
     bool _isOutput = false;
     bool _isReadable = false;
 

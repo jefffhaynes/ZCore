@@ -38,6 +38,7 @@ public:
         }
     }
 
+    // InvalidState while it's running, as each start is a run of its own.
     ReturnCode Start(Args... args)
     {
         if(_started && k_thread_join(&_thread, TimeHelper::NoWait()) != 0)

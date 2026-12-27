@@ -188,9 +188,23 @@ ZTEST(usb_device, test_a_computer_finds_every_port_by_name)
     zassert_true(HasText(samplePort.Name, "Samples"));
 }
 
-ZTEST(usb_device, test_it_starts_once)
+ZTEST(usb_device, test_started_again_it_carries_on)
 {
-    zassert_equal(usb.Start(), ReturnCode::InvalidState);
+    SetOpen(commandPort, true);
+
+    zassert_equal(usb.Start(), ReturnCode::Success);
+    Settle();
+    zassert_true(commands.IsOpen());
+}
+
+ZTEST(usb_device, test_a_start_that_failed_is_not_tried_again)
+{
+    // The first has the ports.
+    static UsbDevice second(Controller, {});
+    zassert_not_equal(second.Start(), ReturnCode::Success);
+    zassert_equal(second.Start(), ReturnCode::InvalidState);
+
+    zassert_true(HasText(commandPort.Name, "Commands"), "the first stopped");
 }
 
 ZTEST(usb_device, test_options_that_dont_fit_are_refused)

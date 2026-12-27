@@ -62,6 +62,11 @@ public:
 
     ReturnCode Initialize()
     {
+        if(_initialized)
+        {
+            return ReturnCode::Success;
+        }
+
         auto rc = FailIfNotReady();
         CHECK_RETURN_CODE(rc);
 
@@ -74,13 +79,19 @@ public:
         }
 
         auto err = sensor_trigger_set(GetDevice(), &Trigger, OnDataReady);
-        return ErrorConverter::Convert(err);
+        rc = ErrorConverter::Convert(err);
+        CHECK_RETURN_CODE(rc);
 #else
         rc = Read(_position);
         CHECK_RETURN_CODE(rc);
 
-        return _pollTimer.Start(PollInterval, TimerMode::Repeating);
+        rc = _pollTimer.Start(PollInterval, TimerMode::Repeating);
+        CHECK_RETURN_CODE(rc);
 #endif
+
+        _initialized = true;
+
+        return ReturnCode::Success;
     }
 
     Angle GetValue() const
@@ -90,6 +101,7 @@ public:
 
 private:
     bool _isScheduled;
+    bool _initialized = false;
     Angle _value;
     Work _work;
 

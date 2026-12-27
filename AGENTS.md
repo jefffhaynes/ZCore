@@ -55,6 +55,14 @@ one is in use, keep it, and its subscribers, until the program ends.
 - A class that something else keeps a pointer to can't be copied or moved. Delete those
   operations, and add it to `tests/Kernel/src/CopyTests.cpp`.
 
+## Start and wait in one way
+
+- A second `Start` or `Initialize` returns `Success` and changes nothing. If its arguments aren't the same again,
+  it gives `InvalidState`, so that nothing asked for is ignored without a sign. A class that has to do something
+  else, as `Timer` and `Thread` do, says so in a comment.
+- A stop that has nothing to stop is a `Success`.
+- A wait with no timeout waits forever. A stream's waits for a second.
+
 ## Favor safe memory operations
 
 Changes here should heavily favor operations that are checked, or that can't go out of

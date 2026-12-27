@@ -133,9 +133,12 @@ namespace
 
         zassert_equal(ThreadWatchdog::Start(DEVICE_GET(fake_thread_watchdog), CountRestart), ReturnCode::Success,
             "after starts that failed");
-        zassert_equal(ThreadWatchdog::Start(DEVICE_GET(fake_thread_watchdog), CountRestart),
-            ReturnCode::InvalidState, "a second start");
-        zassert_equal(ThreadWatchdog::Start(), ReturnCode::InvalidState, "a second start, without hardware");
+        zassert_equal(ThreadWatchdog::Start(DEVICE_GET(fake_thread_watchdog), CountRestart), ReturnCode::Success,
+            "the same start again");
+        zassert_equal(ThreadWatchdog::Start(nullptr, CountRestart), ReturnCode::InvalidState,
+            "a second start, without hardware");
+        zassert_equal(ThreadWatchdog::Start(DEVICE_GET(fake_thread_watchdog)), ReturnCode::InvalidState,
+            "a second start, with another handler");
 
         zassert_equal(hardware.Timeouts, 1);
         zassert_equal(hardware.Window, CONFIG_TASK_WDT_MIN_TIMEOUT + CONFIG_TASK_WDT_HW_FALLBACK_DELAY);
